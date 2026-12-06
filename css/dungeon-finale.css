@@ -1,0 +1,144 @@
+/* The guardian card uses the route painting and in-game species sprite. */
+#dungeonFinale {
+  --df-accent:#bba26e;
+  --df-highlight:#ffedc2;
+  position: fixed;
+  width: min(610px,calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--df-accent);
+  border-top: 3px solid var(--df-highlight);
+  border-radius: 0;
+  background: #101e24;
+  color: #f1ead4;
+  box-shadow: 0 0 0 3px #08191dab,0 18px 70px #061014e0;
+  scrollbar-width: thin;
+}
+#dungeonFinale[open] { animation: df-open 190ms ease-out both; }
+#dungeonFinale::backdrop {
+  background: #091216c2;
+  animation: df-open 190ms ease-out both;
+}
+#dungeonFinale .df-stage {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  height: min(23dvh,228px);
+  min-height: 105px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--df-accent);
+  background: #17292f;
+  isolation: isolate;
+}
+#dungeonFinale[data-phase="challenge"] .df-stage { height: min(34dvh,258px); min-height: 128px; }
+#dungeonFinale[data-phase="victory"] .df-stage { height: min(18dvh,130px); }
+#dungeonFinale .df-view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  image-rendering: pixelated;
+  z-index: -2;
+}
+#dungeonFinale .df-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg,#0813151e 12%,#09131a12 35%,#0b181bd9 100%);
+}
+#dungeonFinale[data-phase="challenge"] .df-shade {
+  background: radial-gradient(ellipse at 50% 65%,transparent 9%,#101e224f 60%,#09161a8c 100%),
+    linear-gradient(180deg,#0b171a2e 20%,#09141b40 40%,#09161be0 100%);
+}
+#dungeonFinale .df-stage::after {
+  position: absolute;
+  inset: 7px;
+  content: "";
+  border: 1px solid color-mix(in srgb,var(--df-highlight) 33%,transparent);
+  pointer-events: none;
+}
+#dungeonFinale .df-guardian {
+  display: block;
+  width: min(49%,200px);
+  height: 94%;
+  margin-bottom: 5px;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(-2px 2px #111217) drop-shadow(2px -1px #14131a) drop-shadow(0 4px #14151aa6);
+  image-rendering: pixelated;
+  animation: df-guardian-in 240ms ease-out both;
+}
+#dungeonFinale .df-content {
+  padding: clamp(12px,3.3vw,22px) clamp(13px,4.2vw,28px) 0;
+}
+#dungeonFinale .df-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--df-accent);
+  font-size: .76rem;
+  letter-spacing: .11em;
+  font-weight: 720;
+}
+#dungeonFinale .df-label::before {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  background: var(--df-accent);
+  content: "";
+  transform: rotate(45deg);
+}
+#dungeonFinale .df-title {
+  margin: .10em 0 .23em;
+  color: var(--df-highlight);
+  font: 700 clamp(22px,5.5vw,34px)/1.26 var(--serif,serif);
+  letter-spacing: .045em;
+  overflow-wrap: break-word;
+}
+#dungeonFinale .df-line {
+  color:#f5f0dd;
+  line-height:1.58;
+  font-size: clamp(14px,3.5vw,16px);
+  letter-spacing: .02em;
+}
+#dungeonFinale .df-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px clamp(13px,4.2vw,28px) clamp(12px,3.5vw,23px);
+}
+#dungeonFinale .df-actions button {
+  min-height: 44px;
+  min-width: 86px;
+  padding: 6px 13px;
+  border: 1px solid var(--df-accent);
+  background: #1e3035;
+  color: #f2ead2;
+  font-size: .85rem;
+  font-weight: 700;
+}
+#dungeonFinale .df-actions button.df-next {
+  color: #211c16;
+  background: var(--df-highlight);
+}
+#dungeonFinale .df-actions button:hover { filter: brightness(1.12); }
+#dungeonFinale .df-actions button:focus-visible { outline-offset: 2px; }
+@media (max-height:440px) and (orientation:landscape) {
+  #dungeonFinale .df-stage { min-height: 65px; }
+  #dungeonFinale[data-phase="challenge"] .df-stage { height: 29dvh; min-height: 76px; }
+  #dungeonFinale .df-content { padding-top: 9px; }
+  #dungeonFinale .df-title { font-size: 24px; }
+  #dungeonFinale .df-actions { padding-block: 8px; }
+}
+@keyframes df-open { from { opacity: 0; } to { opacity: 1; } }
+@keyframes df-guardian-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion:reduce) {
+  #dungeonFinale[open],#dungeonFinale::backdrop,#dungeonFinale .df-guardian { animation:none; }
+}

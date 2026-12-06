@@ -1,0 +1,61 @@
+.monster-status,
+.br-profile .monster-status {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 2px;
+  flex: none;
+  width: max-content;
+  max-width: 100%;
+}
+.monster-status-dot {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  background: #122830;
+  box-shadow: inset 0 0 0 1px #52716d;
+}
+.monster-status .monster-status-dot::before,
+.monster-status-legend .monster-status-dot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.monster-status-dot[data-monster-status="registered"]::before {
+  background: linear-gradient(90deg,#b2d9e3 6px,#6894a5 6px 7px,#b2d9e3 7px);
+  clip-path: polygon(1px 3px,5px 3px,5px 4px,7px 4px,7px 3px,11px 3px,
+    11px 9px,7px 9px,7px 10px,5px 10px,5px 9px,1px 9px);
+}
+.monster-status-dot[data-monster-status="joined"]::before {
+  background: #a6e0b1;
+  clip-path: polygon(2px 6px,4px 6px,4px 7px,6px 7px,6px 6px,7px 6px,
+    7px 5px,8px 5px,8px 4px,9px 4px,9px 3px,11px 3px,11px 5px,
+    10px 5px,10px 6px,9px 6px,9px 7px,8px 7px,8px 8px,7px 8px,7px 9px,
+    6px 9px,6px 10px,4px 10px,4px 9px,3px 9px,3px 8px,2px 8px);
+}
+.monster-status-dot[data-monster-status="held"]::before {
+  background: linear-gradient(135deg,#f3db98 50%,#c79b58 50%);
+  clip-path: polygon(5px 2px,7px 2px,7px 3px,8px 3px,8px 4px,9px 4px,
+    9px 5px,10px 5px,10px 7px,9px 7px,9px 8px,8px 8px,8px 9px,7px 9px,
+    7px 10px,5px 10px,5px 9px,4px 9px,4px 8px,3px 8px,3px 7px,2px 7px,
+    2px 5px,3px 5px,3px 4px,4px 4px,4px 3px,5px 3px);
+}
+.monster-status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  color: var(--jr-muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.monster-status-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.observation-tile .monster-status {
+  justify-self: center;
+}

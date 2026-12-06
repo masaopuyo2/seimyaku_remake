@@ -1,0 +1,833 @@
+/* Town dialogs use the same host, focus handling, and save action as the workshop. */
+window.TownFacilities = (() => {
+  'use strict';
+
+  const titles = {shop:'道具屋',armory:'武器屋',ranch:'預かり所',inn:'休息所',equipment:'装備'};
+  const tabs = {buy:'買う',sell:'売る',gear:'装備'};
+  const statLabels = {hp:'HP',mp:'MP',atk:'攻撃',def:'守備',spd:'素早さ',wis:'賢さ'};
+  const format = value => Number(value).toLocaleString('ja-JP');
+  const coins = value => format(value)+' G';
+
+  function element(tag,text,style) {
+    const node=document.createElement(tag);
+    if(text!=null)node.textContent=text;
+    if(style)node.className=style;
+    return node;
+  }
+
+  function button(text,style,action) {
+    const control=element('button',text,style);
+    control.type='button';
+    control.onclick=action;
+    return control;
+  }
+
+  const page = () => element('section',null,'jr-page town-facility');
+  const memberName = mon => mon.nickname || BattleData.SPECIES[mon.species].name;
+  const signed = number => number>0 ? '+'+number : String(number);
+  const rosterStatus = (mon,active) => (active?'出撃中':'控え')+(mon.hp<=0?' ・ 戦闘不能':'');
+  const describeStats = (stats,onlyChanges=false) => Object.entries(statLabels).flatMap(([key,label])=>{
+    const count=stats?.[key];
+    return Number.isFinite(count)&&(!onlyChanges||count) ? [label+' '+signed(count)] : [];
+  }).join('　');
+  const ranchPageSize = 15;
+  const ranchOrder = {acquired:'入手順',name:'名前順',rank:'ランク順',level:'レベル順',size:'サイズ順'};
+  const ranchText = value => value.normalize('NFKC').toLocaleLowerCase('ja').replace(/[ァ-ヶ]/g,char=>
+    String.fromCharCode(char.charCodeAt(0)-0x60));
+
+  function summary(label,value) {
+    const bar=element('div',null,'town-facility-banner');
+    bar.append(element('span',label),element('strong',value));
+    return bar;
+  }
+
+  function details(row,body) {
+    const stats=describeStats(row.stats,true);
+    if(stats)body.append(element('p',stats,'town-stats'));
+    if(row.effect && row.effect!==row.description)body.append(element('p',row.effect,'town-muted'));
+    if(row.description && row.description!==row.effect && !row.stats)body.append(element('p',row.description,'town-muted'));
+  }
+
+  function open(kind,story,ui) {
+    if(!story || !Object.hasOwn(titles,kind) || !ui?.show)return;
+    const {show,image,save,canCommit,isHere,back,readOnly=false}=ui;
+    const id='town-'+kind, title=titles[kind];
+    const group=kind==='armory'?'weapon':'item';
+    let mode=kind==='equipment'?'gear':'buy',selected=null,memberUid=ui.uid ?? null,ranchPage=0,gearPage=null;
+    let ranchQuery='',ranchRank='',ranchSort='acquired',ranchSelected=null,ranchScroll=0;
+    const pageSize = 18;
+    const memberSelector = uid => '[data-town-member="'+uid+'"]';
+
+    function footer() {
+      return back ? [{id:'townBack',label:'戻る',stay:true,run:back}] : [{label:'閉じる'}];
+    }
+
+    function message(body,text) {
+      if(!text)return;
+      const status=element('p',text,'town-feedback');
+      status.setAttribute('role','status');
+      body.prepend(status);
+    }
+
+    function confirm(actionTitle,lines,action,render,focusSelector) {
+      const body=page();
+      body.classList.add('jr-confirm');
+      let submitted=false;
+      for(const line of lines)body.append(element('p',line,'town-confirm-line'));
+      const cancel=()=>render('',focusSelector);
+      show('town-confirm',actionTitle,body,[
+        {id:'townConfirm',label:'決定',primary:true,stay:true,run:()=>{
+          if(submitted || !body.isConnected || body.closest('dialog')?.open===false || isHere?.()===false)return;
+          submitted=true;
+          if(canCommit?.()===false){
+            render('別の画面に新しい記録があります。タイトルから読み込み直してください。',focusSelector);
+            return;
+          }
+          const result=action();
+          if(result?.ok)save?.();
+          render(result?.message || '処理できませんでした。',focusSelector);
+        }},
+        {id:'townCancel',label:'戻る',stay:true,run:cancel}
+      ],cancel);
+      // Give every transaction an explicit second keypress without taking focus from a touch target.
+      document.getElementById('townConfirm')?.focus({preventScroll:true});
+    }
+
+    function showMode(body) {
+      if(kind==='equipment')return;
+      const navigation=element('div',null,'town-facility-tabs');
+      navigation.setAttribute('role','group');
+      navigation.setAttribute('aria-label',title+'のメニュー');
+      for(const next of kind==='armory'?['buy','sell','gear']:['buy','sell']){
+        const tab=button(tabs[next],null,()=>{
+          if(next===mode)return;
+          selected=null;
+          gearPage=null;
+          mode=next;
+          const focus='[data-town-tab="'+next+'"]';
+          if(mode==='gear')gearRoster(focus);
+          else store('',focus);
+        });
+        tab.dataset.townTab=next;
+        tab.setAttribute('aria-pressed',String(mode===next));
+        navigation.append(tab);
+      }
+      body.append(navigation);
+    }
+
+    function listing() {
+      return group==='weapon' ? TownEconomy.weapons(story,mode) : TownEconomy.items(story,mode);
+    }
+
+    function amountLimit(row) {
+      if(!row?.enabled)return 0;
+      const cap=group==='weapon' ? 1 : 99;
+      if(mode==='sell')return Math.min(cap,row.stock);
+      return Math.min(cap,9999-row.count,Math.floor(story.gold/row.price));
+    }
+
+    function showTrade(body,row,qty=1) {
+      const box=element('section',null,'town-order');
+      const heading=element('h3',row.name);
+      const info=element('div',null,'town-order-details');
+      const quantity=element('input');
+      quantity.id='townQuantity';
+      quantity.type='number';
+      quantity.inputMode='numeric';
+      quantity.min='1';
+      quantity.step='1';
+      quantity.setAttribute('aria-label','数量');
+      const count=element('output');
+      count.setAttribute('for','townQuantity');
+      count.className='town-order-total';
+      count.setAttribute('aria-live','polite');
+      const review=button(mode==='sell'?'売却を確認':'購入を確認','primary',()=>{
+        const chosen=Number(quantity.value);
+        if(!Number.isSafeInteger(chosen)||chosen<1||chosen>maximum)return;
+        const tradeMode=mode;
+        const verb=tradeMode==='sell'?'売る':'買う';
+        confirm(row.name+'を'+verb,[
+          row.name+'を'+format(chosen)+(group==='weapon'?'本':'個')+verb+'。', '合計 '+coins(row.price*chosen)
+        ],()=>{
+          const latest=listing().find(entry=>entry.id===row.id);
+          if(mode!==tradeMode || latest?.price!==row.price || chosen>amountLimit(latest)){
+            return {ok:false,message:'商品の条件が変わりました。もう一度選んでください。'};
+          }
+          return TownEconomy.trade(story,{group,mode:tradeMode,id:row.id,quantity:chosen});
+        },store,'[data-town-product="'+row.id+'"]');
+      });
+      review.id='townReviewTrade';
+      const maximum=amountLimit(row);
+      const minus=button('−',null,()=>adjust(-1)),plus=button('＋',null,()=>adjust(1));
+      minus.dataset.townQty='minus';
+      plus.dataset.townQty='plus';
+      minus.setAttribute('aria-label','数量を1減らす');
+      plus.setAttribute('aria-label','数量を1増やす');
+      function adjust(delta) {
+        quantity.value=Math.min(maximum,Math.max(1,(Number(quantity.value)||1)+delta));
+        update();
+      }
+      function update() {
+        const value=Number(quantity.value);
+        const available=Number.isSafeInteger(value)&&value>=1&&value<=maximum;
+        review.disabled=!available;
+        minus.disabled=!maximum||value<=1;
+        plus.disabled=!maximum||value>=maximum;
+        count.textContent=(available?'合計 '+coins(value*row.price):row.reason||'取引できる数量を選んでください。');
+      }
+      quantity.max=String(Math.max(1,maximum));
+      quantity.value=Math.max(1,Math.min(qty,maximum));
+      quantity.disabled=!maximum;
+      quantity.oninput=update;
+      info.append(minus,quantity,plus,count);
+      box.append(heading,info,review);
+      body.append(box);
+      update();
+    }
+
+    function store(notice='',focusSelector) {
+      const body=page();
+      message(body,notice);
+      body.append(summary('所持金',coins(story.gold)));
+      showMode(body);
+      const rows=listing();
+      const order=rows.find(row=>row.id===selected);
+      if(!order)selected=null;
+      const cart=element('div');
+      if(order)showTrade(cart,order);
+      const list=element('ul',null,'town-products');
+      body.append(cart,list);
+      if(!rows.length)list.append(element('li',mode==='sell'?'売却できる品はありません。':'入荷した商品はありません。','town-muted'));
+      const controls=[];
+      let tier;
+      for(const product of rows){
+        if(group==='weapon'&&mode==='buy'&&tier!==product.tier){
+          tier=product.tier;
+          const division=element('li',null,'town-shop-grade');
+          division.append(element('h3',(product.grade || BattleData.RANKS[tier])+'ランク帯','town-subheading'));
+          list.append(division);
+        }
+        const item=element('li',null,'town-product');
+        const name=element('span',null,'town-product-name');
+        const glyph=element(product.image?'img':'span',product.image?null:product.icon || (group==='weapon'?'◇':'◆'),'town-product-icon');
+        glyph.setAttribute('aria-hidden','true');
+        if(product.image){glyph.src=product.image;glyph.alt='';}
+        name.append(glyph,element('strong',product.name));
+        const available=group==='weapon' && product.count!==product.stock ? '（装備中 '+format(product.count-product.stock)+'）' : '';
+        const desc=element('div',null,'town-product-copy');
+        desc.append(name,element('p','所持 '+format(product.count)+available,'town-muted'));
+        details(product,desc);
+        if(product.score!=null)desc.append(element('p','武器評価 '+format(product.score),'town-stats'));
+        if(product.reason)desc.append(element('p',product.reason,'town-muted'));
+        const choose=button(coins(product.price),'town-product-price',()=>{
+          selected=product.id;
+          for(const control of controls)control.setAttribute('aria-pressed',String(control===choose));
+          cart.replaceChildren();
+          showTrade(cart,product);
+          cart.querySelector('section')?.scrollIntoView({block:'nearest'});
+          document.getElementById('townQuantity')?.focus({preventScroll:true});
+        });
+        choose.setAttribute('aria-label',product.name+'を選択 '+coins(product.price));
+        choose.setAttribute('aria-pressed',String(product.id===selected));
+        choose.dataset.townProduct=product.id;
+        choose.disabled=!product.enabled;
+        controls.push(choose);
+        item.append(desc,choose);
+        list.append(item);
+      }
+      show(id,title,body,footer(),back);
+      body.querySelector(focusSelector || '[data-town-tab="'+mode+'"]')?.focus({preventScroll:true});
+    }
+
+    function gearRoster(focusSelector) {
+      const body=page();
+      body.classList.add('town-gear-roster');
+      showMode(body);
+      const party=Companions.activeParty(story);
+      const onDuty=new Set(party.map(mon=>mon.uid));
+      const roster=readOnly ? party : [...party,...story.roster.filter(mon=>!onDuty.has(mon.uid))];
+      if(!roster.length){
+        body.append(element('p','装備する仲間がいません。','town-muted'));
+        show(id,title,body,footer(),back);
+        return;
+      }
+      const pageCount=Math.ceil(roster.length/pageSize);
+      if(gearPage===null)gearPage=Math.max(0,Math.floor(roster.findIndex(mon=>mon.uid===memberUid)/pageSize));
+      gearPage=Math.min(gearPage,pageCount-1);
+      const heading=element('h3','仲間を選ぶ','town-subheading');
+      const members=MenuCards.group('装備を確認する仲間');
+      members.id='townMember';
+      for(const mon of roster.slice(gearPage*pageSize,(gearPage+1)*pageSize)){
+        const card=MenuCards.member({...MenuCards.companion(mon),status:rosterStatus(mon,onDuty.has(mon.uid))},{
+          image,
+          compact:true,
+          detail:'武器　'+(BattleData.WEAPONS[mon.weapon]?.name || '装備なし'),
+          onSelect:()=>{
+            memberUid=mon.uid;
+            gearDetail();
+          }
+        });
+        card.dataset.townMember=String(mon.uid);
+        members.append(card);
+      }
+      body.append(heading);
+      if(pageCount>1){
+        body.append(pager('townGearPage',gearPage,pageCount,(page,focus)=>{
+          gearPage=page;
+          gearRoster(focus);
+        }));
+      }
+      body.append(members);
+      show(id,kind==='armory'?title:'装備する仲間',body,footer(),back);
+      (body.querySelector(focusSelector || memberSelector(memberUid)) || members.querySelector('button'))?.focus({preventScroll:!focusSelector});
+    }
+
+    function gearProperties(row,body) {
+      const stats=describeStats(row.stats,true);
+      if(stats)body.append(element('p',stats,'town-stats'));
+      if(row.effect)body.append(element('p',row.effect,'town-muted'));
+    }
+
+    function gearName(row) {
+      const name=element('div',null,'town-product-name');
+      const glyph=element(row.image?'img':'span',row.image?null:'⚔','town-product-icon');
+      if(row.image){glyph.src=row.image;glyph.alt='';}
+      else glyph.setAttribute('aria-hidden','true');
+      name.append(glyph,element('strong',row.name));
+      return name;
+    }
+
+    function changes(row) {
+      if(!row.deltas.length)return '能力値は変わらない。';
+      return row.deltas.map(({label,before,after,delta})=>label+' '+format(before)+' → '+format(after)+'（'+signed(delta)+'）').join(' ／ ');
+    }
+
+    function gearDetail(notice='',focusSelector) {
+      const party=Companions.activeParty(story);
+      const member=(readOnly ? party : story.roster).find(mon=>mon.uid===memberUid);
+      if(!member)return gearRoster();
+      const body=page();
+      body.classList.add('town-gear-detail');
+      body.dataset.townGearOwner=String(member.uid);
+      message(body,notice);
+      const view=TownEconomy.gear(story,member.uid);
+      const current=view.rows.find(row=>row.equipped);
+      const header=element('section',null,'town-gear-head');
+      const identity=element('div',null,'town-member-panel');
+      const portrait=image?.(member.species);
+      if(portrait){portrait.alt='';identity.append(portrait);}
+      const person=element('div',null,'town-gear-person');
+      const name=element('strong',memberName(member));
+      name.id='townGearOwner';
+      name.tabIndex=-1;
+      person.append(name,element('span','Lv. '+member.lv+' ・ '+rosterStatus(member,party.includes(member)),'town-muted'));
+      identity.append(person);
+      header.append(identity);
+
+      const held=element('div',null,'town-product town-gear-held');
+      const heldCopy=element('div',null,'town-product-copy');
+      heldCopy.append(element('h3','装備中の武器','town-subheading'));
+      if(current){
+        heldCopy.append(gearName(current));
+        gearProperties(current,heldCopy);
+      }else heldCopy.append(element('p','装備なし','town-muted'));
+      held.append(heldCopy);
+      if(current && !readOnly){
+        const remove=button('武器を外す','town-inline',()=>{
+          confirm('武器を外す',[memberName(member)+'の'+current.name+'を外す。',changes(current)],
+            ()=>TownEconomy.equip(story,member.uid,null),gearDetail,'#townGearOwner');
+        });
+        remove.dataset.townGear='none';
+        remove.disabled=!current.enabled;
+        held.append(remove);
+      }
+      header.append(held);
+      body.append(header);
+      const goBack=()=>gearRoster(memberSelector(member.uid));
+      if(readOnly){
+        const count=view.rows.reduce((total,row)=>total+row.count,0);
+        body.append(summary('所持武器',format(count)+'本'),element('p','武器の持ち替えは街でできる。','town-muted'));
+      }else weaponList(view,member,body);
+      show('town-gear-detail',readOnly?'装備を確認':'武器を選ぶ',body,[{id:'townGearBack',label:'仲間選択へ',stay:true,run:goBack}],goBack);
+      (body.querySelector(focusSelector || '#townGearOwner') || name).focus({preventScroll:true});
+    }
+
+    function weaponList(view,member,body) {
+      body.append(element('h3','所持している武器','town-subheading'));
+      const list=element('ul',null,'town-products');
+      if(!view.rows.length)list.append(element('li','所持している武器がありません。','town-muted'));
+      const rows=[...view.rows].sort((a,b)=>Number(b.equipped)-Number(a.equipped)||Number(b.enabled)-Number(a.enabled));
+      for(const row of rows){
+        const item=element('li',null,'town-product town-gear-row');
+        const copy=element('div',null,'town-product-copy');
+        copy.append(gearName(row));
+        gearProperties(row,copy);
+        if(!row.equipped){
+          if(row.score!=null)copy.append(element('p','武器評価 '+format(row.score),'town-muted'));
+          copy.append(element('p',changes(row),'town-gear-change'));
+        }
+        const condition=row.equipped?'この仲間が装備中':!story.flags?.audienceComplete?'星灯城での謁見後に装備できる。':
+          row.enabled?'装備できる武器　'+format(row.stock)+'本':'すべてほかの仲間が装備中。';
+        copy.append(element('p',condition,row.enabled?'town-muted':'town-gear-reason'));
+        const equip=button(row.equipped?'装備中':'装備する','town-product-price',()=>{
+          if(readOnly || !row.enabled || row.equipped)return;
+          confirm('武器を装備する',[memberName(member)+'に'+row.name+'を装備する。',changes(row)],
+            ()=>TownEconomy.equip(story,member.uid,row.id),gearDetail,'#townGearOwner');
+        });
+        equip.dataset.townGear=row.id;
+        equip.disabled=row.equipped||!row.enabled;
+        item.append(copy,equip);
+        list.append(item);
+      }
+      body.append(list);
+    }
+
+    function pager(id,index,total,change) {
+      const bar=element('div',null,'town-facility-tabs');
+      const prev=button('前へ',null,()=>change(index-1,'#'+id+'Next'));
+      const next=button('次へ',null,()=>change(index+1,'#'+id+'Prev'));
+      prev.id=id+'Prev';
+      next.id=id+'Next';
+      prev.disabled=index===0;
+      next.disabled=index===total-1;
+      bar.append(prev,element('span',(index+1)+' / '+total),next);
+      return bar;
+    }
+
+    function ranchPlan(uid,move,removed=[]) {
+      const unavailable=message=>({ok:false,message});
+      if(story.flags?.audienceComplete!==true)return unavailable('星灯城で謁見したあとに利用できます。');
+      if(!Companions.canArrangeParty(story))return unavailable('出撃する仲間は街の預かり所で変更できます。');
+      const active=Companions.activeParty(story);
+      const isActive=active.some(mon=>mon.uid===uid);
+      const target=story.roster.find(mon=>mon.uid===uid);
+      if(!target || isActive!==(move==='deposit'))return unavailable('出撃メンバーが変わりました。選び直してください。');
+      let team;
+      if(move==='exchange'){
+        if(!removed.length)return unavailable('交換する出撃メンバーを選んでください。');
+        const outgoing=new Set(removed);
+        if(outgoing.size!==removed.length || removed.some(id=>!active.some(mon=>mon.uid===id)))
+          return unavailable('出撃メンバーが変わりました。選び直してください。');
+        const first=active.findIndex(mon=>outgoing.has(mon.uid));
+        team=active.filter(mon=>!outgoing.has(mon.uid));
+        team.splice(first,0,target);
+      }else if(move==='deposit')team=active.filter(mon=>mon.uid!==uid);
+      else if(move==='withdraw')team=[...active,target];
+      else return unavailable('操作を選び直してください。');
+      const slots=team.reduce((total,mon)=>total+Companions.speciesSlots(mon.species),0);
+      if(slots>Companions.CAPACITY)return unavailable('出撃枠が足りません。');
+      if(!team.some(mon=>mon.hp>0))return unavailable('戦える仲間を1体以上、出撃に残してください。');
+      return {ok:true,slots,uids:team.map(mon=>mon.uid)};
+    }
+
+    function ranchCommit(uid,move,removed,prior) {
+      const current=Companions.activeParty(story).map(mon=>mon.uid);
+      if(prior.length!==current.length || current.some((id,i)=>id!==prior[i]))
+        return {ok:false,message:'出撃メンバーが変わりました。選び直してください。'};
+      const plan=ranchPlan(uid,move,removed);
+      if(!plan.ok)return plan;
+      if(!Companions.setParty(story,plan.uids))return {ok:false,message:'出撃メンバーを変更できませんでした。'};
+      const name=memberName(story.roster.find(mon=>mon.uid===uid));
+      return {ok:true,message:name+({deposit:'を預かり所に預けた。',withdraw:'を出撃に加えた。',exchange:'を出撃メンバーと交換した。'}[move])};
+    }
+
+    function retainRanchScroll(body) {
+      ranchScroll=body.parentElement?.scrollTop ?? 0;
+    }
+
+    function liveRanchPanel(body) {
+      return body.isConnected && body.closest('dialog')?.open!==false && isHere?.()!==false;
+    }
+
+    function ranchIdentity(mon) {
+      const def=BattleData.SPECIES[mon.species];
+      return memberName(mon)+'　Lv. '+mon.lv+'　'+BattleData.RANKS[def.rank]+'ランク　'+BattleData.SIZES[def.size]+'サイズ　No. '+mon.uid;
+    }
+
+    function ranchPortrait(mon) {
+      const portrait=image(mon.species);
+      portrait.classList.add('ranch-icon');
+      portrait.alt='';
+      portrait.draggable=false;
+      return portrait;
+    }
+
+    function ranchMember(mon,select) {
+      const def=BattleData.SPECIES[mon.species];
+      const control=button(null,'ranch-member-summary',select);
+      const copy=element('span',null,'ranch-member-copy');
+      const meta='Lv. '+mon.lv+' ・ '+BattleData.RANKS[def.rank]+' / '+BattleData.SIZES[def.size];
+      copy.append(element('strong',memberName(mon),'ranch-name'),element('span',meta,'ranch-meta'));
+      control.append(ranchPortrait(mon),copy);
+      control.setAttribute('aria-label',ranchIdentity(mon)+(mon.hp===0?'　戦闘不能':''));
+      control.title=control.getAttribute('aria-label');
+      return control;
+    }
+
+    function ranchTransfer(mon,move,returnFocus,returnToDetails) {
+      const team=Companions.activeParty(story).map(member=>member.uid);
+      const deposit=move==='deposit',label=deposit?'預ける':'引き出す',name=memberName(mon);
+      confirm(name+'を'+label,[name+'を'+(deposit?'控えに預ける。':'出撃メンバーに加える。')],
+        ()=>ranchCommit(mon.uid,move,[],team),notice=>{
+          const active=Companions.activeParty(story).some(row=>row.uid===mon.uid);
+          if(active===deposit && returnToDetails){returnToDetails(notice,deposit?'#ranchDetailDeposit':'#ranchWithdraw');return;}
+          const focus=active&&!deposit?'[data-ranch-detail="'+mon.uid+'"]':returnFocus;
+          ranch(notice,focus);
+        });
+    }
+
+    function ranchDetailIdentity(mon,member,active) {
+      const identity=element('div',null,'ranch-detail-identity');
+      const portrait=element('span',null,'jr-portrait ranch-detail-portrait');
+      portrait.dataset.element=member.elementId;
+      portrait.append(ranchPortrait(mon));
+      const copy=element('div',null,'ranch-detail-copy');
+      const tags=element('p',null,'ranch-detail-tags');
+      const sizeLabel=member.size+'サイズ'+(member.size==='X'?' ・ '+member.slots+'枠':'');
+      tags.append(element('b',member.rank+'ランク','jr-rank'),element('span',sizeLabel),element('strong','Lv. '+member.level));
+      const status=[rosterStatus(mon,active),member.name!==member.speciesName?'種族 '+member.speciesName:'','No. '+mon.uid];
+      const vitals=element('dl',null,'ranch-detail-vitals');
+      for(const [label,current,maximum] of [['HP',member.hp,member.maxHp],['MP',member.mp,member.maxMp]]){
+        const vital=element('div');
+        vital.append(element('dt',label),element('dd',current+' / '+maximum));
+        vitals.append(vital);
+      }
+      copy.append(tags,element('p',status.filter(Boolean).join(' ・ '),'ranch-detail-status'),vitals,
+        element('p','装備　'+(member.weapon?.name||'なし'),'ranch-detail-equipment'));
+      identity.append(portrait,copy);
+      return identity;
+    }
+
+    function ranchDetailOverview(member) {
+      const overview=element('div',null,'ranch-detail-overview');
+      const stats=element('dl',null,'jr-stats ranch-detail-stats');
+      for(const [stat,label] of [['atk','攻撃力'],['def','守備力'],['spd','素早さ'],['wis','賢さ']]){
+        const cell=element('div',null,'jr-stat');
+        cell.append(element('dt',label),element('dd',String(member.stats[stat])));
+        stats.append(cell);
+      }
+      overview.append(stats);
+      if(member.traits.length){
+        const traits=element('details',null,'jr-fold ranch-detail-traits');
+        const list=element('ul',null,'jr-notes');
+        for(const trait of member.traits){
+          const row=element('li',null,'jr-note');
+          const head=element('div',null,'jr-note-head');
+          head.append(element('strong',trait.name),element('small',trait.kind));
+          row.append(head,element('p',trait.description));
+          list.append(row);
+        }
+        traits.append(element('summary','特性 '+member.traits.length+'件'),list);
+        overview.append(traits);
+      }else overview.append(element('p','特性なし','town-muted'));
+      return overview;
+    }
+
+    function ranchDetailSkills(member) {
+      // Reuse the read-only journal's SP and tier presentation. The facility owns the identity and actions above it.
+      const skills=Journal.skillDetail(member,image,undefined,undefined,story);
+      skills.querySelector('.jr-member-head')?.remove();
+      skills.classList.add('ranch-skill-scroll');
+      skills.setAttribute('role','region');
+      skills.setAttribute('aria-label','スキル詳細');
+      skills.tabIndex=0;
+      return skills;
+    }
+
+    function ranchDetail(mon,returnFocus,tab='overview',notice='',actionFocus=null) {
+      const member=Companions.details(mon),body=page();
+      body.classList.add('ranch-detail');
+      const team=Companions.activeParty(story),active=team.some(row=>row.uid===mon.uid);
+      message(body,notice);
+      body.append(ranchDetailIdentity(mon,member,active));
+      const returnToDetails=(feedback='',focus=null)=>ranchDetail(mon,returnFocus,tab,feedback,focus);
+      const move=active?'deposit':'withdraw';
+      const transfer={id:active?'ranchDetailDeposit':'ranchWithdraw',label:active?'預ける':'引き出す',stay:true,run:()=>{
+        if(liveRanchPanel(body))ranchTransfer(mon,move,returnFocus,returnToDetails);
+      }};
+      const plan=ranchPlan(mon.uid,move);
+      const actions=[transfer],unavailable=new Map();
+      if(!plan.ok)unavailable.set(transfer.id,transfer.label+'：'+plan.message);
+      if(!active){
+        const reason=ranchExchangeReason(mon,team);
+        const swap={id:'ranchExchange',label:'出撃メンバーと交換',stay:true,run:()=>{
+          if(liveRanchPanel(body))ranchExchange(mon,returnToDetails);
+        }};
+        if(reason)unavailable.set(swap.id,'交換：'+reason);
+        actions.push(swap);
+      }
+      if(unavailable.size){
+        const availability=element('div',null,'ranch-action-status');
+        for(const [control,reason] of unavailable)availability.append(element('p',reason,control+'-reason'));
+        availability.dataset.ranchActionStatus='';
+        availability.id='ranchActionStatus';
+        body.append(availability);
+      }
+      const tabs=element('div',null,'town-facility-tabs ranch-detail-tabs');
+      tabs.setAttribute('role','group');
+      tabs.setAttribute('aria-label','仲間の詳細');
+      for(const [mode,name,id] of [['overview','能力・特性','ranchDetailsOverview'],['skills','スキル','ranchDetailsSkills']]){
+        const option=button(name,null,()=>{if(mode!==tab && liveRanchPanel(body))ranchDetail(mon,returnFocus,mode);});
+        option.id=id;
+        option.setAttribute('aria-pressed',String(mode===tab));
+        tabs.append(option);
+      }
+      body.append(tabs,tab==='overview'?ranchDetailOverview(member):ranchDetailSkills(member));
+      const cancel=()=>ranch('',returnFocus);
+      actions.push({id:'townBack',label:'預かり所へ戻る',stay:true,run:cancel});
+      show('town-ranch-detail',member.name,body,actions,cancel);
+      for(const [control] of unavailable){
+        const disabled=document.getElementById(control);
+        disabled.disabled=true;
+        disabled.setAttribute('aria-describedby','ranchActionStatus');
+      }
+      const focus=actionFocus && document.querySelector(actionFocus+':not(:disabled)');
+      (focus || tabs.querySelector('[aria-pressed="true"]'))?.focus({preventScroll:true});
+    }
+
+    function ranchExchangeReason(mon,active) {
+      if(!Companions.canArrangeParty(story))return '出撃する仲間は街の預かり所で変更できます。';
+      if(!active.length)return '出撃メンバーがいません。';
+      const cost=Companions.speciesSlots(mon.species);
+      // A living entrant may replace the whole team. A fallen entrant needs a living member to stay.
+      if(mon.hp>0 || (active.length>1 && active.some(kept=>kept.hp>0 &&
+        cost+Companions.speciesSlots(kept.species)<=Companions.CAPACITY)))return '';
+      return '戦える仲間を残せる組み合わせがありません。';
+    }
+
+    function ranchExchange(mon,returnToDetails) {
+      const body=page(),active=Companions.activeParty(story),removed=new Set();
+      body.classList.add('ranch-exchange');
+      body.append(element('p','迎える仲間　'+ranchIdentity(mon),'ranch-selected-name'));
+      const grid=element('div',null,'ranch-party-grid');
+      grid.setAttribute('role','group');
+      grid.setAttribute('aria-label','控えに移す出撃メンバー');
+      const status=element('p',null,'ranch-exchange-status');
+      status.id='ranchExchangeStatus';
+      status.setAttribute('role','status');
+      body.append(element('h3','控えに移す仲間を選ぶ','ranch-section-heading'),grid,status);
+      const cancel=()=>returnToDetails('','#ranchExchange');
+      const apply={id:'ranchExchangeConfirm',label:'この組み合わせで交換',primary:true,stay:true,run:()=>{
+        if(!liveRanchPanel(body) || applyButton()?.disabled)return;
+        if(canCommit?.()===false){returnToDetails('別の画面に新しい記録があります。タイトルから読み込み直してください。','#ranchExchange');return;}
+        const result=ranchCommit(mon.uid,'exchange',[...removed],active.map(row=>row.uid));
+        if(!result.ok){returnToDetails(result.message,'#ranchExchange');return;}
+        save?.();
+        ranch(result.message,'[data-ranch-detail="'+mon.uid+'"]');
+      }};
+      const applyButton=()=>document.getElementById(apply.id);
+      function refresh(){
+        const plan=ranchPlan(mon.uid,'exchange',[...removed]);
+        status.textContent=plan.ok?'交換後の出撃枠 '+plan.slots+' / '+Companions.CAPACITY:plan.message;
+        applyButton().disabled=!plan.ok;
+      }
+      for(const row of active){
+        const card=element('div',null,'ranch-active-card');
+        const control=ranchMember(row,()=>{
+          if(!liveRanchPanel(body))return;
+          if(removed.has(row.uid))removed.delete(row.uid);else removed.add(row.uid);
+          control.setAttribute('aria-pressed',String(removed.has(row.uid)));
+          refresh();
+        });
+        control.dataset.ranchSwap=row.uid;
+        control.setAttribute('aria-pressed','false');
+        card.append(control);
+        grid.append(card);
+      }
+      show('town-ranch-exchange','出撃メンバーと交換',body,[apply,{id:'townBack',label:'戻る',stay:true,run:cancel}],cancel);
+      refresh();
+      grid.querySelector('button')?.focus({preventScroll:true});
+    }
+
+    function ranch(notice='',focusSelector) {
+      const body=page();
+      body.classList.add('town-ranch');
+      const active=Companions.activeParty(story);
+      const used=Companions.partySlots(story);
+      const onDuty=new Set(active.map(mon=>mon.uid));
+      const reserve=story.roster.filter(mon=>!onDuty.has(mon.uid));
+      message(body,notice);
+      const team=element('section',null,'ranch-active');
+      const teamHead=element('h3',null,'ranch-section-heading');
+      teamHead.append(element('span','探索隊'),element('span','出撃 '+used+' / '+Companions.CAPACITY+'枠','ranch-party-count'));
+      const teamGrid=element('div',null,'ranch-party-grid');
+      team.append(teamHead,teamGrid);
+      if(!active.length)teamGrid.append(element('p','出撃メンバーはいません。','town-muted'));
+      let teamReason='';
+      for(const mon of active){
+        const card=element('div',null,'ranch-active-card');
+        const selector='[data-ranch-detail="'+mon.uid+'"]';
+        const info=ranchMember(mon,()=>{
+          if(!liveRanchPanel(body))return;
+          retainRanchScroll(body);ranchDetail(mon,selector);
+        });
+        info.dataset.ranchDetail=mon.uid;
+        const depositSelector='[data-ranch-deposit="'+mon.uid+'"]';
+        const deposit=button('預ける','ranch-deposit',()=>{
+          if(!liveRanchPanel(body))return;
+          retainRanchScroll(body);ranchTransfer(mon,'deposit',depositSelector);
+        });
+        deposit.dataset.ranchDeposit=mon.uid;
+        const plan=ranchPlan(mon.uid,'deposit');
+        deposit.disabled=!plan.ok;
+        deposit.setAttribute('aria-label',memberName(mon)+'を預ける'+(plan.ok?'':'。'+plan.message));
+        if(!plan.ok){
+          teamReason=plan.message;
+          deposit.setAttribute('aria-describedby','ranchDepositStatus');
+          deposit.title=plan.message;
+        }
+        card.append(info,deposit);
+        teamGrid.append(card);
+      }
+      if(teamReason){
+        const reason=element('p',teamReason,'town-muted ranch-team-status');
+        reason.id='ranchDepositStatus';
+        team.append(reason);
+      }
+      body.append(team);
+
+      const storage=element('section',null,'ranch-reserve');
+      const storageHead=element('h3',null,'ranch-section-heading');
+      storageHead.append(element('span','控え'),element('span',format(reserve.length)+'体','ranch-party-count'));
+      const tools=element('div',null,'ranch-tools');
+      const query=element('input');
+      query.id='ranchSearch';query.type='search';query.placeholder='名前・ランク';query.value=ranchQuery;
+      query.setAttribute('aria-label','名前・ランクで検索');
+      const filter=element('select');
+      filter.id='ranchRank';filter.setAttribute('aria-label','ランクで絞り込む');
+      const ranks=Observation.visibleRanks(story);
+      for(const rank of ['',...ranks]){
+        const option=element('option',rank?rank+'ランク':'全ランク');option.value=rank;filter.append(option);
+      }
+      if(!ranks.includes(ranchRank))ranchRank='';
+      filter.value=ranchRank;
+      const sort=element('select');
+      sort.id='ranchSort';sort.setAttribute('aria-label','控えの並び替え');
+      for(const [value,label] of Object.entries(ranchOrder)){
+        const option=element('option',label);
+        option.value=value;
+        if(['rank','level','size'].includes(value))option.title=label+'（降順）';
+        sort.append(option);
+      }
+      sort.value=ranchSort;
+      tools.append(query,filter,sort);
+      const grid=element('div',null,'ranch-grid');
+      grid.setAttribute('role','group');grid.setAttribute('aria-label','控えの仲間');
+      const empty=element('p',null,'town-muted ranch-empty');
+      const pagination=element('div',null,'town-facility-tabs ranch-pagination');
+      const previous=button('前へ',null,()=>turnPage(-1));previous.id='townPagePrev';
+      const next=button('次へ',null,()=>turnPage(1));next.id='townPageNext';
+      const counter=element('span');counter.setAttribute('aria-live','polite');
+      pagination.append(previous,counter,next);
+      storage.append(storageHead,tools,grid,empty,pagination);
+      body.append(storage);
+
+      let matches=[];
+      const selectedSlot=uid=>'[data-ranch-reserve="'+uid+'"]';
+      function filterRoster(reset=false){
+        const terms=ranchText(ranchQuery).trim().split(/\s+/u).filter(Boolean);
+        matches=reserve.filter(mon=>{
+          const def=BattleData.SPECIES[mon.species],rank=BattleData.RANKS[def.rank];
+          return (!ranchRank || rank===ranchRank) && terms.every(term=>
+            [memberName(mon),def.name,rank+'ランク'].some(name=>ranchText(name).includes(term)));
+        });
+        const sorters={acquired:()=>0,name:(a,b)=>memberName(a).localeCompare(memberName(b),'ja'),
+          rank:(a,b)=>BattleData.SPECIES[b.species].rank-BattleData.SPECIES[a.species].rank,
+          level:(a,b)=>b.lv-a.lv,size:(a,b)=>Companions.speciesSlots(b.species)-Companions.speciesSlots(a.species)};
+        matches.sort((a,b)=>sorters[ranchSort](a,b) || a.uid-b.uid);
+        if(reset)ranchPage=Math.max(0,Math.floor(matches.findIndex(mon=>mon.uid===ranchSelected)/ranchPageSize));
+        renderReserve();
+      }
+      function turnPage(move){
+        ranchPage+=move;
+        renderReserve();
+        const control=move<0?previous:next;
+        if(control.disabled)(move<0?next:previous).focus({preventScroll:true});
+      }
+      function renderReserve(){
+        const pages=Math.max(1,Math.ceil(matches.length/ranchPageSize));
+        ranchPage=Math.max(0,Math.min(ranchPage,pages-1));
+        const visible=matches.slice(ranchPage*ranchPageSize,(ranchPage+1)*ranchPageSize);
+        grid.replaceChildren(...visible.map(mon=>{
+          const slot=button(null,'ranch-slot',()=>{
+            if(!liveRanchPanel(body))return;
+            ranchSelected=mon.uid;
+            retainRanchScroll(body);
+            ranchDetail(mon,selectedSlot(mon.uid));
+          });
+          slot.dataset.ranchReserve=mon.uid;
+          slot.dataset.selected=String(mon.uid===ranchSelected);
+          slot.setAttribute('aria-pressed',slot.dataset.selected);
+          slot.title=ranchIdentity(mon);
+          slot.setAttribute('aria-label',slot.title+(mon.hp===0?'　戦闘不能':''));
+          slot.append(ranchPortrait(mon),element('span',memberName(mon),'ranch-name'));
+          return slot;
+        }));
+        grid.hidden=!visible.length;
+        empty.hidden=Boolean(visible.length);
+        empty.textContent=reserve.length?'該当する仲間がいません。':'控えの仲間はいません。';
+        previous.disabled=ranchPage===0;
+        next.disabled=ranchPage===pages-1;
+        counter.textContent=(ranchPage+1)+' / '+pages+' ページ';
+      }
+      query.oninput=()=>{ranchQuery=query.value;filterRoster(true);};
+      filter.onchange=()=>{ranchRank=filter.value;filterRoster(true);};
+      sort.onchange=()=>{ranchSort=sort.value;filterRoster(true);};
+      filterRoster();
+
+      body.append(element('p','仲間 '+format(story.roster.length)+' / '+format(TownEconomy.capacity(story))+'体','town-muted ranch-capacity'));
+      const expansion=TownEconomy.expansion(story);
+      if(expansion){
+        const utility=element('div',null,'ranch-actions ranch-utilities');
+        const expand=button('枠を拡張　'+coins(expansion.fee),'town-inline',()=>{
+          retainRanchScroll(body);
+          confirm('預かり所を拡張する',[coins(expansion.fee)+'を払い、最大 '+format(expansion.next)+'体まで預かれるようにする。'],
+            ()=>{
+              const current=TownEconomy.expansion(story);
+              if(current?.fee!==expansion.fee||current.next!==expansion.next){
+                return {ok:false,message:'拡張の条件が変わりました。'};
+              }
+              return TownEconomy.expand(story);
+            },ranch,'#townExpand');
+        });
+        expand.id='townExpand';
+        expand.disabled=story.gold<expansion.fee;
+        utility.append(expand);
+        body.append(utility);
+      }
+      show(id,title,body,footer(),back);
+      if(body.parentElement)body.parentElement.scrollTop=ranchScroll;
+      const focus=focusSelector && body.querySelector(focusSelector+':not(:disabled)');
+      const choice=body.querySelector(selectedSlot(ranchSelected));
+      (focus || choice || teamGrid.querySelector('[data-ranch-detail]') || query).focus({preventScroll:true});
+    }
+
+    function inn(notice='',focusSelector) {
+      const body=page();
+      message(body,notice);
+      const offer=TownEconomy.restStatus(story);
+      body.append(summary('休息の料金',offer.fee===0?'無料':coins(offer.fee)));
+      const benefit=story.difficultyId==='iron'
+        ? '生存している仲間のHPとMPを回復します。'
+        : '仲間のHPとMPを回復し、戦闘不能の仲間を起こします。';
+      body.append(element('p',benefit,'town-muted'));
+      if(offer.reason)body.append(element('p',offer.reason,'town-muted'));
+      const rest=button('休息する','primary town-inline',()=>{
+        confirm('休息する',[offer.fee===0?'無料で休息します。':coins(offer.fee)+'で休息します。'],
+          ()=>TownEconomy.rest(story),inn,'#townRest');
+      });
+      rest.id='townRest';
+      rest.disabled=!offer.enabled;
+      body.append(rest);
+      show(id,title,body,footer(),back);
+      body.querySelector(focusSelector || '#townRest:not(:disabled)')?.focus({preventScroll:true});
+    }
+
+    if(kind==='ranch')ranch();
+    else if(kind==='inn')inn();
+    else if(kind==='equipment')gearRoster();
+    else store();
+  }
+
+  return Object.freeze({open});
+})();

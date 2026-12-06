@@ -1,0 +1,214 @@
+// Generated records carry the permanent seed and ecology. The expedition
+// carries only the player's progress through one visit to that record.
+window.FragmentDungeon = (() => {
+  'use strict';
+  const layout = 6;
+  const firstSourceId = 1000;
+  const uintRange = 4294967296;
+  const routes = new WeakMap();
+  const {SPECIES, RANKS, FIRST_R23_SPECIES} = BattleData;
+  const scenery = {
+    moss:['moss',10], leaf:['moss',10], forest:['moss',10], water:['water',1], tide:['water',1],
+    fire:['ember',2], ember:['ember',2], rock:['quartz',11], stone:['quartz',11], quartz:['quartz',11],
+    ruin:['quartz',18], ruins:['quartz',18], night:['night',6], shade:['night',6], shadow:['night',6],
+    mist:['night',12], fog:['night',12], ice:['water',8], sky:['sky',5], wind:['sky',5],
+    volt:['sky',17], storm:['sky',17], light:['sky',19], dawn:['sky',19], shrine:['sky',9],
+    sparkling:['sky',19], sparkle:['sky',19], crystal:['quartz',4]
+  };
+
+  function sourceId(id) {
+    if(id==='fragment-tutorial')return firstSourceId;
+    const number=typeof id==='string' && /^fragment-([1-9]\d*)$/.exec(id);
+    return number && Number.isSafeInteger(Number(number[1])+firstSourceId) ? Number(number[1])+firstSourceId : null;
+  }
+
+  function forBattleId(story,id) {
+    if(!Number.isSafeInteger(id) || id<firstSourceId)return null;
+    const key=id===firstSourceId ? 'fragment-tutorial' : 'fragment-'+(id-firstSourceId);
+    return window.Fragments?.find(story,key) ?? null;
+  }
+
+  function seedState(id, seed) {
+    let state=2166136261;
+    for(const char of id+'/'+seed)state=Math.imul(state^char.charCodeAt(0),16777619);
+    return state>>>0;
+  }
+
+  function heal(story) {
+    for(const monster of story.roster) {
+      const stats=Companions.battleStats(monster);
+      monster.hp=stats.hp;
+      monster.mp=stats.mp;
+    }
+  }
+
+  const atMark=(game,id)=>game?.area==='mine' && game.room?.mineMark?.id===id &&
+    game.player.x===game.room.mineMark.x && game.player.y===game.room.mineMark.y;
+
+  function isWildSpecies(record,id) {
+    const species=SPECIES[id];
+    return Fragments.eligibleSpecies(species) && record.pool.includes(id);
+  }
+
+  function guardianPool(record,pool) {
+    const residents=pool.filter(species=>species!==record.boss);
+    const options={anchors:[record.boss]};
+    if(EnemyFormation.build(residents,()=>0,options).length>1)return residents;
+
+    // If a chart rolled only large residents, fill the last slot beside a G
+    // boss from the original fallback list so older charts keep their team.
+    const elements=new Set(Fragments.TYPES.filter(type=>record.types.includes(type.id)).map(type=>type.element));
+    const extras=Object.values(SPECIES).filter(species=>species.id<FIRST_R23_SPECIES && species.id!==record.boss &&
+      !residents.includes(species.id) && species.size===1 && species.scout && !species.boss &&
+      !species.rewardOnly && !species.trainingOnly && elements.has(species.element) &&
+      species.rank<=record.rank && species.rank>=record.rank-1);
+    return [...residents,...extras.map(species=>species.id)];
+  }
+
+  function forRecord(record) {
+    if(!record)return null;
+    if(routes.has(record))return routes.get(record);
+    const id=record.id, numericId=sourceId(id);
+    if(numericId===null)return null;
+    const [environment,fallbackArtId]=scenery[record.theme] ?? scenery[record.element] ?? scenery.moss;
+    const artId=record.artId ?? fallbackArtId;
+    const art='route-'+String(artId).padStart(2,'0');
+    const definition={
+      id:artId,routeId:id,key:id,name:record.name,theme:record.theme,element:record.element,
+      fragmentRank:record.rank,fragmentTutorial:record.tutorial,
+      level:record.level,levelSpan:record.floors-1,boss:record.boss,floors:record.floors,
+      unlock:record.rank,deep:record.rank>=RANKS.indexOf('B')
+    };
+    const pool=record.pool.filter(species=>isWildSpecies(record,species));
+    const escortPool=guardianPool(record,pool);
+    const guardianEscort=species=>escortPool.includes(species);
+    const cleared=story=>Boolean(Fragments.find(story,id)?.claimed);
+    const unlocked=story=>(story?.arenaWins ?? 0)>=3 && Boolean(Fragments.find(story,id));
+    const canEnter=story=>Mine.canEnter(story) && unlocked(story);
+    const entryGate=game=>atMark(game,'mineExit');
+    const atGuardian=game=>atMark(game,'mineBoss');
+    const matches=(run,world)=>run?.dungeonId===id && run.seed===record.seed &&
+      world?.area==='mine' && world.seed===record.seed;
+    const isCurrent=(run,game)=>matches(run,game) && game.mapSystem===engine;
+    const floorLimit=()=>record.floors;
+    let guardian;
+
+    function generate(seed,number) {
+      const finalFloor=number===record.floors;
+      const floor=Dungeon.generate(id+'/'+seed,number,{variable:true,environment,finalFloor});
+      floor.kind='mine';
+      if(number===1)floor.rooms[floor.startId].mineMark={id:'mineExit',...floor.spawn};
+      if(finalFloor) {
+        const room=floor.rooms[floor.stairRoomId],{x,y}=room.stairs;
+        room.tiles[y][x]='.';
+        room.mineMark={id:'mineBoss',x,y};
+      } else Dungeon.placeNearbyStairs(floor);
+      return FieldLoot.decorate(floor,seed,definition,layout,{upper:true});
+    }
+
+    function prepareArt(onReady) {
+      if(typeof Image==='undefined')return;
+      const sprite=BattleData.sprite(record.boss);
+      if(!sprite)return;
+      if(!guardian) {
+        guardian=new Image();
+        guardian.src=sprite;
+      }
+      if(!guardian.complete)guardian.addEventListener('load',onReady,{once:true});
+    }
+
+    function drawRoom(ctx,room,number) {
+      RouteArt.drawRoom(ctx,room,number,definition);
+      if(room.mineMark?.id==='mineBoss' && guardian?.naturalWidth>0) {
+        const {x,y}=room.mineMark,width=32;
+        const height=Math.round(width*guardian.naturalHeight/guardian.naturalWidth);
+        ctx.imageSmoothingEnabled=false;
+        ctx.drawImage(guardian,x*16-8,(y+1)*16-height-2,width,height);
+      }
+    }
+
+    function enter(game,story) {
+      if(!canEnter(story) || !DungeonRoutes.atFragmentGate(game))return null;
+      const seed=record.seed;
+      const run={version:1,dungeonId:id,seed,rng:seedState(id,seed),steps:0,fights:0,lastStep:null,
+        returnWorld:game.snapshot()};
+      heal(story);
+      game.startCampaignDungeon(seed,engine,{run,story});
+      return run;
+    }
+
+    function onStep(run,game,story) {
+      if(!isCurrent(run,game) || game.script || game.motion || game.paused)return null;
+      const {x,y}=game.player;
+      const position=[game.floorNumber,game.roomId,x,y].join('/');
+      if(run.lastStep===position)return null;
+      run.lastStep=position;
+      run.steps++;
+      if(Mine.consumePurification(run) || game.floorNumber===record.floors ||
+          game.room.tiles[y][x]==='>' || entryGate(game))return null;
+      const random=()=>BattleCore.randomDraw(run);
+      if(random()>=Mine.RATE)return null;
+      const lv=Math.min(99,record.level+game.floorNumber-1);
+      const scale=1+record.rank*.024;
+      const enemies=EnemyFormation.build(pool,random).map(species=>({species,lv,scale}));
+      if(!enemies.length)return null;
+      run.fights++;
+      return {kind:'wild',name:'野生の魔物',dungeonId:numericId,floorNumber:game.floorNumber,enemies,
+        seed:Math.floor(random()*uintRange)};
+    }
+
+    function boss(run,game,story) {
+      if(!isCurrent(run,game) || game.floorNumber!==record.floors || !atGuardian(game))return null;
+      const species=record.boss,lv=Math.min(99,record.level+record.floors+1);
+      const monster=Companions.enemyMonster(species,lv);
+      const scale=1.18+record.rank*.027;
+      const stats=Companions.battleStats(monster,scale);
+      const hp=Math.floor(stats.hp*(1.35+record.rank*.13));
+      const seed=Math.floor(BattleCore.randomDraw(run)*uintRange);
+      const stream={rng:(seed^0x6f73516d)>>>0};
+      const formation=EnemyFormation.build(escortPool,()=>BattleCore.randomDraw(stream),{
+        anchors:[species],element:record.element
+      });
+      const escortLevel=Math.max(1,lv-(record.tutorial?4:3));
+      const escortScale=record.tutorial?.66:.82;
+      const enemies=[{species,lv,scale,hp},...formation.slice(1).map(species=>({species,lv:escortLevel,scale:escortScale}))];
+      return {kind:'boss',name:SPECIES[species].name,dungeonId:numericId,floorNumber:game.floorNumber,
+        firstClear:!cleared(story),enemies,seed};
+    }
+
+    function returnTown(game,run,story,reason) {
+      if(!isCurrent(run,game) || !['exit','stone','clear','loss'].includes(reason))return false;
+      if(reason==='exit' && !entryGate(game) || reason==='clear' && !atGuardian(game) ||
+        reason==='stone' && !(story.bag.return>0))return false;
+      const destination=reason==='exit' ? run.returnWorld : Mine.safeTown(game.snapshot(),run);
+      if(!game.restore(destination))return false;
+      if(reason==='stone')story.bag.return--;
+      heal(story);
+      return true;
+    }
+
+    function valid(run,world) {
+      return Boolean(run?.dungeonId===id && run.seed===record.seed && run.floorEvents===undefined &&
+        Mine.valid({...run,loot:undefined}) && FieldLoot.valid(run,world,record.floors) &&
+        (!world || (matches(run,world) && world.gender===run.returnWorld.gender && world.lootLayout===layout &&
+          Number.isInteger(world.floorNumber) && world.floorNumber>=1 && world.floorNumber<=record.floors)));
+    }
+
+    const engine=Object.freeze({
+      NAME:record.name,FLOORS:record.floors,LOOT_LAYOUT:layout,RATE:Mine.RATE,floorLimit,generate,
+      prepareArt,drawRoom,isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction:Mine.fieldAction,
+      drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
+      enter,canEnter,entryGate,atGuardian,onStep,boss,guardianEscort,returnTown,valid
+    });
+    const route=Object.freeze({
+      id,sourceId:numericId,fragment:true,record,rank:record.rank,definition,engine,canEnter,
+      name:record.name,description:'二つの断片を調律して開いた星路。最奥にヌシが待つ。',
+      hint:'最奥　星路のヌシ',introArt:art,backgroundId:art,wildMusic:'blade-and-whistle',
+      wildEncounter:'野生の魔物',unlocked,cleared,unlockHint:'E級格闘場で優勝して解放。'
+    });
+    routes.set(record,route);
+    return route;
+  }
+
+  return Object.freeze({forRecord,forBattleId,isWildSpecies});
+})();

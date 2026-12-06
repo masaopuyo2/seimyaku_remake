@@ -1,0 +1,145 @@
+// Eggs belong to the campaign rather than the capped item bag. Their result is
+// chosen before they enter the inventory so steps and openings cannot reroll it.
+window.Eggs = (() => {
+  'use strict';
+  const {SPECIES,RANKS,SIZES,RECIPES,SKILLS}=BattleData;
+  const xSize=SIZES.indexOf('X');
+  const types=Object.freeze({
+    monster:Object.freeze({name:'魔物の卵',steps:300,min:0,max:3,tiers:Object.freeze([90,10,0,0])}),
+    giant:Object.freeze({name:'巨大な卵',steps:600,min:2,max:5,tiers:Object.freeze([30,60,10,0])}),
+    calamity:Object.freeze({name:'厄災の卵',steps:1000,min:4,max:7,tiers:Object.freeze([10,30,55,5])}),
+    mystic:Object.freeze({name:'神秘の卵',steps:1500,min:6,max:8,tiers:Object.freeze([0,10,40,50])}),
+  });
+  const typeIds=Object.freeze(Object.keys(types));
+  // Permille within the egg category, from G through SS.
+  const typeWeights=Object.freeze([
+    [829,150,20,1], [799,170,30,1], [759,200,40,1], [696,240,60,4],
+    [630,280,80,10], [520,320,140,20], [420,330,210,40], [310,350,270,70],
+    [230,350,320,100],
+  ].map(Object.freeze));
+  const specialChildren=new Set(RECIPES.map(([, , child])=>child));
+  const pool=Object.values(SPECIES).filter(def=>def.rank<RANKS.indexOf('★') && def.size!==xSize &&
+    !def.rewardOnly && !def.trainingOnly && (specialChildren.has(def.id) || (def.scout && !def.boss)));
+  const pools=Object.fromEntries(Object.entries(types).map(([type,def])=>[
+    type,pool.filter(species=>species.rank>=def.min && species.rank<=def.max).map(species=>species.id),
+  ]));
+  const membership=Object.fromEntries(Object.entries(pools).map(([type,list])=>[type,new Set(list)]));
+  const empty=()=>({walking:[],waiting:[],notices:[]});
+  const state=story=>story.eggs ??= empty();
+  const entries=list=>Array.isArray(list)?list:[];
+  const hasType=type=>typeof type==='string' && Object.hasOwn(types,type);
+  const stepCount=value=>Number.isSafeInteger(value) && value>=0;
+
+  function weightedIndex(weights,divisor,random) {
+    let roll=Math.min(divisor-1,Math.max(0,Math.floor(random()*divisor)));
+    for(let index=0;index<weights.length;index++){
+      roll-=weights[index];
+      if(roll<0)return index;
+    }
+    return 0;
+  }
+  const pick=(list,random)=>list[Math.min(list.length-1,Math.max(0,Math.floor(random()*list.length)))];
+  function drawType(difficulty,random=Math.random) {
+    const rank=typeof difficulty==='string'?RANKS.indexOf(difficulty):difficulty;
+    const index=Number.isSafeInteger(rank)?Math.max(0,Math.min(rank,typeWeights.length-1)):0;
+    return typeIds[weightedIndex(typeWeights[index],1000,random)];
+  }
+  function validResult(row) {
+    if(!row || !hasType(row.type) || !membership[row.type].has(row.species) || typeof row.skill!=='string')return false;
+    const tier=SKILLS[row.skill]?.eggTier;
+    return Number.isSafeInteger(tier) && types[row.type].tiers[tier]>0 &&
+      BattleData.EGG_SKILLS?.[tier]?.includes(row.skill)===true;
+  }
+  const resultFields=({type,species,skill})=>({type,species,skill});
+
+  function roll(type,random=Math.random) {
+    if(!hasType(type) || !pools[type].length)return null;
+    const species=pick(pools[type],random);
+    const tier=weightedIndex(types[type].tiers,100,random);
+    const skills=BattleData.EGG_SKILLS?.[tier];
+    if(!skills?.length)return null;
+    return {type,species,skill:pick(skills,random)};
+  }
+  function add(story,result) {
+    if(!story || !validResult(result))return null;
+    const egg={...resultFields(result),steps:0};
+    state(story).walking.push(egg);
+    return egg;
+  }
+  const grant=(story,type,random=Math.random)=>add(story,roll(type,random));
+
+  function freeSpace(story) {
+    return Array.isArray(story.roster) && Number.isSafeInteger(story.nextUid+1) &&
+      story.roster.length<TownEconomy.capacity(story);
+  }
+  function admit(story,result) {
+    if(!freeSpace(story))return false;
+    const mon=Companions.newMonster(story.nextUid,result.species);
+    if(!mon)return false;
+    mon.origin='egg';
+    // Keep the species' native tree first. A full set moves the last school
+    // into the existing reserve so the egg school remains active and usable.
+    mon.skills.splice(1,0,{id:result.skill,points:0});
+    const extra=mon.skills.splice(Companions.skillCapacity(SPECIES[mon.species].size));
+    if(extra.length)mon.reserveSkills=extra;
+    const stats=Companions.battleStats(mon);
+    mon.hp=stats.hp;
+    mon.mp=stats.mp;
+    story.roster.push(mon);
+    story.nextUid++;
+    Companions.observe(story,mon.species,true);
+    return true;
+  }
+
+  function collect(story) {
+    if(!story?.eggs?.waiting?.length)return [];
+    const data=story.eggs, notices=[];
+    let claimed=0;
+    while(claimed<data.waiting.length && admit(story,data.waiting[claimed])){
+      const result=data.waiting[claimed++];
+      notices.push({...result,phase:'claimed'});
+    }
+    if(claimed){
+      data.waiting=data.waiting.slice(claimed);
+      for(const notice of notices)data.notices.push(notice);
+    }
+    return notices;
+  }
+  function advance(story,steps=1) {
+    if(!story?.eggs?.walking?.length || !stepCount(steps) || steps===0)return [];
+    const data=story.eggs, walking=[], hatched=[];
+    for(const egg of data.walking){
+      const remaining=types[egg.type].steps-egg.steps;
+      if(steps<remaining){
+        egg.steps+=steps;
+        walking.push(egg);
+        continue;
+      }
+      const result=resultFields(egg), joined=admit(story,result);
+      if(!joined)data.waiting.push(result);
+      hatched.push({...result,phase:joined?'joined':'waiting'});
+    }
+    data.walking=walking;
+    for(const notice of hatched)data.notices.push(notice);
+    return hatched;
+  }
+  const notifications=story=>story?.eggs?.notices ?? [];
+  function acknowledge(story,count=notifications(story).length) {
+    if(!story?.eggs || !stepCount(count))return false;
+    story.eggs.notices.splice(0,count);
+    return true;
+  }
+  function restore(raw) {
+    const data=raw?.eggs;
+    if(!data)return {};
+    const walking=entries(data.walking).filter(row=>validResult(row) &&
+      stepCount(row.steps) && row.steps<types[row.type].steps
+    ).map(row=>({...resultFields(row),steps:row.steps}));
+    const waiting=entries(data.waiting).filter(validResult).map(resultFields);
+    const notices=entries(data.notices).filter(row=>validResult(row) &&
+      ['joined','waiting','claimed'].includes(row.phase)
+    ).map(row=>({...resultFields(row),phase:row.phase}));
+    return walking.length || waiting.length || notices.length ? {eggs:{walking,waiting,notices}} : {};
+  }
+  return Object.freeze({types,typeIds,typeWeights,drawType,validResult,roll,add,grant,advance,collect,notifications,acknowledge,restore});
+})();

@@ -1,0 +1,82 @@
+/* A horizontal view of the destination, framed like the exploration canvas. */
+#dungeonIntro {
+  width: min(800px, 94vw, 143vh);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid #a08c60;
+  border-radius: 0;
+  background: #112124;
+  color: #fff2ce;
+  box-shadow: 0 0 0 2px #142224, 0 0 0 3px #465751;
+  outline: 0;
+  touch-action: none;
+}
+#dungeonIntro[open] { animation: dungeon-reveal var(--intro-duration) linear both; }
+#dungeonIntro::backdrop {
+  background: #071215c7;
+  backdrop-filter: none;
+  animation: dungeon-reveal var(--intro-duration) linear both;
+}
+#dungeonIntro .dungeon-landscape {
+  position: relative;
+  display: grid;
+  align-items: end;
+  aspect-ratio: 1.8;
+  overflow: hidden;
+  background: #132b2e;
+}
+#dungeonIntro img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  image-rendering: pixelated;
+}
+#dungeonIntro img[hidden] { display: none; }
+#dungeonIntroName {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .55em;
+  padding: .36em .3em .45em;
+  margin: 0 0 clamp(9px, 2.6vw, 29px);
+  border-block: 1px solid #c8b47c66;
+  background: #0c2027d9;
+  color: #fae6b6;
+  font: 700 clamp(23px, 5.5vw, 46px)/1.2 var(--serif);
+  text-align: center;
+  letter-spacing: .09em;
+  text-shadow: 2px 2px #172723;
+}
+#dungeonIntroName::before, #dungeonIntroName::after {
+  content: "";
+  flex: 0 0 auto;
+  width: .19em;
+  height: .19em;
+  background: #bbd0a4;
+  box-shadow: 0 -2px #788971, 2px 0 #788971, 0 2px #788971, -2px 0 #788971;
+}
+@keyframes dungeon-reveal {
+  0%, 100% { opacity: 0; }
+  13%, 82% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #dungeonIntro[open], #dungeonIntro::backdrop { animation: none; }
+}
+.dungeon-intro-skip {
+  position:absolute;
+  inset:5px 5px auto auto;
+  z-index:1;
+  min-height:44px;
+  padding:4px 12px;
+  color:#f5e7be;
+  border:1px solid #aa9871;
+  background:#10282cda;
+  font-size:.77rem;
+}
+.dungeon-intro-skip:hover { background:#234744; }

@@ -1,0 +1,1087 @@
+/* Presentation and command entry only. BattleCore owns the turn and its
+   durable state; an animation consumes a transient event exactly once. */
+window.BattleUI = (() => {
+  'use strict';
+  const ranks=window.BattleData.RANKS;
+  const sizes=['','S','L','G','X'];
+  const statusNames={poison:'毒',freeze:'凍結',paralysis:'麻痺',stun:'怯み',weak:'守備低下',might:'攻撃上昇',shield:'守護',guard:'防御'};
+  const actionKinds={physical:'物理',magic:'魔法',status:'妨害',heal:'回復',revive:'蘇生',shield:'守護',might:'強化',guard:'防御'};
+  const resultNames={win:'勝利！',lose:'全滅した…',escape:'逃げきった！',scout:'仲間になった！','enemy-fled':'敵は逃げ出した'};
+  const enemyStatusLabels={joined:'捕獲済み',held:'現在所持中'};
+  const icons={
+    attack:'<path d="m5 18 4-4m-4-2 6 6m-3-5 9-10h4l-1 5-10 8M3 21l3-3"/>',
+    command:'<path d="M4 5h14v11H9l-5 4Zm4 4h6m-6 3h4"/>',
+    auto:'<path d="M4 11a8 8 0 0 1 14-5l2 3m0-5v5h-5M20 13a8 8 0 0 1-14 5l-2-3m0 5v-5h5"/>',
+    items:'<path d="M8 3h8l-2 5c3 2 5 5 5 9 0 2-2 4-4 4H9c-2 0-4-2-4-4 0-4 2-7 5-9Zm1 5h6m-3 5v5m-2.5-2.5h5"/>',
+    escape:'<path d="M10 4H5v16h5m1-8h10m-4-4 4 4-4 4"/>',
+    log:'<path d="M5 4h14v17H5ZM8 8h8m-8 4h8m-8 4h5"/>',
+    skip:'<path d="m4 6 7 6-7 6Zm8 0 7 6-7 6Zm9 0v12"/>',
+    back:'<path d="m13 5-7 7 7 7m-7-7h14"/>',
+    check:'<path d="m4 13 5 5L20 6"/>',
+    close:'<path d="m6 6 12 12m0-12L6 18"/>',
+    pause:'<path d="M7 4v16M17 4v16"/>',
+    location:'<path d="M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2"/>'
+  };
+  const node=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=String(txt);return n;};
+  function icon(id){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.classList.add('bf-icon');s.innerHTML=icons[id]||'';return s;}
+  function button(id,label,sign,style=''){
+    const b=node('button','bf-btn '+style);b.type='button';b.dataset.bf=id;
+    if(sign)b.append(icon(sign));b.append(node('span','',label));return b;
+  }
+  function actionButton(kind,key,label,note,enabled=true){
+    const b=node('button','bf-option');b.type='button';b.dataset[kind]=key;
+    b.append(node('strong','',label));if(note)b.append(node('small','',note));b.disabled=!enabled;return b;
+  }
+  function describeTarget(a){
+    if(a.kind==='guard')return '自分';
+    if(a.kind==='revive')return '戦闘不能の味方1体';
+    return (a.targetSide==='ally'?'味方':'敵')+(a.all?'全体':'1体');
+  }
+  const effectList=unit=>Object.entries(unit.effects||{}).filter(([,n])=>Number(n)>0).map(([k])=>statusNames[k]||k);
+  const getDefinition=u=>window.BattleData?.SPECIES?.[u.species]||{};
+  function formationName(battle,unit){
+    const matches=battle.enemies.filter(enemy=>enemy.name===unit.name);
+    const index=matches.findIndex(enemy=>enemy.key===unit.key);
+    return matches.length>1&&index>=0?unit.name+' '+String.fromCharCode(65+index):unit.name;
+  }
+  function paintSource(u,resolver){
+    const from=resolver?.(u)||window.BattleData?.sprite?.(u.species);
+    if(from?.nodeType)return from;
+    const id=String(u.species),templates=['battleSprites','battleImages','monsterImages','starterImages'];
+    if(!from&&/^\d+$/.test(id)){
+      for(const name of templates){
+        const template=document.getElementById(name);
+        const entry=template?.content?.querySelector('[data-species="'+id+'"],[data-id="'+id+'"]');
+        if(entry)return entry.cloneNode(false);
+      }
+    }
+    const img=node('img');img.alt='';img.draggable=false;
+    if(typeof from==='string')img.src=from;
+    return img;
+  }
+  // Roster cost is a battle rule. Body extent is a staging property, expressed
+  // relative to the height available between the two painted ground lines.
+  const bodyScale={S:.52,L:.65,G:.84,X:1};
+  const scanCache=new Map();
+  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  function silhouette(image,species){
+    const w=image.naturalWidth,h=image.naturalHeight;
+    if(!w||!h)return null;
+    const key=image.currentSrc||image.src;
+    if(scanCache.has(key))return scanCache.get(key);
+    let left=w,right=-1,top=h,bottom=-1,soleX=w/2,soleWidth=w*.5;
+    try{
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+      const context=canvas.getContext('2d',{willReadFrequently:true});
+      context.imageSmoothingEnabled=false;context.drawImage(image,0,0);
+      const data=context.getImageData(0,0,w,h).data;
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        if(data[(y*w+x)*4+3]<42)continue;
+        left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+      }
+      if(right>=left){
+        let min=w,max=-1,sum=0,count=0;
+        const high=Math.max(top,bottom-Math.ceil((bottom-top+1)*.15));
+        for(let y=high;y<=bottom;y++)for(let x=left;x<=right;x++){
+          if(data[(y*w+x)*4+3]<75)continue;
+          min=Math.min(min,x);max=Math.max(max,x);sum+=x+.5;count++;
+        }
+        if(count){soleX=sum/count;soleWidth=clamp((max-min+1)*.85,(right-left+1)*.30,(right-left+1)*.76);}
+      }
+    }catch{
+      // A locally opened public ZIP may forbid reading PNG pixels from canvas.
+      // Its canonical portrait has the same original pixel bounds as standalone.
+      const canonical=window.BattleData?.sprite?.(species);
+      const native=canonical&&key===new URL(canonical,document.baseURI).href?
+        window.MonsterCeremonyArt?.bounds(image,species):null;
+      if(native){
+        left=native.left;top=native.top;right=left+native.width-1;bottom=top+native.height-1;
+        soleX=native.soleX??left+native.width*.5;
+        soleWidth=native.soleWidth??native.width*.5;
+      }
+    }
+    if(right<left){left=0;top=0;right=w-1;bottom=h-1;}
+    const bounds={w,h,left,top,width:right-left+1,height:bottom-top+1,soleX,soleWidth};
+    scanCache.set(key,bounds);return bounds;
+  }
+  function deviceStep(scale){
+    const integer=Math.floor(scale);
+    return integer>0&&integer>=scale*.90 ? integer : scale;
+  }
+  function mountField(host,{battle,story,portrait,onUnit,background}){
+    const arena=node('div','bf-arena'),field=node('div','bf-field');
+    field.dataset.battleField='';field.dataset.formation='ranked';
+    if(battle.kind==='arena')field.dataset.scene='arena';
+    window.BattleBackgrounds?.apply(field,battle,background);
+    const rows={},rosters={},views=new Map(),groups={enemy:battle.enemies,ally:battle.allies};
+    const wild=story && window.Observation?.isOrdinaryBattle(battle);
+    for(const [side,label] of [['enemy','敵'],['ally','味方']]){
+      const row=node('div','bf-side bf-'+side);row.dataset.bfSide=side;row.setAttribute('aria-label',label+'の隊列');
+      const roster=node('section','bf-roster bf-roster-'+side);
+      roster.setAttribute('aria-label',label+'の状態');
+      const title=node('span','bf-roster-title',label);
+      const cards=node('div','bf-roster-cards');
+      cards.style.setProperty('--bf-count',Math.max(1,groups[side].length));
+      roster.append(title,cards);field.append(row);rows[side]=row;rosters[side]=roster;
+      for(const u of groups[side]){
+        const card=node('button','bf-unit');card.type='button';card.dataset.battleUnit=u.key;card.dataset.bfSide=side;
+        const hud=node('button','bf-hud');hud.type='button';hud.dataset.bfUnitKey=u.key;
+        const def=getDefinition(u),rank=u.rank??def.rank,size=u.size??def.size;
+        const rankIndex=typeof rank==='string'?ranks.indexOf(rank):rank;
+        const showRank=side==='ally'||(wild&&window.Observation.hasOwned(story,u.species));
+        const rs={rank:showRank?ranks[rankIndex]||'':'',size:(typeof size==='string'?size:sizes[size])||''};
+        card.dataset.bodySize=rs.size||'S';hud.dataset.bodySize=card.dataset.bodySize;
+        const fig=node('span','bf-figure'),shadow=node('i','bf-shadow'),art=paintSource(u,portrait);
+        art.classList.add('bf-creature');art.setAttribute('aria-hidden','true');fig.dataset.bfSide=side;
+        const fx=node('span','bf-values');fig.append(shadow,art,fx);card.append(fig);row.append(card);
+        const title=node('span','bf-unit-title'),name=node('strong','bf-name',formationName(battle,u));
+        title.append(name);const tags=node('span','bf-tags');
+        if(rs.rank)tags.append(node('span','bf-rank',rs.rank+'級'));
+        if(rs.size){const size=node('span','bf-size',rs.size);size.setAttribute('aria-label',rs.size+'サイズ');tags.append(size);}
+        const level=node('small','bf-level','Lv.'+u.lv);
+        tags.append(level);
+        const vitals=node('span','bf-vitals');
+        function meter(label){
+          const wrap=node('span','bf-meter bf-'+label.toLowerCase()),cap=node('span','bf-cap',label);
+          const track=node('span','bf-track'),fill=node('i'),value=node('span','bf-meter-val');
+          track.append(fill);wrap.append(cap,track,value);vitals.append(wrap);return {wrap,fill,value};
+        }
+        const hp=meter('HP'),mp=meter('MP'),status=node('span','bf-state');
+        hud.append(title,tags,vitals,status);cards.append(hud);
+        views.set(u.key,{card,hud,title,hp,mp,status,fx,fig,art,shadow,level,labels:rs});
+      }
+    }
+    arena.append(rosters.enemy,field,rosters.ally);host.append(arena);
+    function refreshEnemyStatus(){
+      if(!story || !window.MonsterStatus)return;
+      const statusOf=MonsterStatus.read(story);
+      for(const enemy of battle.enemies){
+        if(enemy.name!==getDefinition(enemy).name)continue;
+        const view=views.get(enemy.key),status=statusOf(enemy.species);
+        if(view.ownership?.joined===status.joined && view.ownership?.held===status.held)continue;
+        view.ownership=status;
+        view.statusBadges?.remove();
+        view.statusBadges=MonsterStatus.append(view.title,status,enemyStatusLabels);
+      }
+    }
+    refreshEnemyStatus();
+    function paint(u){
+      const v=views.get(u.key);if(!v)return;
+      const level='Lv.'+u.lv;
+      if(v.level.textContent!==level)v.level.textContent=level;
+      for(const [meter,value,max] of [[v.hp,u.hp,u.stats?.hp],[v.mp,u.mp,u.stats?.mp]]){
+        const ratio=max>0?clamp(value/max,0,1):0;
+        meter.fill.style.width=100*ratio+'%';meter.value.textContent=(value??0)+'/'+(max??0);
+        meter.wrap.classList.toggle('bf-low',meter===v.hp&&ratio<=.28);
+      }
+      const effects=effectList(u),state=u.hp<=0?'戦闘不能':effects.join('・'),rs=v.labels;
+      const desc=[formationName(battle,u),v.statusBadges?.getAttribute('aria-label'),rs.rank&&rs.rank+'級',rs.size+'サイズ',
+        'レベル'+u.lv,'HP '+u.hp+' / '+(u.stats?.hp??0),'MP '+u.mp+' / '+(u.stats?.mp??0),state].filter(Boolean).join('、');
+      v.status.textContent=state;v.status.hidden=!state;v.hud.title=desc;
+      for(const el of [v.card,v.hud]){el.classList.toggle('bf-fallen',u.hp<=0);el.setAttribute('aria-label',desc);}
+    }
+    for(const u of [...battle.enemies,...battle.allies])paint(u);
+    function select(keys=[]){
+      const picked=new Set(keys.map(String));
+      for(const [k,v] of views){const active=picked.has(String(k));v.card.classList.toggle('bf-selectable',active);v.hud.classList.toggle('bf-selectable',active);}
+    }
+    const fallbackBox={w:44,h:42,left:0,top:0,width:44,height:42,soleX:22,soleWidth:26};
+    function positionMeatChance() {
+      const badge=field.querySelector('[data-bf-meat-target]');
+      if(!badge)return;
+      const card=views.get(badge.dataset.bfMeatTarget)?.card;
+      if(!card)return;
+      const headX=card.offsetLeft+card.offsetWidth/2;
+      const w=badge.offsetWidth,h=badge.offsetHeight,fieldWidth=field.clientWidth;
+      const idealLeft=Math.round(headX-w/2),idealTop=Math.max(2,card.offsetTop-h-6);
+      const neighbors=Array.from(rows.enemy.children).filter(other=>other!==card)
+        .map(other=>({left:other.offsetLeft,right:other.offsetLeft+other.offsetWidth,top:other.offsetTop}));
+      // All enemies share a ground line. A long label for a small creature can
+      // sit beside a taller neighbor, or above it if there is no horizontal room.
+      const levels=[idealTop,...neighbors.map(n=>Math.max(2,n.top-h-7)).filter(y=>y<idealTop).sort((a,b)=>b-a)];
+      let top=idealTop,left=clamp(idealLeft,2,fieldWidth-w-2);
+      for(const y of levels){
+        let l=2,r=fieldWidth-2;
+        for(const n of neighbors){
+          if(n.top>=y+h+6)continue;
+          if(n.right<=headX)l=Math.max(l,n.right+3);
+          else r=Math.min(r,n.left-3);
+        }
+        if(r-l>=w){top=y;left=clamp(idealLeft,l,r-w);break;}
+      }
+      badge.style.left=left+'px';badge.style.top=top+'px';
+      badge.style.setProperty('--bf-tip-x',clamp(headX-left,5,w-5)+'px');
+      badge.style.setProperty('--bf-guide',Math.max(0,idealTop-top)+'px');
+    }
+    function layout(){
+      const width=field.clientWidth,height=field.clientHeight;
+      if(!width||!height)return;
+      field.classList.toggle('bf-portrait-scene',width/height<=1.15);
+      const ratio=window.devicePixelRatio||1;
+      const fieldRect=field.getBoundingClientRect();
+      const originX=fieldRect.left*ratio,originY=fieldRect.top*ratio;
+      const phaseX=originX-Math.round(originX),phaseY=originY-Math.round(originY);
+      const fieldW=Math.round(width*ratio),fieldH=Math.round(height*ratio);
+      const limit=Math.min(fieldH*.36,fieldW*.77,330*ratio);
+      const margin=Math.round(Math.max(6,width*.038)*ratio),available=fieldW-2*margin;
+      const gapMin=Math.round(clamp(width*.022,4,12)*ratio);
+      const idealGap=Math.round(clamp(width*.11,12,83)*ratio);
+      const css=value=>value/ratio+'px';
+      for(const side of ['enemy','ally']){
+        const list=groups[side],n=list.length;if(!n)continue;
+        const maxBody=limit*(side==='enemy'?.96:1);
+        const feet=Math.round(fieldH*(side==='enemy'?.54:.92));
+        const placement=list.map(u=>{
+          const v=views.get(u.key),b=silhouette(v.art,u.species)||fallbackBox;
+          const size=v.labels.size||'S';
+          const scale=maxBody*bodyScale[size]/Math.max(b.height,b.width*.90);
+          return {v,b,size,scale};
+        });
+        const desired=placement.reduce((sum,a)=>sum+a.b.width*a.scale,0);
+        const fit=Math.min(1,Math.max(n,available-gapMin*(n-1)-n)/desired);
+        const actors=placement.map(({v,b,size,scale})=>{
+          // Large X bodies already use their own 4-slot lane and can keep the full fit.
+          const pitch=size==='X'?scale*fit:deviceStep(scale*fit);
+          const frameW=Math.max(1,Math.round(b.w*pitch)),frameH=Math.max(1,Math.round(b.h*pitch));
+          const scaleX=frameW/b.w,scaleY=frameH/b.h;
+          const insetX=Math.round(b.left*scaleX),insetY=Math.round(b.top*scaleY);
+          const width=Math.max(1,Math.round((b.left+b.width)*scaleX)-insetX);
+          const height=Math.max(1,Math.round((b.top+b.height)*scaleY)-insetY);
+          return {v,b,pitch,frameW,frameH,insetX,insetY,width,height};
+        });
+        const packed=actors.reduce((sum,a)=>sum+a.width,0);
+        const gap=n>1?clamp(Math.floor((available-packed)/(n-1)),gapMin,idealGap):0;
+        let x=Math.round((fieldW-packed-gap*(n-1))/2);
+        const smallScale=actors.find(a=>a.v.labels.size==='S')?.pitch??deviceStep(maxBody*bodyScale.S/41*fit);
+        field.dataset[side+'SmallPitch']=String(smallScale/ratio);
+        for(const {v,b,width:w,height:h,insetX,insetY,frameW,frameH} of actors){
+          Object.assign(v.card.style,{left:css(x-phaseX),top:css(feet-h-phaseY),width:css(w),height:css(h)});
+          // The original frame also supplies the same geometry to the battle VFX mask.
+          Object.assign(v.art.style,{left:css(-insetX),top:css(-insetY),width:css(frameW),height:css(frameH)});
+          const scaleX=frameW/b.w;
+          const shadowX=clamp((b.soleX-b.left)*scaleX,w*.20,w*.80);
+          Object.assign(v.shadow.style,{left:css(shadowX),width:css(Math.max(5*ratio,b.soleWidth*scaleX)),height:css(clamp(h*.08,3*ratio,13*ratio))});
+          x+=w+gap;
+        }
+      }
+      positionMeatChance();
+    }
+    let pending=0,dead=false;
+    function requestLayout(){if(!dead&&!pending)pending=requestAnimationFrame(()=>{pending=0;if(!dead)layout();});}
+    function click(e){
+      const button=e.target.closest('button[data-battle-unit],button[data-bf-unit-key]');
+      if(!button||!onUnit)return;
+      const key=button.dataset.battleUnit??button.dataset.bfUnitKey;
+      const u=[...battle.allies,...battle.enemies].find(u=>String(u.key)===key);
+      if(u)onUnit(u);
+    }
+    arena.addEventListener('click',click);
+    for(const v of views.values())v.art.addEventListener('load',requestLayout);
+    const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(requestLayout):null;
+    observer?.observe(field);window.addEventListener('resize',requestLayout);
+    layout();requestLayout();
+    function destroy(){
+      dead=true;cancelAnimationFrame(pending);observer?.disconnect();window.removeEventListener('resize',requestLayout);arena.removeEventListener('click',click);
+      for(const v of views.values())v.art.removeEventListener('load',requestLayout);arena.remove();
+    }
+    return Object.freeze({arena,field,views,paint,select,layout,destroy,refreshEnemyStatus});
+  }
+  function mount(host,options){
+    const {story,battle}=options,core=window.BattleCore;
+    if(!host||!battle||!core)throw new Error('戦闘画面を開くためのデータがありません。');
+    const root=node('section','bf-screen');root.setAttribute('aria-label','戦闘');root.tabIndex=-1;
+    const box=node('div','bf-container'),head=node('header','bf-head');
+    const title=node('h1','bf-title',options.label||battle.name||'戦闘');
+    const turn=node('span','bf-turn'),logBtn=button('log','履歴','log','bf-top-btn');
+    logBtn.setAttribute('aria-expanded','false');
+    head.append(icon('location'),title,turn,logBtn);
+    const formation=mountField(box,{battle,story,portrait:options.portrait,background:options.background});
+    const {field,views}=formation;
+    const banner=node('div','bf-banner');banner.setAttribute('aria-live','off');banner.hidden=true;
+    const panel=node('section','bf-deck');panel.setAttribute('aria-label','戦闘コマンド');
+    const tray=node('aside','bf-drawer');tray.hidden=true;tray.setAttribute('aria-label','戦闘の詳細');
+    const trayHead=node('header','bf-drawer-head'),trayTitle=node('h2'),trayBody=node('div','bf-drawer-body');
+    const close=button('close','閉じる','close','bf-top-btn');
+    trayHead.append(trayTitle,close);tray.append(trayHead,trayBody);
+    box.prepend(head);box.append(panel,tray);root.append(box);host.replaceChildren(root);document.body.classList.add('bf-active');
+
+    let view='home',notice='',drawer='',busy=false,auto=false,dead=false,finished=false;
+    let orders={},source=null,choice=null,groupIndex=0,roundSkip=false,plan='party';
+    let nextStartAt=0,recruitPanel=null,growthPanel=null,cue=null;
+    let timer=null,anim=null,bannerTimer=null,finishTimer=null,finishReady=true,displayLog=battle.log?.slice()||[];
+    const growthView=window.BattleGrowth;
+    let growth=battle.outcome==='win' && options.growthScope
+      ? growthView?.recalled(battle,story,options.growthScope) : null;
+    const units=()=>[...battle.allies,...battle.enemies];
+    // A reserved stone or tonic can make an ally or a technique available.
+    // Only the command picker sees these projected values. HUD and save use actual values.
+    function commandBattle(preview=battle.pendingItem&&core.previewItem(story,battle,battle.pendingItem)){
+      if(!preview?.ok||!preview.events.length)return battle;
+      const project=team=>team.map(unit=>{
+        const result=preview.events.find(e=>e.target===unit.key);
+        return result?{...unit,hp:result.hp,mp:result.mp,effects:result.effects||unit.effects}:unit;
+      });
+      return preview.kind==='blast' ? {...battle,enemies:project(battle.enemies)} : {...battle,allies:project(battle.allies)};
+    }
+    const liveAllies=preview=>commandBattle(preview).allies.filter(ally=>ally.hp>0);
+    const sourceActions=ally=>core.actions(ally,commandBattle(),story);
+    const moveScroll=new Map();
+    const unit=key=>units().find(u=>String(u.key)===String(key));
+    const visible=new Map();
+    const copyUnit=u=>({...u,effects:{...u.effects}});
+    const isAlly=u=>battle.allies.some(v=>v.key===u.key);
+    const sound=kind=>window.GameSound?.play(kind);
+    const paintUnit=formation.paint;
+    function sync(){
+      formation.refreshEnemyStatus();
+      for(const u of units()){const v=copyUnit(u);visible.set(u.key,v);paintUnit(v);}
+      turn.textContent='第 '+battle.turn+' ターン';
+    }
+    function autoStop(){auto=false;clearTimeout(timer);timer=null;}
+    function queueAuto(){
+      if(!auto||dead||busy||battle.outcome||drawer)return;
+      clearTimeout(timer);timer=setTimeout(()=>{if(auto&&!dead&&!busy&&!drawer)commit({type:'round'});},540);
+    }
+    function note(text){
+      clearTimeout(bannerTimer);banner.textContent=text||'';banner.hidden=!text;
+    }
+    function floatText(key,text,tone,skill,hitIndex){
+      const v=views.get(key);if(!v||!text||roundSkip)return;
+      const n=node('b','bf-float bf-float-'+tone,text);
+      if(hitIndex)n.dataset.hitIndex=hitIndex;
+      const signature=skill==='signature826'||skill==='signature834';
+      if(skill==='item'||(signature&&field.querySelector('canvas[data-signature]'))){
+        // The illustrated foreground can cover a whole portrait. Keep its one
+        // original damage readout on the field, just above the painted layer.
+        const bounds=field.getBoundingClientRect();
+        const target=v.fig.getBoundingClientRect();
+        n.classList.add(skill==='item'?'bf-item-float':'bf-signature-float');field.append(n);
+        const half=n.offsetWidth/2+3;
+        n.style.left=Math.max(half,Math.min(bounds.width-half,target.left+target.width/2-bounds.left))+'px';
+        n.style.top=Math.max(20,target.top+target.height*.10-bounds.top)+'px';
+      }else v.fx.append(n);
+      setTimeout(()=>n.remove(),820);
+    }
+    function applyEvent(e){
+      const key=e.type==='action'?e.actor:(e.target||e.actor);
+      const u=visible.get(key);
+      if(u){
+        if(e.type==='action'){
+          if(Number.isFinite(e.actorMp))u.mp=e.actorMp;
+        }else{
+          if(Number.isFinite(e.hp))u.hp=e.hp;if(Number.isFinite(e.mp))u.mp=e.mp;
+        }
+        if(e.type==='state'&&e.status){
+          const flag=e.status==='buff'?'might':e.status;
+          if(e.cleared)delete u.effects[flag];
+          else if(!e.blocked&&e.success!==false&&statusNames[flag])u.effects[flag]=Math.max(1,u.effects[flag]||0);
+        }
+        if(e.effects&&typeof e.effects==='object')u.effects={...e.effects};
+        if(e.type==='faint')u.hp=0;
+        paintUnit(u);
+      }
+      if(e.type==='damage'&&!e.pursuit)floatText(key,(e.critical?'会心 ':e.affinity==='weak'?'弱点 ':e.affinity==='resist'?'耐性 ':'')+'−'+Math.abs(e.amount??0),'damage',e.skill,e.hitIndex);
+      if(e.type==='heal')floatText(key,(e.revived?'復活　+':'+')+Math.abs(e.amount??0),e.revived?'revive':'heal');
+      if(e.type==='mp'&&e.amount)floatText(key,'MP '+(e.amount>0?'+':'−')+Math.abs(e.amount),'mp');
+      if(e.type==='miss')floatText(key,'回避','miss',e.skill,e.hitIndex);
+      if(e.type==='item'&&e.kind==='blast'&&fxAllowed())floatText(key,'−'+Math.abs(e.amount),'damage','item');
+      if(e.type==='item'&&e.kind!=='meat'&&e.kind!=='blast'&&fxAllowed()){
+        let label=[e.amount>0?'HP +'+e.amount:'',e.mpDelta>0?'MP +'+e.mpDelta:''].filter(Boolean).join('\n');
+        if(e.kind==='revive')label='復活　'+label;
+        if(e.kind==='cure')label=e.cleared?.length===1?(statusNames[e.cleared[0]]||e.cleared[0])+' 回復':'状態異常回復';
+        floatText(key,label,e.kind==='mp'?'mp':e.kind==='revive'?'revive':'heal','item');
+      }
+    }
+
+    let phaseDialog=null, closeAccord=null;
+    function applyAccord(event) {
+      for(const state of [event.priestess,event.fox]){
+        if(!state)continue;
+        const previous=visible.get(state.key);
+        if(!previous)continue;
+        const next={...previous,...state};
+        visible.set(state.key,next);
+        paintUnit(next);
+      }
+      if(event.priestess)floatText(event.priestess.key,event.revived?'復活':'HP 全回復',event.revived?'revive':'heal');
+      if(event.fox)floatText(event.fox.key,'MP 全回復','mp');
+      window.HealingSound?.play(event.revived?'revive':'regen');
+    }
+    function presentAccord(event) {
+      if(!battle.amaterasuSpeechPending || dead)return Promise.resolve();
+      autoStop();
+      const text=event?.text ?? 'あなたたちの実力を見誤っておりました。ここからは本気で行きましょう。';
+      const speaker=event?.speaker ?? '神巫女ノミコト';
+      phaseDialog=node('dialog','accord-dialog');
+      phaseDialog.setAttribute('aria-label',speaker);
+      const next=node('button','bf-btn','第二段階へ');
+      next.type='button';
+      next.dataset.accordContinue='true';
+      phaseDialog.append(node('h2','',speaker),node('p','',text),next);
+      root.append(phaseDialog);
+      return new Promise(resolve=>{
+        const dialog=phaseDialog;
+        closeAccord=(confirmed=false)=>{
+          if(phaseDialog!==dialog)return;
+          phaseDialog=null;closeAccord=null;
+          dialog.close();dialog.remove();
+          if(confirmed && core.acknowledgePhase(battle))options.onPhaseAcknowledged?.();
+          resolve();
+        };
+        dialog.addEventListener('cancel',e=>e.preventDefault());
+        next.onclick=()=>closeAccord?.(true);
+        dialog.showModal();next.focus({preventScroll:true});
+      });
+    }
+
+    const setTargets=formation.select;
+    function drawerClose(){drawer='';tray.hidden=true;logBtn.setAttribute('aria-expanded','false');if(auto)queueAuto();}
+    function drawerOpen(mode,u){
+      drawer=mode;autoStop();tray.hidden=false;trayBody.replaceChildren();
+      logBtn.setAttribute('aria-expanded',String(mode==='log'));
+      if(mode==='log'){
+        trayTitle.textContent='戦闘履歴';
+        if(!displayLog.length)trayBody.append(node('p','','まだ記録はありません。'));
+        let previousMove='';
+        for(const l of displayLog){
+          const p=node('p','bf-log-line');
+          if(l.turn!=null)p.append(node('small','','第'+l.turn+'ターン'));
+          const line=node('span'),move=l.actionCount>1?l.opportunity+'/'+l.actionIndex:'';
+          if(move&&move!==previousMove)line.append(node('b','bf-log-combo','連続行動　'+l.actionIndex+' / '+l.actionCount));
+          line.append(document.createTextNode(l.text||String(l)));p.append(line);trayBody.append(p);previousMove=move;
+        }
+        trayBody.scrollTop=trayBody.scrollHeight;
+      } else {
+        const shown=visible.get(u.key)||u,def=getDefinition(u),rs=views.get(u.key).labels;
+        trayTitle.textContent=formationName(battle,u);
+        const sub=node('p','bf-unit-details',[isAlly(u)?'味方':'敵','Lv.'+u.lv,rs.rank&&rs.rank+'ランク',rs.size&&rs.size+'サイズ',def.family].filter(Boolean).join('　'));
+        const grid=node('dl','bf-detail-stats');
+        for(const [id,name] of Object.entries({hp:'HP',mp:'MP',atk:'攻撃',def:'守備',spd:'素早さ',wis:'賢さ'})){
+          grid.append(node('dt','',name),node('dd','',id==='hp'||id==='mp'?shown[id]+' / '+u.stats[id]:u.stats[id]));
+        }
+        const state=effectList(shown);trayBody.append(sub,grid,node('p','','状態　'+(u.hp<=0?'戦闘不能':state.join('・')||'正常')));
+      }
+      close.focus({preventScroll:true});renderDeck();
+    }
+    function deckHead(label,sub,back=false){
+      const h=node('header','bf-deck-head');h.append(node('h2','',label));if(sub)h.append(node('p','',sub));
+      if(back)h.append(button('back','戻る','back','bf-top-btn'));h.append(banner);panel.append(h);return h;
+    }
+    function noticeLine(){if(notice){const n=node('p','bf-notice',notice);n.setAttribute('role','status');panel.append(n);}}
+    let itemTab='tools';
+    function updateItemTab(category){
+      const list=panel.querySelector('.bf-item-list');
+      if(view!=='items'||!list)return;
+      itemTab=category;
+      for(const tab of panel.querySelectorAll('[data-bf-item-tab]')){
+        const active=tab.dataset.bfItemTab===category;
+        tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;
+        if(active)list.setAttribute('aria-labelledby',tab.id);
+      }
+      list.replaceChildren();
+      const meat=category==='meat';
+      for(const item of core.items(story,battle)){
+        if((item.kind==='meat')!==meat)continue;
+        list.append(actionButton('bfItem',item.id,item.name+' ×'+item.count,item.reason||item.description,item.usable));
+      }
+      if(!list.childElementCount)list.append(node('p','bf-empty',meat?'勧誘用の肉を持っていません。':'戦闘で使える道具を持っていません。'));
+      list.scrollTop=0;
+    }
+    function showItems(){
+      deckHead('使用予約','道具・肉あわせて1ターンに1個',true);
+      const tabs=node('div','bf-item-tabs'),list=node('div','bf-options bf-item-list');
+      tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','持ち物の種類');
+      list.id=(host.id||'bf')+'-item-list';list.setAttribute('role','tabpanel');
+      for(const [value,label] of [['tools','道具'],['meat','肉']]){
+        const tab=node('button','bf-btn bf-item-tab',label);
+        tab.type='button';tab.dataset.bfItemTab=value;tab.id=list.id+'-'+value;
+        tab.setAttribute('role','tab');tab.setAttribute('aria-controls',list.id);tabs.append(tab);
+      }
+      tabs.onkeydown=e=>{
+        if(drawer||busy||!e.target.matches('[role=tab]'))return;
+        const other=itemTab==='meat'?'tools':'meat';
+        const target={ArrowLeft:other,ArrowRight:other,Home:'tools',End:'meat'}[e.key];
+        if(!target)return;
+        e.preventDefault();
+        const tab=tabs.querySelector('[data-bf-item-tab="'+target+'"]');
+        tab.focus({preventScroll:true});if(target!==itemTab)tab.click();
+      };
+      panel.append(tabs,list);updateItemTab(itemTab);
+    }
+    function reservationLine(){
+      const item=battle.pendingItem;if(!item)return;
+      const def=window.BattleData.ITEMS[item.id];
+      const row=node('div','bf-reserved'),label=node('span','bf-reserved-copy');
+      const who=unit(item.target);
+      const target=def?.kind==='blast'?'敵全体':def?.all?'味方全体':who?formationName(battle,who):'対象不明';
+      label.append(node('small','',def?.kind==='meat'?'肉予約':'道具予約'),node('strong','',(def?.name||item.id)+' → '+target));
+      label.setAttribute('role','status');row.append(label);
+      if(view==='home'||view==='items'){
+        if(view==='home')row.append(button('change-item','変更','','bf-top-btn'));
+        row.append(button('cancel-item','取消','','bf-top-btn'));
+      }
+      panel.insertBefore(row,panel.querySelector('.bf-commands,.bf-options'));
+    }
+    function targetKeys(){
+      if(!choice)return [];
+      if(view==='item-target'&&Array.isArray(choice.targets))return choice.targets;
+      return core.targets(commandBattle(),source,choice.id,story);
+    }
+    function showTargets(){
+      const keys=targetKeys();setTargets(keys);
+      deckHead(choice.name+'の対象','技を使う相手を選ぶ',true);
+      const list=node('div','bf-options');
+      const projected=commandBattle();
+      for(const k of keys){
+        const t=projected.allies.find(u=>u.key===k)||projected.enemies.find(u=>u.key===k);if(!t)continue;
+        list.append(actionButton('bfTarget',t.key,formationName(battle,t),(t.hp===0?'戦闘不能 · ':'')+'HP '+t.hp+' / '+t.stats.hp));
+      }
+      panel.append(list);if(!keys.length)panel.append(node('p','bf-empty','選べる対象がいません。'));
+    }
+    function showItemTargets(){
+      const keys=targetKeys();setTargets(keys);
+      const heading=choice.name+'の対象';
+      deckHead(heading,choice.kind==='meat'?'肉を与える敵を選ぶ':'予約する相手を選ぶ',true);
+      const list=window.MenuCards.group(heading);
+      list.classList.add('bf-options','bf-item-targets');
+      list.addEventListener('keydown',window.MenuCards.navigate);
+      const team=choice.targetSide==='enemy'?battle.enemies:battle.allies;
+      const reserved=battle.pendingItem?.id===choice.id?battle.pendingItem:null;
+      for(const target of team){
+        const reason=keys.includes(target.key)?'':
+          core.previewItem(story,battle,{id:choice.id,target:target.key}).reason||'この対象には使えません。';
+        const status=target.fled?'逃走':target.hp<=0?'戦闘不能':effectList(target).join('・')||'正常';
+        const card=window.MenuCards.member({
+          speciesId:target.species,name:formationName(battle,target),...views.get(target.key).labels,level:target.lv,
+          hp:target.hp,maxHp:target.stats.hp,mp:target.mp,maxMp:target.stats.mp,status,
+        },{image:()=>paintSource(target,options.portrait),selected:reserved?reserved.target===target.key:undefined,reason});
+        card.dataset.bfTarget=target.key;
+        list.append(card);
+      }
+      panel.append(list);
+      if(!keys.length)panel.append(node('p','bf-empty','選べる対象がいません。'));
+    }
+    function focusCommand(){
+      if(dead||drawer||recruitPanel||growthPanel||cue)return;
+      const action=panel.querySelector('[data-bf-action]:not(:disabled),[data-bf-target]:not(:disabled),[data-bf-item]:not(:disabled),[data-bf="start"],[data-bf="finish"]:not(:disabled),[data-bf="skip"]');
+      (action||root).focus({preventScroll:true});
+    }
+    function renderDeck(){
+      if(dead)return;
+      if(panel.contains(document.activeElement))queueMicrotask(()=>{if(document.activeElement===document.body)focusCommand();});
+      panel.replaceChildren();setTargets();
+      if(busy){
+        deckHead('行動中',auto?'連続オート':'');
+        const group=node('div','bf-commands');
+        if(auto)group.append(button('auto','オート停止','pause','bf-primary'));
+        group.append(button('skip','このターンの演出を送る','skip'));panel.append(group);return;
+      }
+      if(battle.outcome){
+        const outcome=battle.outcome;deckHead(resultNames[outcome]||'戦闘終了');
+        const reward=node('div','bf-rewards');
+        const shown=new Set(growth?.rows.map(row=>row.name+'がLv.'+row.to+'に上がった。'));
+        for(const r of Array.isArray(battle.reward)?battle.reward:[]){
+          const text=r.text??r;
+          if(!shown.has(text))reward.append(node('p','',text));
+        }
+        if(reward.childNodes.length)panel.append(reward);
+        const finishLabel=battle.kind==='arena' ? (outcome==='win'&&battle.arena.wave<3?'次の試合へ':'受付へ戻る') :
+          outcome==='lose'||(outcome==='win'&&battle.kind==='boss')?'街に戻る':'探索へ戻る';
+        const next=button('finish',finishLabel,'check','bf-primary bf-finish');
+        next.disabled=!finishReady;panel.append(next);return;
+      }
+      switch(view){
+        case 'actions':{
+          const party=liveAllies();source=party[groupIndex];
+          if(!source){view='home';renderDeck();return;}
+          deckHead(source.name+'の命令',party.length>1?(groupIndex+1)+' / '+party.length+'体目':'',true);
+          const list=node('div','bf-options bf-move-list'),actorKey=source.key;
+          for(const a of sourceActions(source)){
+            let hint=(actionKinds[a.kind]||'技')+' · '+describeTarget(a)+' · MP '+(a.mp||0);
+            if(!a.usable)hint+=' ／ '+(source.mp<a.mp?'MP不足':a.kind==='revive'&&story.difficultyId==='iron'?'人生縛り':'対象なし');
+            const b=actionButton('bfAction',a.id,a.name,hint,a.usable!==false);
+            if(a.desc)b.title=a.desc;list.append(b);
+          }
+          if(party.length>1)list.append(button('order-ai','この仲間はおまかせ','auto'));
+          panel.append(list);
+          list.scrollTop=moveScroll.get(actorKey)||0;
+          list.onscroll=()=>moveScroll.set(actorKey,list.scrollTop);
+          break;
+        }
+        case 'target':showTargets();break;
+        case 'items':showItems();break;
+        case 'item-target':showItemTargets();break;
+        default:{
+          const manual=Object.keys(orders).length>0;
+          const heading=deckHead('行動を選ぶ',auto?'連続オート中':plan==='auto'?'連続オート':plan==='escape'?'逃走':manual?'':'おまかせ');
+          if(manual&&plan==='party'){
+            const review=node('details','bf-orders');
+            review.append(node('summary','','命令の確認'));
+            const list=node('div','bf-order-review');
+            for(const ally of liveAllies()){
+              const order=orders[ally.key],a=order&&sourceActions(ally).find(x=>x.id===order.action);
+              const t=order&&unit(order.target);
+              list.append(node('p','',ally.name+'　'+(a?a.name+' → '+(a.all?describeTarget(a):t?.name||'自分'):'おまかせ')));
+            }
+            review.append(list,button('ai','全員おまかせ','auto','bf-top-btn'));heading.append(review);
+          }
+          const group=node('div','bf-commands');
+          const autoButton=button('auto',auto?'オート停止':'連続オート',auto?'pause':'auto');
+          const escapeButton=button('escape','逃げる','escape');
+          autoButton.setAttribute('aria-pressed',String(plan==='auto'||auto));
+          escapeButton.setAttribute('aria-pressed',String(plan==='escape'));
+          const itemButton=button('items','道具・肉','items');
+          const ordersButton=button('orders','命令する','command');
+          if(battle.kind==='arena'){
+            ordersButton.disabled=true;
+            ordersButton.title='格闘場では仲間の作戦に任せます。';
+            itemButton.disabled=true;
+            itemButton.title='格闘場では道具と肉を使えません。';
+          }
+          group.append(button('start','行動開始','check','bf-primary'),ordersButton,autoButton,itemButton,escapeButton);
+          if(options.onSuspend)group.append(button('suspend','中断','back'));
+          panel.append(group);
+        }
+      }
+      reservationLine();
+      noticeLine();
+    }
+    function ordered(action,target){
+      if(action)orders[source.key]={action:action.id,target};
+      else delete orders[source.key];
+      groupIndex++;
+      view=groupIndex<liveAllies().length?'actions':'home';choice=null;renderDeck();
+    }
+    function chooseAction(a){
+      if(!a||a.usable===false)return;
+      choice=a;
+      if(a.kind==='guard'||a.targetSide==='self'){ordered(a,source.key);return;}
+      if(a.all){const first=targetKeys()[0];if(first)ordered(a,first);return;}
+      view='target';renderDeck();
+    }
+    function chooseTarget(key){
+      if(view==='item-target'){changeItem({type:'item',id:choice.id,target:key});return;}
+      if(targetKeys().includes(key))ordered(choice,key);
+    }
+    function goBack(){
+      notice='';
+      const previous=view;
+      if(view==='target')view='actions';
+      else if(view==='item-target')view='items';
+      else if(view==='actions'&&groupIndex>0){groupIndex--;view='actions';}
+      else view='home';
+      renderDeck();
+      if(previous==='item-target')panel.querySelector('[data-bf-item="'+choice.id+'"]:not(:disabled)')?.focus();
+      if(previous==='target')panel.querySelector('[data-bf-action="'+choice.id+'"]:not(:disabled)')?.focus({preventScroll:true});
+      if(previous==='items')panel.querySelector('[data-bf="items"]')?.focus({preventScroll:true});
+    }
+    const fxAllowed=()=>{
+      const mode=typeof options.fxMode==='function'?options.fxMode():options.fxMode;
+      return mode!=='off'&&(mode!=='boss'||battle.kind==='boss');
+    };
+    async function playCue(kind){
+      if(!fxAllowed()||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
+      const playback=window.BattleCues?.play(root,kind);
+      if(!playback)return false;
+      cue=playback;box.inert=true;root.focus({preventScroll:true});
+      try{await playback.finished;}
+      finally{
+        if(cue===playback){cue=null;if(!dead)box.inert=false;}
+      }
+      return true;
+    }
+    function finish(){
+      if(dead||finished||!battle.outcome)return;
+      finished=true;autoStop();options.onFinish?.(battle.outcome);
+    }
+    function skip(){
+      if(!busy||cue)return;
+      roundSkip=true;anim?.abort();window.BattleFX?.skip?.(field);
+    }
+    function send(command){
+      const canGrow=battle.kind!=='arena' && ['round','escape'].includes(command.type);
+      const before=canGrow ? growthView?.snapshot(story) : null;
+      const result=options.onCommit?options.onCommit(command):core.step(story,battle,command);
+      if(!before)return result;
+      function describeGrowth(response){
+        if(!response?.ok || battle.outcome!=='win')return response;
+        const rows=growthView.changes(before,story);
+        if(rows.length){
+          growth={rows,viewed:false};
+          if(options.growthScope)growthView.remember(battle,story,rows,options.growthScope);
+        }
+        return response;
+      }
+      return typeof result?.then==='function' ? result.then(describeGrowth) : describeGrowth(result);
+    }
+    function changeItem(command){
+      // The game and the theatre both mutate drafts synchronously. Only the
+      // field's onCommit adapter writes them to the existing save slot.
+      const result=send(command);
+      if(result?.ok){
+        view='home';choice=null;
+        notice=command.type==='cancel-item'?'予約を取り消した。':'';
+      }else notice=result?.reason||'この道具は予約できません。';
+      renderDeck();
+    }
+    async function presentItem(preview,onImpact){
+      note(window.BattleData.ITEMS[preview.id].name+(preview.kind==='meat'?'を投げた！':'を使う！'));
+      if(!fxAllowed()||roundSkip||!window.BattleFX?.playItem)return;
+      anim=new AbortController();
+      try{
+        const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // Changing the command deck can resize the field before the observer runs.
+        formation.layout();
+        if(preview.kind==='blast'){
+          const outcomes=preview.events.map(event=>({...event,type:'damage',amount:-event.amount}));
+          await window.BattleFX.play(field,{type:'action',skill:'magma',targets:preview.targets,outcomes},
+            {actor:battle.allies.find(unit=>unit.hp>0),targets:preview.targets.map(unit).filter(Boolean),
+              speed:1.8,reduced,signal:anim.signal});
+        }else await window.BattleFX.playItem(field,preview,{speed:1,reduced,signal:anim.signal,onImpact});
+      }catch(error){if(!anim.signal.aborted)console.warn('道具演出を終了しました。',error);}
+      finally{anim=null;}
+    }
+    function showMeatChance(event){
+      const badge=node('div','bf-meat-chance');
+      badge.dataset.bfMeatTarget=event.target;
+      badge.classList.toggle('bf-long-rate',event.chanceLabel.length>10);
+      const prior=event.previousChanceLabel;
+      const caption=node('small','','勧誘率'+(prior.length<=7?'　'+prior+' →':'　↑'));
+      const value=node('b','bf-meat-rate',event.chanceLabel);
+      const gauge=node('i','bf-meat-gauge');gauge.setAttribute('aria-hidden','true');
+      gauge.style.setProperty('--bf-before',clamp(event.previousChance/100,0,1));
+      gauge.style.setProperty('--bf-after',clamp(event.chance/100,0,1));
+      badge.append(caption,value,gauge);badge.setAttribute('role','status');
+      badge.setAttribute('aria-label',formationName(battle,unit(event.target))+'の勧誘率 '+event.chanceLabel);
+      field.append(badge);formation.layout();return badge;
+    }
+    async function feedMeat(locked,preview){
+      let submitted,badge,shownAt;
+      // A skipped throw and a natural catch can both reach receive. Commit one
+      // turn, and display the rate returned for that enemy by the battle rules.
+      const receive=()=>{
+        if(dead||submitted)return;
+        submitted=(async()=>{
+          const response=await send(locked);
+          const event=response?.ok&&response.events?.find(e=>e.type==='item'&&e.kind==='meat');
+          if(event&&!dead){
+            note(formationName(battle,unit(event.target))+'が'+window.BattleData.ITEMS[preview.id].name+'を受け取った。');
+            badge=showMeatChance(event);shownAt=performance.now();
+          }
+          return response;
+        })();
+      };
+      try{
+        await presentItem(preview,receive);
+        if(dead)return;
+        receive(); // Fast play, an interrupted canvas or a missing renderer.
+        const response=await submitted;
+        if(badge&&!dead){
+          const hold=roundSkip||!fxAllowed()?620:1050;
+          const remaining=hold-(performance.now()-shownAt);
+          if(remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
+        }
+        return response;
+      }finally{badge?.remove();}
+    }
+    function legacyCleansed(action,event,turn){
+      // The older cleanse actions record success in the combat log, without a separate state event.
+      return action?.cleanse && !action.expanded &&
+        battle.log.some(row=>row.turn===turn && row.opportunity===event.opportunity &&
+          row.actionIndex===event.actionIndex && row.actor===event.actor &&
+          row.text.endsWith('の状態異常が解除された。'));
+    }
+    async function animate(events,turn){
+      const flash=fxAllowed(),reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let index=0, regenPlayed=false;
+      // Publish all recovered HUD values together. Give the player a moment to
+      // read them before a move uses MP or the first enemy hit lands.
+      const itemEvents=[];
+      while(events[index]?.type==='item'){
+        const event=events[index++];
+        if(event.kind==='meat')continue;
+        itemEvents.push(event);
+        applyEvent(event);if(!roundSkip)note(event.text);
+      }
+      if(itemEvents.length&&!roundSkip){
+        window.HealingSound?.play(window.HealingSound.kind({type:'item',kind:itemEvents[0].kind},itemEvents));
+      }
+      if(itemEvents.length&&flash&&!roundSkip){
+        anim=new AbortController();
+        await new Promise(resolve=>{
+          const timeout=setTimeout(resolve,260);
+          anim.signal.addEventListener('abort',()=>{clearTimeout(timeout);resolve();},{once:true});
+        });
+        anim=null;
+      }
+      while(index<events.length&&!dead){
+        const e=events[index++];
+        if(e.type==='amaterasu-phase'){
+          applyAccord(e);await presentAccord(e);
+          continue;
+        }
+        if(e.type!=='action'){
+          applyEvent(e);
+          if(!roundSkip && !regenPlayed && e.type==='heal' && e.amount>0 && ['vigor','star830'].includes(e.skill)){
+            regenPlayed=true;
+            window.HealingSound?.play('regen');
+          }
+          if(!roundSkip&&e.text)note(e.text);
+          else if(!roundSkip&&e.blocked)note((unit(e.target)?.name||'仲間')+'は'+(statusNames[e.status]||'状態異常')+'で動けない。');
+          continue;
+        }
+        const outcomes=[];
+        while(index<events.length&&events[index].type!=='action'){
+          const next=events[index];
+          if(next.type==='amaterasu-phase'||next.actor!==e.actor||next.skill!==e.skill||next.blocked)break;
+          outcomes.push(next);index++;
+        }
+        const actor=unit(e.actor),action=window.BattleData?.ACTIONS?.[e.skill],namedSkill=action?.name;
+        const legacyCleanse=legacyCleansed(action,e,turn);
+        const count=e.actionCount>1?'　'+e.actionIndex+' / '+e.actionCount+'回行動':'';
+        if(!roundSkip)note((namedSkill?(actor?.name?actor.name+'の':'')+namedSkill:e.text||'')+count);
+        applyEvent(e);
+        let applied=0;
+        const second=outcomes.findIndex(o=>o.hitIndex===2);
+        const applyUntil=end=>{while(applied<end&&!dead)applyEvent(outcomes[applied++]);};
+        const impact=()=>applyUntil(second<0?outcomes.length:second);
+        const followup=()=>applyUntil(outcomes.length);
+        if(flash&&!roundSkip&&window.BattleFX?.play){
+          const keys=e.targets?.length?e.targets:[...new Set(outcomes.filter(t=>['damage','heal','miss','state','faint'].includes(t.type)).map(t=>t.target).filter(Boolean))];
+          const targets=keys.map(unit).filter(Boolean);
+          anim=new AbortController();
+          try{
+            formation.layout();
+            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:1,reduced,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup});
+          }catch(error){if(!anim?.signal.aborted)console.warn('戦闘演出を終了しました。',error);}
+          finally{anim=null;}
+        }
+        if(!flash&&!roundSkip){
+          window.HealingSound?.play(window.HealingSound.kind({kind:action?.kind,action,all:action?.all},outcomes,{legacyCleanse}));
+        }
+        followup();
+        const pursuit=outcomes.find(event=>event.type==='pursuit');
+        if(!roundSkip&&pursuit)note(pursuit.text);
+      }
+      // Equipment recovery has no dedicated R5 event. Its actual HP gain shows
+      // at the final HUD sync, after all explicit healing events were applied.
+      if(!dead && !roundSkip && !regenPlayed &&
+        units().some(u=>u.recovery && u.hp>(visible.get(u.key)?.hp ?? u.hp))){
+        window.HealingSound?.play('regen');
+      }
+    }
+    function armFinish(delay=300){
+      clearTimeout(finishTimer);finishReady=false;
+      // A second tap on the last attack or the recruit card must not exit the battle.
+      finishTimer=setTimeout(()=>{
+        if(dead||recruitPanel||growthPanel)return;
+        box.inert=false;finishReady=true;
+        const next=panel.querySelector('[data-bf="finish"]');
+        if(next){
+          next.disabled=false;
+          if(document.activeElement===root)next.focus({preventScroll:true});
+        }
+      },delay);
+    }
+    function presentGrowth(){
+      if(battle.outcome!=='win'||!growth?.rows.length||growth.viewed||!window.LevelUpPanel)return false;
+      const reward=(Array.isArray(battle.reward)?battle.reward:[]).filter(text=>
+        typeof text==='string'&&(/ EXP$|^[\d,]+ G$/.test(text)));
+      if(drawer)drawerClose();
+      finishReady=false;
+      box.inert=true;
+      growthPanel=window.LevelUpPanel.mount(root,{
+        rows:growth.rows,portrait:member=>paintSource(member,options.portrait),reward,
+        reduced:!fxAllowed(),onSound:()=>sound('level-up'),
+        onClose:()=>{
+          if(dead)return;
+          growthPanel=null;
+          growth.viewed=true;
+          if(options.growthScope)growthView.acknowledge(battle,story,options.growthScope);
+          armFinish(300);renderDeck();root.focus({preventScroll:true});
+        }
+      });
+      if(growthPanel)return true;
+      box.inert=false;finishReady=true;
+      return false;
+    }
+    function presentRecruits(){
+      if(battle.outcome!=='win')return false;
+      const members=window.Recruitment.pendingJoins(story,battle);
+      if(!members.length)return false;
+      finishReady=false;
+      if(drawer)drawerClose();
+      box.inert=true;
+      recruitPanel=window.RecruitPanel.open(root,{
+        members,silhouette,portrait:member=>paintSource(member,options.portrait),
+        reduced:!fxAllowed()||window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        onAcknowledge:uid=>{
+          if(dead||!window.Recruitment.acknowledgeJoin(battle,uid))return false;
+          options.onRecruitAcknowledged?.();
+          return true;
+        },
+        onComplete:()=>{
+          if(dead)return;
+          recruitPanel=null;
+          if(!presentGrowth()){armFinish(380);root.focus({preventScroll:true});}
+          renderDeck();
+        }
+      });
+      return true;
+    }
+    async function commit(command){
+      if(dead||busy||cue||phaseDialog||battle.amaterasuSpeechPending||battle.outcome)return;
+      const item=battle.pendingItem?{...battle.pendingItem}:null;
+      const locked={...command,turn:battle.turn,item};
+      clearTimeout(timer);timer=null;clearTimeout(bannerTimer);
+      busy=true;roundSkip=false;notice='';note('');renderDeck();
+      try{
+        const preview=item&&core.previewItem(story,battle,item);
+        if(item&&!preview.ok){autoStop();notice=preview.reason;return;}
+        if(command.orders){
+          for(const ally of liveAllies(preview)){
+            const id=command.orders[ally.key]?.action;
+            const action=id&&sourceActions(ally).find(a=>a.id===id);
+            // A stone reserved after a revival order can bring that target back
+            // first. The resolver records the spent opportunity at zero MP.
+            if(id&&(!action||ally.mp<action.mp||!action.usable&&action.kind!=='revive')){
+              autoStop();notice=ally.name+'の命令を選び直してください。';return;
+            }
+          }
+        }
+        let response;
+        if(item){
+          const prepared=core.prepareItem(story,battle,item);
+          if(!prepared.ok){autoStop();notice=prepared.reason;return;}
+          locked.preparedItem=prepared;
+          if(prepared.kind==='meat')response=await feedMeat(locked,prepared);
+          else{
+            await presentItem(prepared);
+            if(!dead)response=await send(locked);
+          }
+        }else response=await send(locked);
+        if(dead)return;
+        if(!response?.ok){autoStop();notice=response?.reason||'この行動は今は選べません。';return;}
+        await animate(response.events||[],locked.turn);
+        if(dead)return;
+        if(battle.outcome){
+          autoStop();
+          options.onOutcome?.(battle.outcome);
+          if(battle.outcome==='win')sound('reward');
+          else if(battle.outcome==='lose')sound('defeat');
+          note('');
+          const played=await playCue(battle.outcome);
+          if(dead)return;
+          if(battle.outcome==='escape'){finish();return;}
+          if(!presentRecruits()&&!presentGrowth())armFinish(played?0:300);
+        }
+        if(command.type==='escape'&&!battle.outcome)notice='逃げきれなかった。';
+        orders={};groupIndex=0;plan='party';view='home';
+      }finally{
+        if(!dead&&!finished){
+          busy=false;roundSkip=false;sync();displayLog=battle.log?.slice()||[];
+          if(drawer==='log')drawerOpen('log');
+          note('');renderDeck();queueAuto();
+        }
+      }
+    }
+    function start(){
+      // In fast play the next turn can finish rendering between two taps.
+      // Ignore the second tap even when it lands on the new turn's button.
+      const now=performance.now();if(now<nextStartAt)return;
+      nextStartAt=now+400;
+      auto=plan==='auto';
+      commit({type:plan==='escape'?'escape':'round',orders:plan==='party'?{...orders}:{}});
+    }
+    function click(e){
+      if(recruitPanel||growthPanel||cue||phaseDialog||finished)return;
+      const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;
+      if(!busy){clearTimeout(bannerTimer);note('');}
+      if(b.dataset.bf==='close'){drawerClose();renderDeck();return;}
+      if(b.dataset.bf==='log'){if(drawer==='log')drawerClose();else drawerOpen('log');renderDeck();return;}
+      if(drawer)return;
+      if(b.dataset.bf==='auto'&&auto){autoStop();renderDeck();return;}
+      if(b.dataset.bf==='skip'){skip();return;}
+      if(busy)return;
+      if(b.dataset.bf==='finish'){if(finishReady)finish();return;}
+      if(b.dataset.battleUnit||b.dataset.bfUnitKey){
+        const t=unit(b.dataset.battleUnit||b.dataset.bfUnitKey);if(!t)return;
+        if(['target','item-target'].includes(view)){chooseTarget(t.key);return;}
+        drawerOpen('unit',t);return;
+      }
+      if(battle.outcome)return;
+      notice='';sound('select');
+      if(b.dataset.bfItemTab){updateItemTab(b.dataset.bfItemTab);return;}
+      if(b.dataset.bfAction){chooseAction(sourceActions(source).find(a=>a.id===b.dataset.bfAction));return;}
+      if(b.dataset.bfTarget){chooseTarget(b.dataset.bfTarget);return;}
+      if(b.dataset.bfItem){
+        const item=core.items(story,battle).find(a=>a.id===b.dataset.bfItem);
+        if(!item?.usable){notice=item?.reason||'この道具は使えません。';renderDeck();return;}
+        if(item.all){changeItem({type:'item',id:item.id,target:null});return;}
+        choice=item;view='item-target';renderDeck();return;
+      }
+      switch(b.dataset.bf){
+        case 'start':start();break;
+        case 'ai':autoStop();plan='party';orders={};view='home';renderDeck();break;
+        case 'auto':plan=plan==='auto'?'party':'auto';renderDeck();break;
+        case 'orders':autoStop();plan='party';groupIndex=0;view='actions';renderDeck();break;
+        case 'order-ai':ordered(null,null);break;
+        case 'cancel-item':changeItem({type:'cancel-item'});break;
+        case 'change-item':
+        case 'items':{
+          if(b.dataset.bf==='change-item'&&battle.pendingItem){
+            itemTab=window.BattleData.ITEMS[battle.pendingItem.id]?.kind==='meat'?'meat':'tools';
+          }
+          autoStop();view='items';renderDeck();
+          panel.querySelector('[role="tab"][aria-selected="true"]')?.focus({preventScroll:true});
+          break;
+        }
+        case 'escape':autoStop();plan=plan==='escape'?'party':'escape';renderDeck();break;
+        case 'back':goBack();break;
+        case 'suspend':autoStop();options.onSuspend?.();break;
+      }
+    }
+    function keydown(e){
+      if(recruitPanel||growthPanel||phaseDialog)return;
+      if(cue||finished){e.preventDefault();return;}
+      if(e.repeat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();return;}
+      if(e.key==='Tab'){
+        const scope=drawer?tray:root,items=[...scope.querySelectorAll('button:not(:disabled)')].filter(n=>n.getClientRects().length);
+        if(items.length&&document.activeElement===items[e.shiftKey?0:items.length-1]){
+          e.preventDefault();items[e.shiftKey?items.length-1:0].focus({preventScroll:true});
+        }
+        return;
+      }
+      if(e.key!=='Escape')return;
+      if(drawer){e.preventDefault();drawerClose();renderDeck();}
+      else if(busy){e.preventDefault();skip();}
+      else if(view!=='home'&&!battle.outcome){e.preventDefault();goBack();}
+    }
+    function destroy(){
+      if(dead)return;dead=true;autoStop();clearTimeout(bannerTimer);clearTimeout(finishTimer);anim?.abort();window.BattleFX?.skip?.(field);
+      cue?.cancel();cue=null;closeAccord?.();
+      recruitPanel?.destroy();recruitPanel=null;
+      growthPanel?.destroy();growthPanel=null;
+      root.removeEventListener('click',click);root.removeEventListener('keydown',keydown);
+      formation.destroy();root.remove();if(!document.querySelector('.bf-screen'))document.body.classList.remove('bf-active');
+    }
+    root.addEventListener('click',click);root.addEventListener('keydown',keydown);
+    sync();if(!presentRecruits())presentGrowth();renderDeck();
+    if(battle.amaterasuSpeechPending){
+      busy=true;
+      renderDeck();
+      queueMicrotask(()=>presentAccord().then(()=>{
+        if(!dead){busy=false;sync();renderDeck();focusCommand();}
+      }));
+    }else if(battle.outcome==='escape'){
+      // A reload may have already persisted the outcome and gold loss.
+      // The mounting caller first needs its view handle to run the normal exit.
+      queueMicrotask(finish);
+    }else if(!options.resumed&&!battle.outcome){
+      playCue(battle.kind==='boss'?'boss':'encounter').then(()=>{if(!dead&&!busy)focusCommand();});
+    }else focusCommand();
+    if(!battle.outcome&&battle.turn===1&&battle.log?.length===1){note(battle.log[0].text);bannerTimer=setTimeout(()=>note(''),1600);}
+    return Object.freeze({destroy,skip,field,formation,refresh:()=>{if(!busy&&!dead){sync();renderDeck();}}});
+  }
+  return Object.freeze({mount,mountField});
+})();

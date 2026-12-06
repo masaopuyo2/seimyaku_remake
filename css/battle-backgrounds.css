@@ -1,0 +1,22 @@
+.bf-field[data-battle-background]:not([data-battle-background="moss-mine"]):not([data-scene="arena"]) {
+  background: #182426;
+}
+.bf-backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.bf-backdrop:not(.bf-backdrop-photo):not([data-ready]) { visibility: hidden; }
+.bf-backdrop > canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.bf-backdrop > .bf-backdrop-tall { display: none; }
+.bf-portrait-scene .bf-backdrop > .bf-backdrop-wide { display: none; }
+.bf-portrait-scene .bf-backdrop > .bf-backdrop-tall { display: block; }
+.bf-backdrop-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 22%, #121b2933 70%, #111b2b70);
+}

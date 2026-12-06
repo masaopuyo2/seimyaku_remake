@@ -1,0 +1,1747 @@
+/* The UI coordinates the independent story state and exploration snapshots. */
+(() => {
+  'use strict';
+  const el = id => document.getElementById(id);
+  const all = selector => Array.from(document.querySelectorAll(selector));
+  const screens = ['startScreen','difficultyScreen','heroScreen','gameScreen','battleScreen'];
+  const campaignKey = 'seimyaku2.campaign.v2';
+  const trialKey = 'seimyaku2.exploration.v1';
+  const manualKeys = {town:'seimyaku2.manual.story.v1',dungeon:'seimyaku2.manual.trial.v1'};
+  const keymap = {ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+  const starterImages = el('starterImages').content;
+  const modal = el('modal');
+  const fieldShortcuts = [el('inventory-shortcut'),el('skill-shortcut')];
+  let screen = 'startScreen', difficulty = null, gender = 'male', story = null;
+  let mine = null, battle = null, combatView = null;
+  const stepNotices = [];
+  let cinematic = false, sceneToken = 0, loading = false, goodStorage = true, choiceIndex = 0;
+  let finalePhase = null, finaleChallengeRun = null, starCaveFinaleMusic = false;
+  let mapSignature = '', toastTimer, frame = null, lastTime = null, redraw = true;
+  let lootFrame = 0;
+  let modalConfirm = null, modalBack = null, campaignPanelClose = null;
+  const autoTimes = new Map();
+  const sessionCheckpoints = new Map();
+  const held = new Map();
+  function validWorld(w,area) {
+    return w?.version === 1 && (w.area || 'dungeon') === area && ['male','female'].includes(w.gender) &&
+      (typeof w.seed === 'string' || Number.isFinite(w.seed)) && Number.isSafeInteger(w.floorNumber) && w.floorNumber > 0 &&
+      Number.isInteger(w.player?.x) && Number.isInteger(w.player?.y) && Number.isInteger(w.roomId);
+  }
+  const activeDungeon = () => DungeonRoutes.forRun(mine,story);
+  const inObservationHall = () => activeDungeon()?.observation === true && game.floorNumber===1;
+  const lootActive = () => Boolean(activeDungeon()) && !inObservationHall();
+  const lootHints = () => lootActive() ? FieldLoot.hints(game,mine,story) : null;
+  const atFinalFloor = (g,route) => route && g.floorNumber === route.engine.floorLimit(g.lootLayout);
+  function validCampaign(value) {
+    if(value?.version !== 2)return false;
+    const savedStory=Story.restore(value.story);if(!savedStory)return false;
+    if(validWorld(value.world,'town'))return !value.mine && (!value.battle ||
+      (value.battle.kind==='arena' && Boolean(SaveTransfer.restoreBattle(value.battle,savedStory))));
+    return validWorld(value.world,'mine') && DungeonRoutes.validRun(value.mine,value.world,savedStory) &&
+      DungeonRoutes.validEventCheckpoint(value.mine,value.world,value.battle) &&
+      (!value.battle || (DungeonRoutes.validBattle(value.mine,value.world,value.battle,savedStory) && Boolean(SaveTransfer.restoreBattle(value.battle,savedStory))));
+  }
+  function read(key) { try {return JSON.parse(localStorage.getItem(key));} catch {return null;} }
+  let transferBlocked=false;
+  try {SaveTransfer.recover(localStorage);} catch {
+    goodStorage=false;
+    try {transferBlocked=localStorage.getItem('seimyaku2.transfer.pending.v1')!==null;} catch { /* storage unavailable */ }
+  }
+  let campaign = transferBlocked?null:read(campaignKey), trial = transferBlocked?null:read(trialKey);
+  if(campaign?.world?.area==='mine' && !validCampaign(campaign)){
+    const restored=Story.restore(campaign.story);
+    if(restored)campaign={version:2,world:Mine.safeTown(campaign.world,campaign.mine),story:restored};
+  }
+  if(campaign?.world?.area==='town' && campaign.battle && !validCampaign(campaign) &&
+      validWorld(campaign.world,'town') && Story.restore(campaign.story)){
+    campaign={version:2,world:campaign.world,story:Story.restore(campaign.story)};
+  }
+  if (!validCampaign(campaign)) campaign = null;
+  if (!validWorld(trial,'dungeon')) trial = null;
+  const serialized = new Map(), diskVersions=new Map();
+  function rememberDisk(key) {
+    try {diskVersions.set(key,localStorage.getItem(key));}catch {diskVersions.delete(key);}
+  }
+  function staleDisk(key) {
+    try {return diskVersions.has(key) && localStorage.getItem(key)!==diskVersions.get(key);}catch {return false;}
+  }
+  for(const key of [campaignKey,trialKey])rememberDisk(key);
+  function persist() {
+    if ((!isPlaying() && screen !== 'battleScreen') || loading || !game.floor) return;
+    if(transferBlocked){el('saveStatus').textContent='取込前の記録を復元待ち';return;}
+    const world = game.snapshot(), inCampaign = world.area !== 'dungeon', key = inCampaign ? campaignKey : trialKey;
+    if (inCampaign && !story) return;
+    if (inCampaign && !staleDisk(key)) announceObservationUnlocks(ObservationRoutes.notifyNew(story));
+    const value = inCampaign ? JSON.parse(JSON.stringify({version:2,world,story,mine,battle})) : world;
+    if (inCampaign) campaign = value; else trial = value;
+    const json = JSON.stringify(value);
+    if(staleDisk(key)){
+      el('saveStatus').textContent='別の画面に新しい記録があります';return;
+    }
+    if (serialized.get(key) !== json || !goodStorage) {
+      try {
+        if(inCampaign && value.story.skillVersion && !localStorage.getItem('seimyaku2.beforeSkills.v1')){
+          const old=read(key);
+          if(old && !old.story?.skillVersion && validCampaign(old))localStorage.setItem('seimyaku2.beforeSkills.v1',JSON.stringify(old));
+        }
+        localStorage.setItem(key,json);diskVersions.set(key,json); serialized.set(key,json); autoTimes.set(inCampaign?'town':'dungeon',Date.now()); goodStorage = true;}
+      catch {goodStorage = false;}
+    }
+    el('saveStatus').textContent = goodStorage ? 'オートセーブ' : 'この端末では一時保存';
+  }
+  function labelSound() {
+    const b = el('sound'), on = GameSound.enabled;
+    b.querySelector('use').setAttribute('href',on?'#i-sound':'#i-mute');
+    b.setAttribute('aria-label',on?'すべての音をミュート':'ミュートを解除'); b.setAttribute('aria-pressed',String(on));
+  }
+  el('sound').onclick=()=>GameSound.toggle();
+  window.addEventListener('seimyaku-audio-settings',labelSound);
+  labelSound();
+  const say = kind => GameSound.play(kind);
+  function textNode(tag,txt,cls) {const n=document.createElement(tag);if(cls)n.className=cls;n.textContent=txt;return n;}
+  function starterImage(id) {
+    const template=starterImages.querySelector(`[data-id="${id}"]`) || el('battleImages').content.querySelector(`[data-species="${id}"]`);
+    return template.cloneNode(false);
+  }
+  function setScreen(id) {
+    screen = id; for(const s of screens) el(s).hidden=s!==id;
+    document.body.classList.toggle('playing',isPlaying()); window.scrollTo(0,0);
+    syncMusic();
+    if(id==='startScreen') {
+      const manualOnly=!transferBlocked && !campaign && !trial && (manualSlot('town') || manualSlot('dungeon'));
+      el('resume').disabled=!campaign&&!trial&&!manualOnly;
+      const summary=el('saveSummary');summary.hidden=!campaign&&!trial&&!manualOnly;
+      if(transferBlocked){summary.hidden=false;summary.textContent='セーブの復元を完了できませんでした。保存領域を確認し、もう一度開いてください。';}
+      else if(campaign) {
+        const w=campaign.world;
+        const route=DungeonRoutes.forRun(campaign.mine,campaign.story);
+        const place=w.area==='mine' && route ? `${route.name}・${floorLabel(w.floorNumber,route)}${campaign.battle?'（戦闘）':''}` : FixedMaps.create().rooms[w.roomId]?.name;
+        summary.textContent=`冒険の記録　${campaign.battle?.kind==='arena'?campaign.battle.name:place || '灯台街ルノ'}　·　${Story.getDifficulty(campaign.story.difficultyId).name}`;
+      } else if(trial) summary.textContent=`探索試作の記録　星灯城跡・地下 ${trial.floorNumber} 階`;
+      else if(manualOnly)summary.textContent='手動セーブ　'+slotLabel(manualOnly);
+    }
+  }
+  function syncMusic() {
+    if(loading)return;
+    let track=null;
+    if(screen==='gameScreen' || screen==='battleScreen') {
+      const enteringDungeon=game.area==='mine' && isPlaying() && cinematic && !finalePhase;
+      track=game.area==='town' || enteringDungeon ? 'town' : activeDungeon()?.fragment ? 'fragment' : 'dungeon';
+      const chapterBoss=battle && CampaignDungeons.phaseForBattle(battle);
+      if(starCaveFinaleMusic || (chapterBoss && battle.dungeonId===29 &&
+         battle.floorNumber===100 && battle.outcome!=='lose'))track='amaterasu';
+      else if(chapterBoss && battle.outcome!=='lose')track=battle.dungeonId===28 ? 'deepFinal' :
+        chapterBoss.music || (battle.dungeonId===20 && battle.floorNumber===34 ? 'finalBoss' : 'boss');
+      else if(screen==='battleScreen' && battle) {
+        if(battle.kind==='arena')track='arena';
+        else if(!battle.outcome)track=battle.kind==='boss' || battle.encounter?.kind==='boss' ? 'boss' : 'battle';
+        else if(battle.outcome==='lose')track='town';
+      }
+    }
+    window.AdventureMusic?.setScene(track);
+  }
+  function isPlaying(){return screen==='gameScreen';}
+  function current(){return game.area==='town' && story ? Story.current(story) : null;}
+  function locked(){return !isPlaying() || modal.open || cinematic || Boolean(current());}
+  function genderChoice(v) {
+    gender=v;for(const b of all('.choice')) {const selected=b.dataset.gender===v;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));}
+  }
+  for(const d of Story.difficulties) {
+    const b=document.createElement('button');b.className='mode-row';b.dataset.difficulty=d.id;b.setAttribute('aria-pressed','false');
+    const sigil=textNode('span',({normal:'✧',hard:'◆',iron:'◇'})[d.id],'mode-sigil'), desc=document.createElement('span');
+    desc.append(textNode('b',d.name),textNode('small',d.desc));b.append(sigil,desc);
+    b.onclick=()=>{difficulty=d.id;for(const o of all('.mode-row'))o.setAttribute('aria-pressed',String(o===b));el('difficultyNext').disabled=false;say('select');};
+    el('difficulties').append(b);
+  }
+  for(const b of all('.choice')) {const g=b.dataset.gender;b.onclick=()=>{genderChoice(g);say('select');};}
+  function chooseMode() {difficulty=null;el('difficultyNext').disabled=true;all('.mode-row').forEach(b=>b.setAttribute('aria-pressed','false'));genderChoice('male');setScreen('difficultyScreen');say('select');}
+  el('newGame').onclick=chooseMode;el('difficultyBack').onclick=()=>setScreen('startScreen');el('heroBack').onclick=()=>setScreen('difficultyScreen');
+  el('difficultyNext').onclick=()=>{if(!difficulty)return;el('selectedMode').textContent=`難易度　${Story.getDifficulty(difficulty).name}`;setScreen('heroScreen');say('select');};
+
+  function showHeld(dir) {for(const b of all('.pad [data-dir]'))b.classList.toggle('held',b.dataset.dir===dir);}
+  function resetInputs(){held.clear();game.clearInput();showHeld(null);}
+  function syncPause(){
+    const talking=Boolean(current());
+    game.setPaused(!isPlaying() || modal.open || Boolean(finalePhase) || (!cinematic && talking));
+    for(const button of fieldShortcuts)button.disabled=!story || !isPlaying() || cinematic || talking;
+  }
+  function faceToward(actor,p) {const dx=p.x-actor.x,dy=p.y-actor.y;if(!dx&&!dy)return actor.dir;return Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');}
+  function people(g,r) {
+    let list=r.npcs||[];
+    if(!story)return list;
+    if(r.key==='trail' && Fragments.unlocked(story))list=[...list,{id:'fragmentKeeper',role:'keeper',x:11,y:7,dir:'left'}];
+    const scene=Story.current(story);
+    if(r.key==='square' && scene?.scene==='opening') list=[...list,{id:'gateGuard',role:'mira',x:9,y:8,dir:'down'}];
+    if(scene?.actor && r.id===g.roomId && g.player) list=list.map(n=>n.id===scene.actor?{...n,dir:faceToward(n,g.player)}:n);
+    return list;
+  }
+  function onInteraction(g,event) {
+    if(!story || cinematic || modal.open || current())return false;
+    if(g.area==='mine'){
+      if(event.id==='observationDoor' && inObservationHall()){openObservationDoors(event.gate);return true;}
+      if(event.id==='campaignMemory'){
+        const memory=CampaignDungeons.memory(mine,g);
+        if(memory && !staleDisk(campaignKey)){
+          CampaignDungeons.readMemory(mine,g);
+          persist();
+          showCampaignScene({title:memory.title,lines:[memory.text]});
+        }
+        return true;
+      }
+      if(event.id==='dungeonEvent')return interactDungeonEvent(event);
+      if(event.id==='mineExit' && activeDungeon()?.engine.entryGate(g)){askWithdrawal('exit');return true;}
+      if(event.id==='dungeonChest' && lootActive()){
+        if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return true;}
+        const reward=FieldLoot.open(mine,g,story);
+        if(reward){
+          mapSignature='';hud();persist();say('select');showToast(reward.text);
+        }else if(FieldLoot.opened(mine,FieldLoot.chestAt(g)))showToast('この宝箱は開けたあとだ');
+        return true;
+      }
+      return false;
+    }
+    if(event.id==='observationGate' && ObservationRoutes.atEntrance(g)){
+      openObservationRoutes();
+      return true;
+    }
+    if(event.id==='dungeonGate' && DungeonRoutes.atGate(g)){
+      if(Fragments.unlocked(story))openFragments();
+      else askDungeonEntry();
+      return true;
+    }
+    if(event.id==='fragmentKeeper' && g.area==='town' && g.room?.key==='trail'){
+      say('talk');
+      const guide=textNode('div','','jr-page fr-page');
+      guide.append(
+        textNode('p','中央の金色の星が目印です。台に向かって「調べる」と、断片を組み合わせたり、作った星脈に出発したりできます。','fr-hint'),
+        textNode('p','卵のかごと、ふだんのダンジョンへの行き先も、同じ台から選べます。','fr-hint')
+      );
+      sheet('fragment-guide','調律師','星路の入口',[guide],[{label:'閉じる',primary:true}]);
+      return true;
+    }
+    if(g.area==='town' && event.id==='record'){
+      openObservation();
+      return true;
+    }
+    if(g.area==='town' && ['shop','armory','ranch','inn'].includes(event.id)){
+      if(story.flags.audienceComplete){
+        const here=()=>game.interaction()?.id===event.id;
+        openFacility(event.id,here);
+        return true;
+      }
+      if(event.id==='inn'){showToast('星灯城で謁見したあとに利用できる');return true;}
+    }
+    if(g.area==='town' && event.id==='synthesis' && Breeding.unlocked(story)){
+      const owner=story;
+      say('talk');
+      BreedingWorkshop.open(owner,{
+        show:(id,title,body,buttons,back)=>sheet(id,title,'SYNTHESIS',[body],buttons,back),
+        image:starterImage,save:persist,canCommit:()=>!staleDisk(campaignKey),
+        isHere:()=>story===owner && isPlaying() && game.area==='town' && game.room?.key==='shops'
+      });
+      return true;
+    }
+    if(g.area==='town' && event.id==='arena' && g.room.key==='arenaInterior' && story.flags.audienceComplete){
+      arenaDesk();return true;
+    }
+    const view=Story.interact(story,event); if(!view)return false;
+    resetInputs();choiceIndex=0; say('talk');
+    if(view.scene==='audience' && view.page===0) {performApproach();} else {syncDialogue();}
+    persist();return true;
+  }
+  function openFacility(kind,atCounter=()=>true,uid,back) {
+    const owner=story, area=game.area;
+    const readOnly=kind==='equipment' && area==='mine';
+    const isHere=()=>owner && owner===story && isPlaying() && game.area===area && (area==='town'||readOnly) && atCounter();
+    if(!isHere())return;
+    say('talk');
+    TownFacilities.open(kind,owner,{
+      show:(id,title,body,buttons,goBack)=>sheet(id,title,readOnly?'装備':'灯台街ルノ',[body],buttons,goBack),
+      image:starterImage, save:persist, canCommit:()=>!readOnly&&isHere()&&!staleDisk(campaignKey),
+      isHere,uid,back,readOnly
+    });
+  }
+  function performApproach() {
+    const token=++sceneToken; cinematic=true; el('dialogue').hidden=true; resetInputs();syncPause();
+    game.walkTo(9,5,'up').then(()=>{if(token!==sceneToken || !isPlaying())return; cinematic=false;syncDialogue();persist();});
+  }
+  function floorLabel(number,route=activeDungeon()) {
+    return !route || route.id==='moss-mine' ? `地下 ${number} 階` : `${number} 階`;
+  }
+  const eventState=()=>DungeonEvents.get(mine,game.floorNumber);
+  const eventSite=()=>game.floor?.event;
+  const patrolTick=()=>game.eventTick+(mine?.steps ?? 0);
+
+  function dungeonEventIntro(kind,after) {
+    const token=++sceneToken;
+    cinematic=true;
+    resetInputs();
+    game.setPaused(true);
+    DungeonIntro.show('event-'+kind,DungeonEvents.label(kind)).then(()=>{
+      if(token!==sceneToken || !isPlaying())return;
+      cinematic=false;
+      resetInputs();syncPause();persist();
+      after?.();
+      if(isPlaying() && !modal.open)el('gameCanvas').focus({preventScroll:true});
+    });
+  }
+
+  function showFinale(route,phase,after) {
+    const token=++sceneToken;
+    cinematic=true;
+    finalePhase=phase;
+    starCaveFinaleMusic=route?.starCave === true && route.campaignPresentation?.floor===100;
+    resetInputs();
+    syncPause();
+    if(starCaveFinaleMusic)syncMusic();
+    function finish() {
+      if(token!==sceneToken || !isPlaying())return;
+      finalePhase=null;
+      const hadStarCaveMusic=starCaveFinaleMusic;
+      starCaveFinaleMusic=false;
+      cinematic=false;
+      resetInputs();
+      syncPause();
+      after?.();
+      if(hadStarCaveMusic)syncMusic();
+      if(isPlaying())el('gameCanvas').focus({preventScroll:true});
+    }
+    DungeonFinale.show(route,phase).then(finish,finish);
+  }
+
+  function dungeonStairs(g) {
+    resetInputs();say('floor');
+    const route=activeDungeon();
+    if(showStarCaveArrival(route))return;
+    if(route?.campaign){
+      const level=CampaignStory.fieldScene(route.id,g.floorNumber,'level');
+      if(level){showCampaignScene(level);return;}
+      const gate=route.engine.phase(mine,g.floorNumber);
+      if(gate){showStepNotices(floorLabel(g.floorNumber,route)+'　'+gate.title);return;}
+    }
+    if(atFinalFloor(g,route) && !route.cleared(story)){
+      showFinale(route,'arrival');
+      return;
+    }
+    const site=eventSite(), label=floorLabel(g.floorNumber);
+    if(site?.kind==='ancient'){
+      dungeonEventIntro('ancient',()=>offerDungeonBattle(eventState()));
+      return;
+    }
+    const notice=DungeonEvents.label(site?.kind);
+    showStepNotices(notice ? label+'　'+notice+'を見つけた！' : label);
+  }
+
+  function interactDungeonEvent(point) {
+    const state=eventState();
+    if (!state || state.kind!==point.kind || locked() || battle) return false;
+    if (state.status!=='ready') {
+      showToast(state.kind==='spring'?'泉の光はもう消えている。':'この場所での挑戦は終わった。');
+      return true;
+    }
+    if (staleDisk(campaignKey)) {showToast('別の画面で記録が更新されています');return true;}
+    if (state.kind==='spring') {
+      const party=Companions.activeParty(story);
+      if (!party.length) return false;
+      for (const member of party) {
+        const stats=Companions.battleStats(member);
+        if (member.hp>0) member.hp=stats.hp;
+        member.mp=stats.mp;
+      }
+      state.status='done';
+      say('reward');hud();persist();showToast('泉の光で、探索隊のHP・MPが回復した。');
+      return true;
+    }
+    offerDungeonBattle(state);
+    return true;
+  }
+
+  function offerDungeonBattle(state) {
+    if (!state || state.status!=='ready' || state!==eventState() || locked() || battle) return;
+    const kind=state.kind, title=DungeonEvents.label(kind);
+    const follow=kind==='ancient' && state.set>1;
+    const prompt=kind==='master'?'「探索隊か。よければ私の仲間と腕試しをしないか？」':kind==='giant'?
+      '足音が止まり、巨大な影がこちらを向いた。挑戦する？':follow?
+        '報酬を手に入れた。さらに強い相手との3連戦に挑む？':
+        '石の闘技場に古い刻印が残っている。3連戦を勝ち抜くと報酬を受け取れる。';
+    const closeLabel=follow?'撤退する':'いまは進まない';
+    sheet('dungeonEvent',title,'探索イベント',[
+      textNode('p',prompt),
+      ...(kind==='ancient'?[textNode('p','第 '+state.set+' セット / 最大3セット','kbd-note')]:[])
+    ],[
+      {id:'dungeonEventFight',label:follow?'次のセットへ':kind==='ancient'?'挑戦する':'戦う',primary:true,run:()=>{
+        if (state!==eventState() || locked() || battle || state.status!=='ready') return;
+        if (staleDisk(campaignKey)) {showToast('別の画面で記録が更新されています');return;}
+        if (kind==='giant') dungeonEventIntro('giant',()=>startDungeonBattle(state));
+        else startDungeonBattle(state);
+      }},
+      {id:follow?'dungeonEventRetreat':'dungeonEventBack',label:closeLabel,run:follow?()=>{
+        if (state===eventState() && state.status==='ready' && !staleDisk(campaignKey)) {
+          state.status='done';persist();showToast('古戦場から退いた。出口から探索へ戻れる。');
+        }
+      }:undefined}
+    ]);
+    el(follow?'dungeonEventRetreat':'dungeonEventBack').focus({preventScroll:true});
+  }
+
+  function startDungeonBattle(state,nextWave=false) {
+    if (!state || state!==eventState() || battle || !mine ||
+        state.status!==(nextWave?'active':'ready') || staleDisk(campaignKey)) return false;
+    const encounter=DungeonEventCombat.encounter(story,activeDungeon(),game.floorNumber,state,game.lootLayout);
+    const opening=encounter && BattleCore.create(story,encounter,encounter.seed);
+    if (!opening) {
+      if (!nextWave) showToast('戦える仲間がいない。出撃隊を確認しよう。');
+      return false;
+    }
+    state.status='active';
+    battle=opening;
+    mountCombat();
+    return true;
+  }
+
+  function grantDungeonBattlePrize(owner) {
+    const event=owner.dungeonEvent, state=eventState();
+    if (!event || !state || state.status!=='active' || owner.outcome!=='win') return;
+    const ancientSet=event.kind==='ancient' && state.wave===3 && state.rewarded<state.set;
+    if (event.kind!=='master' && !ancientSet) return;
+    const rewards=FieldLoot.eventRewards(story,activeDungeon(),game.floorNumber,event.kind,state.seed,state.set ?? 0,game.lootLayout);
+    if (ancientSet) state.rewarded=state.set;
+    for (const entry of rewards) owner.reward.push(entry.text);
+  }
+
+  function finishDungeonBattle(owner) {
+    const state=eventState(), event=owner.dungeonEvent;
+    if (!state || state.kind!==event.kind || state.status!=='active') {
+      returnToField();
+      return;
+    }
+    if (owner.outcome==='lose') {
+      state.status='done';
+      withdraw('loss');returnToField('灯台広場に帰還した');
+      return;
+    }
+    if (event.kind==='ancient' && owner.outcome==='win') {
+      if (state.wave<3) {
+        state.wave++;
+        if (startDungeonBattle(state,true)) return;
+      } else if (state.set<3) {
+        state.set++;state.wave=1;state.status='ready';
+        returnToField('古戦場の報酬を受け取った。');
+        offerDungeonBattle(state);
+        return;
+      }
+    }
+    state.status='done';
+    returnToField(owner.outcome==='escape'?['逃げきった！',...owner.reward].join('　'):
+      event.kind==='ancient'?'古戦場を制覇した！':DungeonEvents.label(event.kind)+'での戦いが終わった。');
+  }
+
+  function countQuietStep(g) {
+    const position=[g.floorNumber,g.roomId,g.player.x,g.player.y].join('/');
+    if (mine.lastStep===position) return;
+    mine.lastStep=position;
+    mine.steps++;
+    Mine.consumePurification(mine);
+  }
+
+  function canClaimObservation(owner, g=game, room=g.room) {
+    return owner===story && isPlaying() && !battle && !cinematic &&
+      g.area==='town' && Boolean(room) && room.key!=='trail' && Boolean(owner?.flags.audienceComplete);
+  }
+  function observationRewardReady(g, room) {
+    return canClaimObservation(story,g,room) && ObservationRewards.list(story,true).some(row=>row.state==='ready');
+  }
+  function eventContact(event) {
+    return [FrontStory.location(event.person),event.lines[0].speaker].filter(Boolean).join('・');
+  }
+  function hud() {
+    if(!game.room || !isPlaying())return;
+    syncMusic();
+    const town=game.area==='town', r=game.room;
+    const route=activeDungeon();
+    el('region').textContent=town?r.region:route?.name || '星灯城跡';
+    el('roomName').textContent=town?r.name.replace(/^星灯城・/,''):floorLabel(game.floorNumber,route);
+    const site=town?null:eventSite();
+    const view=current(), interaction=game.interaction();
+    const canDescend=interaction?.id==='dungeonStairs';
+    const observationHall=inObservationHall();
+    el('observationDoorMenu').hidden=!observationHall;
+    const campaignPhase=route?.campaign ? route.engine.phase(mine,game.floorNumber) : null;
+    el('objective').textContent=town?Story.objective(story):
+      campaignPhase && !mine?.campaignWins?.includes(campaignPhase.phaseId) ?
+        campaignPhase.title+'へ進み、目印を調べよう':observationHall?'9つの扉から探したい種族を選ぼう':site?.kind==='treasure'?'宝箱を調べ、奥の出口から次の階へ':
+      site?.kind==='ancient'?'古戦場に挑戦するか、奥の出口から次の階へ':
+      atFinalFloor(game,route)?'最奥の守護獣に近づこう':canDescend?'「降りる」で次のフロアへ':'下り階段を探して、次のフロアへ';
+    const lead=town && !CampaignStory.objective(story)?FrontStory.next(story):null;
+    el('storyLead').hidden=!lead;
+    if(lead)el('storyLeadText').textContent=eventContact(lead)+'に話す';
+    el('mapName').textContent=town?'周辺地図':`${!route || route.id==='moss-mine'?'B':''}${game.floorNumber}F${mine?.purifySteps ? ' · 浄化 '+mine.purifySteps+'歩' : ''}`;
+    const sig=[game.area,game.seed,game.floorNumber,game.roomId,game.visited.size].join('/');
+    if(sig!==mapSignature){mapSignature=sig;el('miniMap').replaceChildren(Atlas.render(game,false,lootHints()));}
+    el('actionLabel').textContent=view?(view.choices?'選ぶ':'決定'):interaction?.id==='mineExit'?'戻る':
+      canDescend?'降りる':interaction?.id==='observationDoor'?'扉を選ぶ':
+      interaction?.id==='dungeonGate'&&Fragments.unlocked(story)?'調律台':
+      interaction?.id==='dungeonChest'?'宝箱':interaction?.id==='record'&&observationRewardReady(game,r)?'報酬':
+      interaction?.role?'話す':'調べる';
+    el('action').setAttribute('aria-label',canDescend?'下の階へ降りる':'調べる・話す・決定');
+    el('action').classList.toggle('ready',Boolean(view || interaction));
+    redraw=true;
+  }
+  function showToast(txt) {clearTimeout(toastTimer);const b=el('floorToast');b.textContent=txt;b.classList.add('show');toastTimer=setTimeout(()=>b.classList.remove('show'),1350);}
+  let observationNoticeTimer;
+  function announceObservationUnlocks(routes) {
+    if(!routes.length)return;
+    let notice=el('observationUnlockNotice');
+    if(!notice){
+      notice=textNode('output','','observation-unlock-notice');
+      notice.id='observationUnlockNotice';
+      notice.setAttribute('role','status');
+      document.body.append(notice);
+    }
+    clearTimeout(observationNoticeTimer);
+    notice.hidden=false;
+    notice.textContent=routes.length===1
+      ? routes[0].name+'が解放されました。星路の入口の観測碑から入れます。'
+      : '観測の星路が'+routes.length+'つ解放されました。星路の入口の観測碑から入れます。';
+    observationNoticeTimer=setTimeout(()=>{notice.hidden=true;},4400);
+  }
+
+  function showStepNotices(extra) {
+    if(extra)stepNotices.push(extra);
+    if(stepNotices.length)showToast(stepNotices.splice(0).join('　'));
+  }
+  function atArenaDesk() {
+    return game.area==='town' && game.room?.key==='arenaInterior' && game.interaction()?.id==='arena';
+  }
+  function arenaDesk() {
+    const owner=story;
+    const list=textNode('div','','arena-rank-list');
+    list.setAttribute('role','group');list.setAttribute('aria-label','格闘場ランク');
+    for(const [rank,contest] of Arena.contests.entries()){
+      const name=BattleData.RANKS[rank],unlocked=rank<=owner.arenaWins,cleared=rank<owner.arenaWins;
+      const button=textNode('button','','arena-rank');button.type='button';button.dataset.arenaRank=rank;button.disabled=!unlocked;
+      const info=textNode('span','','arena-rank-copy');
+      info.append(textNode('b',contest.title),textNode('small',contest.fee===0?'参加無料':contest.fee.toLocaleString('ja-JP')+' G'));
+      button.append(textNode('span',name,'arena-rank-chip'),info,textNode('span',cleared?'優勝済み':unlocked?'挑戦可能':
+        BattleData.RANKS[rank-1]+'優勝で解放','arena-rank-status'));
+      button.onclick=()=>{if(modal.open && modal.dataset.panel==='arenaRanks' && owner===story && atArenaDesk() && unlocked)arenaContest(rank);};
+      list.append(button);
+    }
+    sheet('arenaRanks','格闘場','格闘場受付',[
+      textNode('p','挑戦するランクを選んでください。'),
+      list
+    ],[{id:'arenaBack',label:'戻る'}]);
+    (list.querySelector('[data-arena-rank="'+Math.min(owner.arenaWins,Arena.contests.length-1)+'"]:not(:disabled)')||
+      el('arenaBack')).focus();
+  }
+  function arenaContest(rank) {
+    const owner=story,contest=Arena.contests[rank],name=BattleData.RANKS[rank];
+    if(!contest || rank>owner.arenaWins || !atArenaDesk())return;
+    const begin=()=>{
+      if(!isPlaying() || story!==owner || !atArenaDesk() || battle || rank>story.arenaWins)return;
+      if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+      if(!Arena.canStart(story,rank)){arenaContest(rank);return;}
+      const seed=globalThis.crypto?.getRandomValues?crypto.getRandomValues(new Uint32Array(1))[0]:Date.now()>>>0;
+      const opening=Arena.start(story,seed,rank);
+      if(!opening){showToast('出場できる仲間を編成してください');return;}
+      battle=opening;mountCombat();
+    };
+    const fee=contest.fee===0?'参加費は無料です。':'参加費は'+contest.fee.toLocaleString('ja-JP')+' Gです。';
+    const body=[
+      textNode('p',contest.title+'は3連戦。'+fee),
+      textNode('p','試合の間はHP・MPを引き継ぎ、道具は使えません。','kbd-note')
+    ];
+    if(rank===0 && !owner.arenaWins)body.push(textNode('p','初優勝で配合の工房と新しい星路が開きます。','kbd-note'));
+    const buttons=[];
+    if(Arena.canStart(owner,rank))buttons.push({id:rank===0?'arenaGStart':'arenaStart',label:name+'ランクに出場する',primary:true,run:begin});
+    else body.push(textNode('p',owner.gold<contest.fee?'参加費が足りません。':'出場できる仲間を編成してください。','kbd-note'));
+    buttons.push({id:'arenaGBack',label:'戻る',stay:true,run:arenaDesk});
+    sheet(rank===0?'arenaG':'arenaContest','格闘場・'+name+'ランク','格闘場受付',body,buttons,arenaDesk);
+  }
+  function openObservationRoutes() {
+    if(!isPlaying() || cinematic || mine || battle || modal.open || current() || !ObservationRoutes.atEntrance(game))return;
+    const owner=story;
+    const list=DungeonChooser.create(ObservationRoutes.options(owner),id=>{
+      if(owner===story && modal.open && modal.dataset.panel==='observationRoutes')
+        closeThen(()=>enterDungeonRoute(id,owner));
+    });
+    for(const button of list.querySelectorAll('button[data-dungeon-enter]')){
+      button.classList.add('observation-route-enter');
+      button.dataset.observationRoute=button.dataset.dungeonEnter;
+    }
+    const progress=textNode('p','仲間にした種 '+Observation.progress(owner).owned.toLocaleString('ja')+'／'+
+      Object.keys(BattleData.SPECIES).length.toLocaleString('ja')+'種','kbd-note');
+    say('talk');
+    sheet('observationRoutes','観測の星路','星路の入口・観測碑',[progress,list],
+      [{id:'observationRouteBack',label:'戻る'}]);
+    (list.querySelector('button:not(:disabled)') || el('observationRouteBack')).focus({preventScroll:true});
+  }
+
+  function openObservationDoors(near=null) {
+    if(!isPlaying() || cinematic || battle || modal.open || !inObservationHall())return;
+    const owner=story, run=mine;
+    const grid=textNode('div','','observation-door-grid');
+    grid.id='observationDoors';
+    const info=textNode('p','扉を選ぶと地下2階へ進み、選んだ2種族が出現します。','kbd-note');
+    const families=textNode('p','扉は初代からの種族区分です。観測帖で系統名が異なる魔物もいます。','kbd-note');
+    for(const [gate,door] of ObservationRoutes.doors.entries()){
+      const button=textNode('button','','sub-action');
+      button.type='button';
+      button.dataset.observationDoor=String(gate);
+      button.append(textNode('span',String(gate+1),'observation-door-number'),textNode('span',door.name));
+      button.setAttribute('aria-label',(gate+1)+'番の扉 '+door.name);
+      button.onclick=()=>{
+        if(!modal.open || modal.dataset.panel!=='observationDoors' || !grid.isConnected)return;
+        closeThen(()=>{
+          if(owner!==story || run!==mine || !inObservationHall() || !isPlaying() || battle || cinematic)return;
+          if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+          loading=true;
+          let chosen;
+          try{chosen=ObservationRoutes.chooseDoor(run,game,story,gate);}finally{loading=false;}
+          if(!chosen)return;
+          say('floor');
+          returnToField(door.name+'の扉から地下2階へ');
+        });
+      };
+      grid.append(button);
+    }
+    say('talk');
+    sheet('observationDoors','9つの扉','観測の星路・地下1階',[info,grid,families],[{label:'広間に戻る'}]);
+    (near===null ? grid.firstElementChild : grid.children[near])?.focus({preventScroll:true});
+  }
+
+  function askStarCaveStart(owner=story) {
+    const route=DungeonRoutes.get('star-cave',owner);
+    if(owner!==story || !isPlaying() || cinematic || mine || battle || current() ||
+       !DungeonRoutes.atGate(game) || !route?.unlocked(owner))return;
+    const panel=textNode('div','','star-cave-starts');
+    const levels=CampaignDungeons.starCaveStarts(owner);
+    for(const floor of levels){
+      const button=textNode('button','','sub-action');
+      button.type='button';
+      button.dataset.starCaveStart=String(floor);
+      button.append(textNode('b',floor+'階から'),textNode('small',floor===1?'入口':(floor-1)+'階の守り手を撃破済み'));
+      button.onclick=()=>{
+        if(owner!==story || !modal.open || modal.dataset.panel!=='starCaveStart')return;
+        closeThen(()=>enterDungeonRoute(route.id,owner,floor));
+      };
+      panel.append(button);
+    }
+    const copy='開始階を選んでください。10階ごとの守り手を倒すと、その次の階から出発できるようになります。';
+    const body=[textNode('p',copy,'kbd-note'),panel];
+    if(CampaignDungeons.canStarCaveRetry(owner)){
+      const retry=textNode('button','最終決戦に再挑戦','sub-action star-cave-retry');
+      retry.type='button';
+      retry.dataset.starCaveRetry='';
+      retry.onclick=()=>{
+        if(owner!==story || !modal.open || modal.dataset.panel!=='starCaveStart')return;
+        closeThen(()=>enterDungeonRoute(route.id,owner,100));
+      };
+      body.push(retry);
+    }
+    sheet('starCaveStart',route.name,'星路の分岐点',body,
+      [backButton(()=>askDungeonEntry(true))]);
+    panel.querySelector('button:last-child')?.focus({preventScroll:true});
+  }
+
+  function showStarCaveArrival(route) {
+    if(!route?.starCave || game.floorNumber!==100 || StarCaveStory.viewed(story,'arrival'))return false;
+    const phase=route.engine.phase(mine,100);
+    if(!phase)return false;
+    showFinale(CampaignDungeons.presentation(route,phase,100),'arrival',()=>{
+      StarCaveStory.mark(story,'arrival');
+      persist();
+    });
+    return true;
+  }
+
+  function showStarCaveVictory(route,phase) {
+    StarCaveStory.beginReturn(story);
+    showFinale(CampaignDungeons.presentation(route,phase,100),'victory',()=>{
+      StarCaveStory.mark(story,'defeat');
+      hud();persist();
+      showStepNotices(route.name+'を踏破した！');
+    });
+  }
+
+  function recoverStarCaveScene() {
+    if(!story || current() || cinematic || modal.open || battle)return;
+    if(game.area==='mine'){
+      showStarCaveArrival(activeDungeon());
+      return;
+    }
+    const route=DungeonRoutes.get('star-cave',story);
+    if(game.area==='town' && route?.cleared(story) && !StarCaveStory.viewed(story,'defeat')){
+      const phase=route.stages.get(100)?.[0];
+      if(phase)showStarCaveVictory(route,phase);
+    }
+  }
+
+  function askDungeonEntry(fromFragment=false,deskBack=null) {
+    if(!isPlaying() || cinematic || mine || battle || (modal.open && !fromFragment) || current() || !DungeonRoutes.atGate(game))return;
+    const owner=story;
+    const list=DungeonChooser.create(DungeonRoutes.options(owner),id=>{
+      if(!modal.open || modal.dataset.panel!=='dungeonRoutes')return;
+      if(DungeonRoutes.get(id,owner)?.starCave)askStarCaveStart(owner);
+      else closeThen(()=>enterDungeonRoute(id,owner));
+    },{compact:true});
+    say('talk');
+    const buttons=[{id:'dungeonBack',label:deskBack?'調律台へ戻る':'戻る',stay:Boolean(deskBack),run:deskBack}];
+    if(!deskBack && Fragments.unlocked(owner))buttons.unshift({id:'fragmentDesk',label:'星脈の調律台',stay:true,run:()=>openFragments(()=>askDungeonEntry(true))});
+    sheet('dungeonRoutes','星路の分岐点','行き先を選ぶ',[list],buttons,deskBack);
+    (list.querySelector('button[data-dungeon-filter="all"], summary') || el('dungeonBack')).focus({preventScroll:true});
+  }
+  function openFragments(back=null) {
+    const owner=story;
+    const atDesk=()=>isPlaying() && !cinematic && !current() && !mine && !battle &&
+      DungeonRoutes.atGate(game);
+    if(!atDesk() || !Fragments.unlocked(owner))return;
+    const canCommit=()=>owner===story && atDesk() && modal.open &&
+      modal.dataset.panel.startsWith('fragment-') && !staleDisk(campaignKey);
+    say('talk');
+    FragmentUI.open(owner,{
+      show:(id,title,body,buttons,goBack)=>sheet(id,title,'星路の入口',[body],buttons,goBack),
+      save:persist,back,canCommit,eggs:goBack=>openEggs(goBack),
+      normalRoutes:goBack=>askDungeonEntry(true,goBack),
+      routeStatus:record=>{
+        const route=DungeonRoutes.get(record.id,owner);
+        const canEnter=Boolean(route?.engine.canEnter(owner));
+        return {canEnter,reason:canEnter?'':'冒険メニューの「仲間」で出撃する仲間を選ぼう。'};
+      },
+      launch:record=>{if(canCommit())closeThen(()=>enterDungeonRoute(record.id,owner));}
+    });
+  }
+  function openEggs(back=menu) {
+    if(!story || !isPlaying() || cinematic || battle || current())return;
+    const owner=story;
+    EggPresentation.open(owner,{
+      show:(id,title,body,buttons,goBack)=>sheet(id,title,'星脈の卵',[body],buttons,goBack),
+      save:persist,back,image:starterImage,canCommit:()=>owner===story && !staleDisk(campaignKey)
+    });
+  }
+  function maybeShowHatch() {
+    if(!story || locked() || loading || battle || game.motion || !Eggs.notifications(story).length || staleDisk(campaignKey))return;
+    const owner=story;
+    say('reward');
+    EggPresentation.hatch(owner,{
+      show:(id,title,body,buttons,goBack)=>sheet(id,title,'星脈の卵',[body],buttons,goBack),
+      save:persist,image:starterImage,canCommit:()=>owner===story && !staleDisk(campaignKey)
+    });
+  }
+  function enterDungeonRoute(id,owner,startFloor=1) {
+    if(story!==owner || mine || battle || cinematic || !isPlaying() || current())return;
+    if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+    const seed=globalThis.crypto?.getRandomValues?crypto.getRandomValues(new Uint32Array(1))[0]:Date.now()>>>0;
+    loading=true;
+    try{mine=DungeonRoutes.enter(id,game,story,seed,startFloor);}finally{loading=false;}
+    if(!mine){
+      if(ObservationRoutes.atEntrance(game))openObservationRoutes();
+      else askDungeonEntry();
+      return;
+    }
+    const route=activeDungeon();
+    finaleChallengeRun=null;
+    const token=++sceneToken;
+    cinematic=true;
+    const intro=DungeonIntro.show(route.introArt,route.name);
+    returnToField();
+    game.setPaused(true);
+    intro.then(()=>{
+      if(token!==sceneToken || !isPlaying())return;
+      cinematic=false;
+      resetInputs();syncPause();syncMusic();
+      el('gameCanvas').focus({preventScroll:true});
+      if(route.starCave){
+        if(!showStarCaveArrival(route))showStepNotices(route.name+'・'+startFloor+'階から探索を始めた');
+      }
+      else if(route.campaign)showCampaignScene(CampaignStory.fieldScene(route.id,1,'arrival'));
+    });
+  }
+  function askWithdrawal(reason,back=null) {
+    if(!activeDungeon() || battle)return;
+    const stone=reason==='stone';
+    sheet('withdrawal',stone?'帰灯石を使う？':activeDungeon().name+'を出る？','RETURN',[
+      textNode('p',stone?'帰灯石を1つ使って灯台広場へ帰還します。':'星路の分岐点まで引き返します。'),
+      textNode('p',activeDungeon().starCave ?
+        '仲間の経験値、戦利品、解放済みの開始階を引き継ぎます。' :
+        '仲間の経験値と戦利品を持ち帰れます。次は地下1階からの探索です。','kbd-note')],[
+        {id:'confirmWithdrawal',label:stone?'帰還する':'星路に戻る',primary:true,run:()=>{
+          if(stone && staleDisk(campaignKey)){back();itemFeedback('別の画面で記録が更新されています。');return;}
+          if(withdraw(reason))returnToField(stone?'灯台広場に帰還した':'星路の分岐点に戻った');
+        }},
+        back?backButton(back):{label:'戻る'}],back);
+    if(stone)el('confirmWithdrawal').focus({preventScroll:true});
+  }
+  function withdraw(reason) {
+    loading=true;
+    try {
+      if(!activeDungeon()?.engine.returnTown(game,mine,story,reason))return false;
+      mine=null;
+    } finally { loading=false; }
+    return true;
+  }
+  function returnToField(notice) {
+    setScreen('gameScreen');
+    lastTime=null;redraw=true;mapSignature='';
+    resetInputs();syncDialogue();viewport();game.draw();persist();schedule();
+    showStepNotices(notice);
+    el('gameCanvas').focus({preventScroll:true});
+  }
+  function showCampaignScene(scene,after) {
+    if(!scene){after?.();return;}
+    const owner=story;
+    const article=textNode('article','','endgame-scene');
+    if(scene.species){
+      const portrait=starterImage(scene.species);
+      portrait.classList.add('endgame-phase-portrait');
+      article.append(portrait);
+    }
+    for(const line of scene.lines ?? [])article.append(textNode('p',line));
+    campaignPanelClose=()=>{
+      if(owner!==story || !isPlaying())return;
+      if(after)after();
+      else el('gameCanvas').focus({preventScroll:true});
+    };
+    sheet('endgameTransition',scene.title,'星脈の記録',[article],[
+      {id:'endgameContinue',label:scene.button ?? '続ける',primary:true}
+    ]);
+    el('endgameContinue').focus({preventScroll:true});
+  }
+
+  function moveToCourt(sourceId) {
+    if(![20,28].includes(sourceId) || !CampaignStory.beginReturn(story,sourceId))return;
+    const world=game.snapshot(), roomId=game.floor.byKey?.throne;
+    if(Number.isInteger(roomId)){
+      game.restore({...world,roomId,player:{x:9,y:6,dir:'up'}});
+    }
+  }
+
+  function presentCampaignInterlude(route,prepared) {
+    const phase=CampaignDungeons.phaseForBattle(prepared);
+    const scene=CampaignStory.fieldScene(route.id,game.floorNumber,'phase') ?? {
+      title:phase?.title ?? '祭壇の光',lines:['祭壇が再び光を放った。']
+    };
+    showCampaignScene({...scene,species:phase?.enemies[phase.leadIndex ?? 0]?.species,button:'決戦を続ける'},
+      ()=>{
+        if(battle!==prepared)return;
+        delete prepared.campaignInterlude;
+        mountCombat();
+      });
+  }
+
+  function finishCampaignBattle(route,owner,phase) {
+    let next;
+    loading=true;
+    try {
+      next=CampaignDungeons.advance(mine,game,story,owner);
+    }finally {loading=false;}
+    if(!next){returnToField();return;}
+
+    if(next.kind==='stage'){
+      const prepared=BattleCore.create(story,next.encounter,next.encounter?.seed);
+      if(!prepared){returnToField('次の決戦を始めるには、もう一度祭壇を調べよう');return;}
+      battle=prepared;
+      prepared.campaignInterlude=true;
+      returnToField();
+      presentCampaignInterlude(route,prepared);
+      return;
+    }
+
+    const defeated=CampaignDungeons.presentation(route,phase,owner.floorNumber);
+    if(next.kind==='floor'){
+      returnToField();
+      showFinale(defeated,'victory',()=>{
+        const level=CampaignStory.fieldScene(route.id,game.floorNumber,'level');
+        if(level)showCampaignScene(level);
+        else showStepNotices(floorLabel(game.floorNumber,route)+'に進んだ');
+      });
+      return;
+    }
+
+    const returned=withdraw('clear');
+    if(!returned){returnToField();return;}
+    if(route.starCave){
+      returnToField();
+      showStarCaveVictory(route,phase);
+      return;
+    }
+    loading=true;
+    try {
+      moveToCourt(route.sourceId);
+    }finally {loading=false;}
+    returnToField();
+    showFinale(defeated,'victory',()=>{
+      syncDialogue();
+      if(!current())maybePlayEnding();
+      showStepNotices(route.name+'を踏破した！');
+    });
+  }
+
+  function openEndingArchive() {
+    const endings=CampaignStory.availableEndings(story);
+    const list=textNode('div','','endgame-archive');
+    for(const id of endings){
+      const button=textNode('button',CampaignStory.endings[id].title,'sub-action');
+      button.type='button';
+      button.dataset.endingId=id;
+      button.onclick=()=>openCampaignEnding(id,true);
+      list.append(button);
+    }
+    sheet('endgameArchive','物語を振り返る','星灯城の記録',[list],[backButton(menu)],menu);
+    list.querySelector('button')?.focus({preventScroll:true});
+  }
+
+  function openCampaignEnding(id,replay=false) {
+    const owner=story, end=CampaignStory.endings[id];
+    if(!end || !isPlaying() || game.area!=='town' || battle || current() || staleDisk(campaignKey) ||
+      !(replay ? CampaignStory.availableEndings(owner).includes(id) : CampaignStory.pendingEnding(owner)===id))return;
+    let page=0;
+
+    function render() {
+      const entry=end.pages[page];
+      const article=textNode('article','','endgame-scene');
+      article.dataset.ending=id;
+      const illustration=DungeonIntro.illustration(id==='surface'?'route-06':'route-19');
+      if(illustration){
+        illustration.alt='';
+        illustration.addEventListener('error',()=>illustration.remove(),{once:true});
+        article.append(illustration);
+      }
+      const frame=textNode('section','','endgame-scene-copy');
+      if(entry.speaker)frame.append(textNode('strong',entry.speaker));
+      frame.append(textNode('p',entry.text));
+      article.append(frame,textNode('p',(page+1)+' / '+end.pages.length,'endgame-scene-page'));
+      const last=page===end.pages.length-1;
+      campaignPanelClose=()=>{
+        if(owner!==story || !isPlaying() || staleDisk(campaignKey))return;
+        CampaignStory.finishEnding(story,id);
+        hud();
+        persist();
+        el('gameCanvas').focus({preventScroll:true});
+      };
+      sheet('endgameEnding',end.title,replay?'星灯城の記録':'星脈の継ぎ手 Ⅱ',[article],[
+        {id:'endgameSkip',label:'スキップ'},
+        {id:'endgameNext',label:last?'町へ戻る':'次へ',stay:!last,primary:true,run:()=>{page++;render();}}
+      ]);
+      el('endgameNext').focus({preventScroll:true});
+    }
+    render();
+  }
+
+  function maybePlayEnding() {
+    if(!story || game.area!=='town' || !isPlaying() || current() || cinematic || modal.open)return;
+    const id=CampaignStory.pendingEnding(story);
+    if(id)openCampaignEnding(id);
+  }
+
+  function startEncounter(encounter) {
+    if(!encounter || battle || !mine)return;
+    battle=BattleCore.create(story,encounter,encounter.seed);
+    if(!battle)return;
+    mountCombat();
+  }
+  function mountCombat({resumed=false}={}) {
+    resetInputs();game.setPaused(true);
+    if(frame!=null)cancelAnimationFrame(frame);frame=null;
+    setScreen('battleScreen');
+    const owner=battle,route=activeDungeon();
+    const chapterBoss=route?.campaign ? CampaignDungeons.phaseForBattle(owner) : null;
+    const painted=route?.campaign ? CampaignDungeons.presentation(route,chapterBoss,game.floorNumber) : route;
+    if(route)Observation.recordHabitat(story,battle,route.id);
+    persist();
+    combatView=BattleUI.mount(el('battleHost'),{
+      story,battle,resumed,label:battle.kind==='arena'||!route||chapterBoss?battle.name:
+        `${route.name}・${floorLabel(game.floorNumber,route)}`,mode:'field',fxMode:()=>BattleSettings.mode,
+      background:{route:painted,area:game.area,room:game.room?.key},
+      growthScope:{seed:game.seed,room:game.roomId,floor:game.floorNumber,x:game.player.x,y:game.player.y},
+      onCommit:command=>{
+        if(battle!==owner || battle.outcome)return {ok:false};
+        const result=BattleCore.step(story,battle,command);
+        if(result.ok){
+          grantDungeonBattlePrize(owner);
+          if(route?.fragment && owner.kind==='boss' && owner.outcome==='win'){
+            owner.reward.push(...Fragments.claim(story,route.id));
+          }
+          if(route?.observation && owner.kind==='boss' && owner.outcome==='win'){
+            owner.reward.push(...ObservationRoutes.claim(story,mine,owner));
+          }
+          if(chapterBoss && owner.outcome==='win')CampaignDungeons.recordWin(mine,owner,story);
+          if(route?.starCave && owner.outcome==='lose')CampaignDungeons.recordStarCaveLoss(story,owner);
+          persist();
+        }
+        return result;
+      },
+      onOutcome:()=>{if(battle===owner)syncMusic();},
+      onRecruitAcknowledged:()=>{if(battle===owner)persist();},
+      onPhaseAcknowledged:()=>{
+        if(battle===owner){
+          StarCaveStory.mark(story,'phase');
+          persist();
+        }
+      },
+      onFinish:()=>{
+        if(battle!==owner || !owner.outcome)return;
+        combatView?.destroy();combatView=null;battle=null;
+        if(chapterBoss && owner.outcome==='win'){
+          finishCampaignBattle(route,owner,chapterBoss);return;
+        }
+        if(owner.dungeonEvent){finishDungeonBattle(owner);return;}
+        if(owner.kind==='arena'){
+          battle=Arena.next(story,owner);
+          if(battle){mountCombat();return;}
+          const won=owner.outcome==='win';
+          const rank=owner.arena.rank,name=BattleData.RANKS[rank];
+          const first=won && owner.reward.includes('初優勝');
+          const unlock=rank===0?'　配合の工房を利用できます':
+        first && rank===2?'　星路の入口の調律台が使えるようになりました':first?'　星路の解放条件が進みました':'';
+          const contact=first && FrontStory.next(story,rank+1);
+          returnToField(won?name+'ランク優勝！'+unlock+(contact?'　'+eventContact(contact)+'に「！」':''):
+            '格闘場の受付に戻った');
+          return;
+        }
+        const boss=owner.kind==='boss' || owner.encounter?.kind==='boss';
+        let message='';
+        if(owner.outcome==='lose'){withdraw('loss');message='灯台広場に帰還した';}
+        if(boss && owner.outcome==='win' && route){
+          const first=route.fragment || route.observation ? owner.firstClear : !route.cleared(story);
+          const returned=withdraw('clear');
+          message=route.name+'を踏破した！';
+          if(first && returned){
+            returnToField();
+            showFinale(route,'victory',()=>showStepNotices(message));
+            return;
+          }
+        }
+        if(owner.outcome==='escape')message=['逃げきった！',...owner.reward].join('　');
+        returnToField(message);
+      }
+    });
+  }
+  const game=new Exploration(el('gameCanvas'),{
+    canExit:(g,dir,gate)=>Story.canExit(story,gate),npcList:people,onInteract:onInteraction,
+    npcMarker:(g,npc)=>g.area==='town'?Story.marker(story,npc.id):null,
+    pointMarker:(g,point,room)=>point.id==='record' && observationRewardReady(g,room)?'reward':
+      point.id==='observationGate' && ObservationRoutes.get('observation-100').unlocked(story)?'event':null,
+    onRoom:g=>{showHeld(g.held);say('room');},onStairs:dungeonStairs,
+    dungeonNpc:(g,room)=>{
+      const actor=DungeonEvents.masterActor(room,mine,g.floorNumber,patrolTick(),g.player);
+      return actor && {...actor,frame:patrolTick()%3};
+    },
+    dungeonInteraction:g=>DungeonEvents.interaction(g,mine,patrolTick()),
+    onDungeonPatrol:()=>{hud();},
+    drawDungeonRoom:(g,ctx,room)=>{
+      if(g.area!=='mine')return false;
+      if(room.mineMark?.id==='mineBoss'){
+        g.art.drawRoom(ctx,room,g.floorNumber);
+        const route=activeDungeon();
+        const phase=route?.campaign ? route.engine.phase(mine,g.floorNumber) : null;
+        DungeonFinale.chamber(ctx,room,phase ? CampaignDungeons.presentation(route,phase,g.floorNumber) : route);
+        return true;
+      }
+      return DungeonEventArt.drawRoom(ctx,room,g.floorNumber,room.event?.kind);
+    },
+    onStep:g=>{
+      if(!mine || !isPlaying() || loading || locked())return;
+      if(!staleDisk(campaignKey))Eggs.advance(story);
+      if(inObservationHall())return;
+      const lastPurifiedStep=mine.purifySteps===1;
+      const found=lootActive() && !staleDisk(campaignKey) ? FieldLoot.pickup(mine,g,story) : null;
+      const trap=DungeonEvents.stepped(g,mine);
+      const quiet=trap || ['treasure','ancient'].includes(eventSite()?.kind);
+      if(quiet)countQuietStep(g);
+      const encounter=quiet?null:activeDungeon()?.engine.onStep(mine,g,story);
+      if(found){
+        if(found.amount)FieldLoot.spark(g.room,found.site);
+        mapSignature='';say('select');
+        stepNotices.push(found.text);
+      }
+      if(lastPurifiedStep && !mine.purifySteps)stepNotices.push('浄化の粉の効果が切れた。');
+      if(trap){startDungeonBattle(eventState());return;}
+      startEncounter(encounter);
+    },
+    drawLoot:(g,ctx,layer)=>{
+      if(g.area==='mine' && layer.room.event && ['nest','spring','giant'].includes(layer.room.event.kind)){
+        const site=layer.room.event, state=eventState();
+        DungeonEventArt.drawSite(ctx,site.kind,layer.x+site.x*16+8,layer.y+site.y*16+8,state?.status==='done');
+      }
+      if(lootActive())FieldLoot.draw(ctx,layer.room,g.floorNumber,mine,story,layer.x,layer.y);
+    },
+    drawLootFX:(g,ctx,layer)=>{if(isPlaying())FieldLoot.drawEffects(ctx,layer.room,layer.x,layer.y);},
+    onMineBoss:g=>{
+      const route=activeDungeon();
+      if(route && !loading && !locked() && !battle && route.engine.atGuardian(g)){
+        const run=mine;
+        const challenge=()=>{
+          if(mine===run && !battle)startEncounter(route.engine.boss(run,g,story));
+        };
+        if(route.campaign){
+          const phase=route.engine.phase(run,g.floorNumber);
+          if(phase)showFinale(CampaignDungeons.presentation(route,phase,g.floorNumber),'challenge',challenge);
+        }else if(!route.cleared(story) && finaleChallengeRun!==run){
+          finaleChallengeRun=run;
+          showFinale(route,'challenge',challenge);
+        }else challenge();
+      }
+      if(isPlaying())showStepNotices();
+    },
+    onChange:()=>{if(!loading){if(isPlaying())showStepNotices();hud();persist();}}
+  });
+  window.seimyakuGame=game;window.SeimyakuSession=Object.freeze({get story(){return story;},get battle(){return battle;},get mine(){return mine;}});
+  function viewport(){
+    if(!isPlaying())return;const box=el('gameCanvas').parentElement.getBoundingClientRect();if(box.width<4||box.height<4)return;
+    const compact=window.matchMedia('(max-width:720px) and (orientation:portrait)').matches;
+    const scale=Math.max(box.width/(compact?192:272),box.height/(compact?207:192));
+    const c=el('gameCanvas'),w=Math.max(48,Math.round(box.width/scale)),h=Math.max(40,Math.round(box.height/scale));
+    if(c.width!==w || c.height!==h){c.width=w;c.height=h;redraw=true;}if(game.floor) game.draw();
+  }
+  const observer=new ResizeObserver(viewport);observer.observe(el('gameCanvas').parentElement);
+  function animate(t){frame=null;if(!isPlaying() || document.hidden)return;maybeShowHatch();const moving=game.motion;game.update(lastTime==null?0:t-lastTime);lastTime=t;
+    const nextLootFrame=lootActive()?FieldLoot.animationStamp(game.room,mine,t):0;
+    if(redraw||moving||game.motion||nextLootFrame!==lootFrame){game.draw();redraw=false;}
+    lootFrame=nextLootFrame;frame=requestAnimationFrame(animate);}
+  function schedule(){if(isPlaying()&&frame==null&&!document.hidden){lastTime=null;frame=requestAnimationFrame(animate);}}
+  function syncDialogue() {
+    const view=current();el('dialogue').hidden=!view||cinematic; syncPause();hud();
+    if(!view || cinematic){game.draw();return;}
+    el('floorToast').classList.remove('show');el('speaker').textContent=view.speaker;el('pageNumber').textContent=`${view.page+1} / ${view.count}`;el('dialogText').textContent=view.text;
+    el('starterChoices').hidden=!view.choices;el('nextGlyph').hidden=Boolean(view.choices);
+    const list=el('starterChoices');list.replaceChildren();
+    if(view.choices) view.choices.forEach((s,i)=>{
+      const b=document.createElement('button');b.className='starter-choice';b.dataset.starter=s.id;b.setAttribute('aria-pressed',String(i===choiceIndex));
+      const desc=document.createElement('span');desc.append(textNode('b',s.name),textNode('small',`${s.element}属性`));b.title=s.description;b.setAttribute('aria-label',`${s.name}、${s.element}属性。${s.description}`);b.append(starterImage(s.id),desc);
+      b.onfocus=()=>highlightChoice(i);
+      b.onclick=e=>{e.stopPropagation();selectStarter(s.id);};list.append(b);
+    });game.draw();
+  }
+  function highlightChoice(index) {
+    choiceIndex=index;
+    all('.starter-choice').forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
+  }
+  function changeChoice(dir) {
+    const choices=current()?.choices;
+    if(!choices)return;
+    const step=dir==='up'||dir==='left'?-1:1;
+    highlightChoice((choiceIndex+step+choices.length)%choices.length);
+    if(document.activeElement?.matches('.starter-choice')) {
+      all('.starter-choice')[choiceIndex].focus({preventScroll:true});
+    }
+    say('select');
+  }
+  function selectStarter(id) {
+    const view = current();
+    if (modal.open || !view?.choices) return;
+    const index = view.choices.findIndex(candidate => candidate.id === id);
+    if (index < 0) return;
+    choiceIndex = index;
+    const owner = story;
+    const candidate = Companions.preview(id);
+    syncDialogue();
+    say('select');
+    sheet('starter','最初の仲間','COMPANION',[Journal.starter(candidate,starterImage)],[
+      {id:'starterYes',label:'はい',primary:true,run:() => {
+        if (story !== owner || !current()?.choices || story.starterId !== null) return;
+        Story.choose(story,id);
+        persist();
+        say('reward');
+        syncDialogue();
+        el('gameCanvas').focus({preventScroll:true});
+      }},
+      {id:'starterNo',label:'いいえ'}
+    ]);
+    // Holding the confirm key to open the preview must not accept a companion.
+    el('starterNo').focus({preventScroll:true});
+  }
+  function act() {
+    if(!isPlaying()||modal.open||cinematic)return;
+    const view=current();
+    if(view){if(view.choices){selectStarter(view.choices[choiceIndex].id);return;}
+      Story.advance(story);choiceIndex=0;say('talk');syncDialogue();persist();
+      if(['trailEarly','trailAfter'].includes(view.scene) && !current())askDungeonEntry();
+      if(view.scene==='audience' && story.flags.audienceComplete && !current())showToast('はじめの任を受けた');
+      if(!current())maybePlayEnding();
+      return;
+    }
+    if(game.motion)return;
+    if(!game.interact())showToast(game.area==='town'?'調べたい相手や看板の方を向こう':
+      atFinalFloor(game,activeDungeon())?'目印の前まで進もう':
+      game.floor?.stairApproach?'階段の上で「降りる」を押そう':'階段に乗ると次の階へ');
+  }
+  el('dialogue').onclick=e=>{if(e.target.closest('.starter-choice') || current()?.choices)return;act();};el('action').onclick=act;
+  function play(mode,save=null) {
+    if(frame!=null)cancelAnimationFrame(frame);frame=null;sceneToken++;cinematic=false;loading=true;mapSignature='';choiceIndex=0;
+    finalePhase=null;finaleChallengeRun=null;
+    DungeonFinale.dismiss();
+    el('floorToast').classList.remove('show');el('dialogue').hidden=true;
+    if(combatView){combatView.destroy();combatView=null;}
+    mine=null;battle=null;stepNotices.length=0;
+    setScreen('gameScreen');resetInputs();
+    if(mode==='new') {story=Story.initialState(difficulty);game.startTown(gender);}
+    else if(mode==='resume') {
+      story=Story.restore(save.story);
+      mine=save.mine?JSON.parse(JSON.stringify(save.mine)):null;
+      battle=save.battle?SaveTransfer.restoreBattle(save.battle,story):null;
+      game.restore(save.world,activeDungeon()?.engine,{run:mine,story});
+    }
+    else {story=null;if(save)game.restore(save);else {const seed=globalThis.crypto?.getRandomValues?crypto.getRandomValues(new Uint32Array(1))[0]:Date.now();game.start(seed,1,gender);}}
+    if(story){
+      const owner=story;
+      Companions.bindPartyLocation(owner,()=>owner===story && owner.flags.audienceComplete &&
+        isPlaying() && !loading && !battle && !cinematic && !current() &&
+        game.area==='town' && game.room?.key==='shops' && game.interaction()?.id==='ranch');
+    }
+    loading=false;
+    if(battle?.campaignInterlude===true){
+      const route=activeDungeon();
+      returnToField();
+      presentCampaignInterlude(route,battle);
+      return;
+    }
+    if(battle){mountCombat({resumed:true});return;}
+    viewport();hud();syncDialogue();persist();schedule();say('start');
+    if(!current()){
+      maybePlayEnding();
+      recoverStarCaveScene();
+    }
+    if(current()?.scene==='audience' && current().page===0 && (game.player.x!==9||game.player.y!==5))performApproach();
+    el('gameCanvas').focus({preventScroll:true});
+  }
+  function leave() {persist();
+    if(staleDisk(campaignKey)){campaign=read(campaignKey);if(!validCampaign(campaign))campaign=null;rememberDisk(campaignKey);}
+    if(staleDisk(trialKey)){trial=read(trialKey);if(!validWorld(trial,'dungeon'))trial=null;rememberDisk(trialKey);}resetInputs();sceneToken++;cinematic=false;finalePhase=null;starCaveFinaleMusic=false;DungeonFinale.dismiss();game.setPaused(true);if(frame!=null)cancelAnimationFrame(frame);frame=null;setScreen('startScreen');el('resume').focus({preventScroll:true});}
+  function movementKey(e){if(keymap[e.key]&&e.key.startsWith('Arrow'))return e.key;if(keymap[e.code])return e.code;return {w:'KeyW',s:'KeyS',a:'KeyA',d:'KeyD'}[(e.key||'').toLowerCase()];}
+  function updateHeld(){const a=[...held.values()];game.setDirection(a.at(-1)||null);showHeld(game.held);redraw=true;}
+  function press(id,dir){if(locked()||held.get(id)===dir)return;held.delete(id);held.set(id,dir);updateHeld();}
+  function release(id){if(held.delete(id)&&isPlaying())updateHeld();}
+  window.addEventListener('keydown',e=>{
+    if(finalePhase)return;
+    if(modal.open && e.repeat && ['Enter',' ','Spacebar'].includes(e.key)){e.preventDefault();return;}
+    if(!isPlaying()||modal.open||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.key==='Escape'){e.preventDefault();if(!e.repeat&&!cinematic)menu();return;}
+    if(['Enter',' ','Spacebar'].includes(e.key)){
+      if(e.target.closest?.('#menuButton,#mapButton,#help,#sound,#inventory-shortcut,#skill-shortcut,#observationDoorMenu'))return;
+      e.preventDefault();if(!e.repeat){const chosen=e.target.closest?.('.starter-choice');if(chosen&&current()?.choices)selectStarter(+chosen.dataset.starter);else act();}return;
+    }
+    const id=movementKey(e);if(!id)return;e.preventDefault();if(e.repeat)return;
+    if(current()?.choices)changeChoice(keymap[id]);
+    else if(!locked()){el('gameCanvas').focus({preventScroll:true});press(id,keymap[id]);}
+  });window.addEventListener('keyup',e=>release(movementKey(e)));
+  const pad=document.querySelector('.pad');
+  pad.addEventListener('pointerdown',e=>{if(e.button!==0||modal.open||cinematic||e.target.closest('#action'))return;const b=e.target.closest('[data-dir]');if(!b)return;
+    e.preventDefault();if(current()?.choices){changeChoice(b.dataset.dir);return;}if(current())return;pad.setPointerCapture(e.pointerId);press(e.pointerId,b.dataset.dir);});
+  pad.addEventListener('pointermove',e=>{if(!pad.hasPointerCapture(e.pointerId))return;const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-dir]');if(b&&pad.contains(b))press(e.pointerId,b.dataset.dir);else release(e.pointerId);});
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(name,e=>release(e.pointerId));
+  pad.addEventListener('touchstart',e=>{if(e.target.closest('[data-dir]'))e.preventDefault();},{passive:false});
+  for(const name of ['contextmenu','selectstart','dragstart'])el('gameScreen').addEventListener(name,e=>e.preventDefault());
+  for(const b of all('.pad [data-dir]')) b.onclick=e=>{if(e.detail!==0)return;if(current()?.choices)changeChoice(b.dataset.dir);else if(!locked()){game.tapDirection(b.dataset.dir);redraw=true;}};
+  window.addEventListener('blur',resetInputs);window.addEventListener('pagehide',persist);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){resetInputs();persist();if(frame!=null)cancelAnimationFrame(frame);frame=null;}else schedule();});
+  function sheet(id,title,kicker,body,buttons=[],back=null) {
+    const wasOpen=modal.open;
+    if(wasOpen && modal.dataset.panel==='sound') SoundSettings.close();
+    modal.dataset.panel=id;modalConfirm=null;modalBack=back;if(isPlaying()){resetInputs();game.setPaused(true);}
+    el('dialogTitle').textContent=title;el('dialogKicker').textContent=kicker;
+    el('dialogBody').replaceChildren(...body);const actions=el('modalBtns');actions.replaceChildren();
+    for(const item of buttons){const b=textNode('button',item.label,item.primary?'primary':'sub-action');if(item.id)b.id=item.id;
+      b.onclick=()=>{if(!modal.open || b.parentElement!==actions)return;if(item.stay){item.run();return;}modalConfirm=item.run||null;modal.close();};actions.append(b);}
+    if(!wasOpen)modal.showModal();
+    el('dialogBody').scrollTop=0;modal.scrollTop=0;
+    if(wasOpen)el('modalX').focus({preventScroll:true});
+    redraw=true;
+  }
+  function closeThen(fn) { modalConfirm=fn;modal.close(); }
+  function backButton(run) { return {id:'journalBack',label:'戻る',stay:true,run}; }
+  function locationName() { return game.area==='town' ? game.room.name : `${activeDungeon()?.name || '星灯城跡'}・${floorLabel(game.floorNumber)}`; }
+  function difficultyName() { return story ? Story.getDifficulty(story.difficultyId).name : '探索試作'; }
+
+  const shortcutSites=[
+    {id:'arena',name:'格闘場',room:'arenaInterior',icon:'arena'},
+    {id:'armory',name:'武器屋',room:'shops',icon:'equipment'},
+    {id:'shop',name:'道具屋',room:'shops',icon:'items'},
+    {id:'ranch',name:'預かり所',room:'shops',icon:'party'},
+    {id:'dungeonGate',name:'星路の入口',room:'trail',icon:'pin'},
+    {id:'observationGate',name:'観測の星路',room:'trail',icon:'pin'},
+    {id:'synthesis',name:'継晶の工房',room:'shops',icon:'skills'}
+  ];
+  function canUseTownShortcuts() {
+    return isPlaying() && game.area==='town' && Boolean(game.room) &&
+      story?.flags.audienceComplete && !loading && !battle && !cinematic && !current();
+  }
+  function shortcutPosition(site) {
+    const room=game.floor.rooms.find(r=>r.key===site.room);
+    const counter=room?.interactions.find(point=>point.id===site.id && point.mode==='face');
+    if(!counter)return null;
+    const player={x:counter.x,y:counter.y+1,dir:'up'};
+    if(!game.isWalkable(room,player.x,player.y) || room.interactions.some(point=>
+      point.mode==='step' && point.x===player.x && point.y===player.y))return null;
+    return {roomId:room.id,player};
+  }
+  function shortcutUnavailable(site,position=shortcutPosition(site)) {
+    if(site.id==='synthesis' && !Breeding.unlocked(story))return '格闘場Gランク優勝後';
+    return position ? '' : '移動できません';
+  }
+  function useTownShortcut(site,owner) {
+    if(story!==owner || modal.open || !canUseTownShortcuts())return;
+    const position=shortcutPosition(site);
+    if(shortcutUnavailable(site,position))return;
+    if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+    resetInputs();
+    if(game.restore({...game.snapshot(),...position})){
+      say('room');
+      el('gameCanvas').focus({preventScroll:true});
+    }
+  }
+  function mapSheet(back=null) {
+    if(!isPlaying()||cinematic)return;
+    const hints=lootHints();
+    const box=textNode('div','','big-atlas');box.append(Atlas.render(game,true,hints));
+    const chart=textNode('div','','jr-map-chart');chart.append(box,Atlas.legend(game,hints));
+    const body=[chart];
+    if(canUseTownShortcuts()){
+      const owner=story;
+      const page=Journal.townShortcuts(shortcutSites.map(site=>({...site,reason:shortcutUnavailable(site)})),dest=>{
+        const site=shortcutSites.find(row=>row.id===dest);
+        if(site && owner===story && modal.open && modal.dataset.panel==='map' && page.isConnected &&
+          canUseTownShortcuts() && !shortcutUnavailable(site))closeThen(()=>useTownShortcut(site,owner));
+      });
+      body.unshift(page);
+    }
+    sheet('map',game.area==='town'?'灯台街と星灯城':locationName(),'AREA MAP',body,
+      back?[backButton(back)]:[{label:'地図を閉じる',primary:true}],back);
+  }
+  function menu() {
+    if(!isPlaying()||cinematic)return;
+    const town=Boolean(story);
+    const page=Journal.home({member:town?Companions.members(story)[0]:null,gold:town?story.gold:null,
+      difficulty:difficultyName(),location:locationName(),starterImage,trialMode:!town,open:openJournal,
+      showEggs:Fragments.unlocked(story)});
+    const endings=town && game.area==='town' ? CampaignStory.availableEndings(story) : [];
+    sheet('menu','冒険メニュー','JOURNAL',[page],endings.length ?
+      [{id:'endgameArchive',label:'物語を振り返る',stay:true,run:openEndingArchive}] : []);
+  }
+  function canCommitJournal(panel) {
+    if(!isPlaying() || battle || !modal.open || modal.dataset.panel!==panel)return false;
+    if(!staleDisk(campaignKey))return true;
+    if(!el('partySaveConflict')){
+      const notice=textNode('p','別の画面で記録が更新されています。記録を開き直してください。','save-feedback');
+      notice.id='partySaveConflict';notice.setAttribute('role','status');
+      el('dialogBody').prepend(notice);
+      notice.scrollIntoView({block:'nearest'});
+    }
+    return false;
+  }
+  function openJournal(route,selectedUid) {
+    const town=Boolean(story);
+    if(route==='map')return mapSheet(menu);
+    if(route==='record')return recordPage();
+    if(route==='observation')return openObservation(menu);
+    if(route==='eggs')return openEggs(menu);
+    if(route==='settings')return settingsPage();
+    if(route==='sound')return soundPage(menu);
+    if(route==='skills')return skillRoster(()=>{menu();el('menuSkills')?.focus({preventScroll:true});});
+    if(route==='items')return openInventory(menu);
+    const active=town?Companions.activeParty(story):[];
+    const selected=active.find(mon=>mon.uid===selectedUid)||active[0];
+    const multiple=active.length>1;
+    if(route==='equipment' && town)return openFacility('equipment',()=>true,undefined,menu);
+
+    const choose=()=>openJournal(route);
+    const back=multiple && selectedUid!=null ? choose : menu;
+    const party=route==='party';
+    const body=[];
+    if(party && town && story.roster.length){
+      const row=textNode('div','','jr-party-heading');
+      const counts=textNode('div','','jr-party-counts');
+      const deployed=textNode('b','出撃中 '+active.length+'体');deployed.dataset.partyCount='active';
+      const reserveCount=story.roster.length-active.length;
+      const reserve=textNode('span','控え '+reserveCount+'体','jr-party-reserve');reserve.dataset.partyCount='reserve';
+      counts.append(deployed,reserve,textNode('small','出撃枠 '+Companions.partySlots(story)+' / '+Companions.CAPACITY));
+      row.append(counts);
+      body.push(row);
+      body.push(textNode('p','控えの確認・編成変更は街の預かり所でできます。','jr-party-guide'));
+    }
+    if(multiple && selectedUid==null){
+      body.push(Journal.memberPicker(active,story.party,starterImage,uid=>openJournal(route,uid)));
+    }else if(party && town && story.roster.length && !selected){
+      body.push(textNode('p','出撃中の仲間がいません。','jr-party-guide'));
+    }else{
+      const member=selected?Companions.details(selected):null;
+      body.push(party ? Journal.party(member,starterImage,!town) : Journal.equipment(member,starterImage,!town,story?.weapons));
+    }
+    sheet(route,party?'仲間':'装備',party?'COMPANION':'EQUIPMENT',body,[backButton(back)],back);
+    const first=el('dialogBody').querySelector('[data-member-uid]:not(:disabled)');
+    if(first)first.focus({preventScroll:true});
+  }
+  function openObservation(back=null) {
+    const owner=story;
+    if(!owner || !isPlaying() || battle || cinematic || current())return;
+    const show=(id,title,body,buttons,goBack)=>sheet(id,title,'OBSERVATION',[body],buttons,goBack);
+    ObservationBook.open(owner,{
+      show,image:starterImage,save:persist,back,
+      canCommit:()=>story===owner && canCommitJournal('observation-rewards'),
+      canClaim:()=>canClaimObservation(owner),
+      guide:goBack=>window.BreedingGuide?.open(owner,{show,image:starterImage,back:goBack})
+    });
+  }
+  function skillRoster(back=null,focusUid=null) {
+    if(!story || !isPlaying() || cinematic)return;
+    const owner=story;
+    const page=Journal.skillRoster(Companions.activeParty(owner),starterImage,uid=>{
+      if(owner===story && page.isConnected && modal.open && modal.dataset.panel==='skillRoster')skillTraining(uid,back);
+    },focusUid);
+    sheet('skillRoster','スキルを育てる仲間','SKILLS',[page],
+      back?[backButton(back)]:[{id:'journalBack',label:'閉じる',primary:true}],back);
+    const card=page.querySelector('[data-member-uid="'+focusUid+'"]') || page.querySelector('[data-member-uid]');
+    (card || el('journalBack')).focus({preventScroll:focusUid===null});
+  }
+  function skillTraining(uid,exitRoster) {
+    const owner=story;
+    const member=Companions.details(Companions.activeParty(owner).find(mon=>mon.uid===uid));
+    if(!member)return skillRoster(exitRoster);
+    const back=()=>skillRoster(exitRoster,uid);
+    const canCommit=()=>owner===story && page.isConnected &&
+      Companions.activeParty(owner).some(mon=>mon.uid===uid) && canCommitJournal('skillTraining');
+    const page=Journal.skillDetail(member,starterImage,(skillId,amount)=>{
+      if(!canCommit() || !Companions.spendSP(owner,uid,skillId,amount))return false;
+      persist();skillTraining(uid,exitRoster);return true;
+    },(outgoing,incoming)=>{
+      if(!canCommit() || !Companions.swapReserveSkill(owner,uid,outgoing,incoming))return;
+      persist();skillTraining(uid,exitRoster);showToast('活動中の系統を入れ替えました');
+      el('reserveSkillIn')?.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    },owner);
+    sheet('skillTraining','スキル育成','SKILLS',[page],[backButton(back)],back);
+    (page.querySelector('details[data-skill] > summary') || el('journalBack')).focus({preventScroll:true});
+  }
+  const fieldRecovery=new Set(['heal','mp','mix','revive']);
+  const fieldKinds=new Set([...fieldRecovery,'seed','levelMax']);
+  const fieldFailure=text=>({ok:false,text});
+  function itemTargetStatus(id,mon){
+    const status=fieldItem(id,mon.uid,true);
+    if(status.ok || status.text!=='この道具を使える仲間がいません。')return status;
+    const {kind}=BattleData.ITEMS[id];
+    if(kind==='revive'){
+      if(story.difficultyId==='iron')return fieldFailure('人生縛りでは蘇生できません。');
+      return fieldFailure(mon.hp>0?'戦闘不能ではありません。':'坑道の探索中に使えます。');
+    }
+    if(kind==='levelMax')return fieldFailure(game.area!=='town'?'灯台街で使えます。':'レベルが上限です。');
+    if(mon.hp===0)return fieldFailure('戦闘不能です。');
+    if(kind==='heal' || kind==='mp' || kind==='mix'){
+      return fieldFailure(kind==='heal'?'HPが満タンです。':kind==='mp'?'MPが満タンです。':'HP・MPが満タンです。');
+    }
+    return status;
+  }
+
+  function itemPool(kind){
+    return kind==='levelMax'?story.roster:Companions.activeParty(story);
+  }
+  function itemStatus(id){
+    const item=BattleData.ITEMS[id];
+    if(!item || !story?.bag[id] || !isPlaying() || battle)return fieldFailure('いまは使えません。');
+    if(staleDisk(campaignKey))return fieldFailure('別の画面で記録が更新されています。');
+    if(id==='return')return lootActive()?{ok:true}:fieldFailure('ダンジョンの探索中に使えます。');
+    if(item.kind==='guide' || item.kind==='purify' || item.kind==='recipeClue')
+      return fieldItem(id,undefined,true);
+    if(!fieldKinds.has(item.kind)){
+      if(['meat','blast','cure'].includes(item.kind))return fieldFailure('戦闘中の道具から選べます。');
+      if(id==='mirror')return fieldFailure('配合の継承画面で使えます。');
+      if(id==='lantern')return fieldFailure('持っている間は坑道の地図に目印が出ます。');
+      if(Fragments.TUNING.some(option=>option.id===id))return fieldFailure('星路の入口の調律台で使えます。');
+      return fieldFailure('冒険の進行に使う重要品です。');
+    }
+    if(fieldRecovery.has(item.kind) && game.area!=='mine')return fieldFailure('坑道の探索中や戦闘中に使えます。');
+    if(item.kind==='levelMax' && game.area!=='town')return fieldFailure('灯台街で使えます。');
+    if(item.kind==='revive' && story.difficultyId==='iron')return fieldFailure('人生縛りでは蘇生できません。');
+    if(item.all)return fieldItem(id,undefined,true);
+    const pool=itemPool(item.kind);
+    if(pool.some(mon=>itemTargetStatus(id,mon).ok))return {ok:true};
+    if(pool.length===1)return itemTargetStatus(id,pool[0]);
+    return fieldFailure('この道具を使える仲間がいません。');
+  }
+
+  function itemFeedback(text){
+    if(!text)return;
+    const notice=textNode('p',text,'kbd-note');
+    notice.id='itemUseResult';notice.setAttribute('role','status');
+    el('dialogBody').prepend(notice);
+  }
+
+  function openInventory(exit=null,focusId=null){
+    const owner=story;
+    const list=Journal.items(owner?Companions.inventory(owner):[],!owner,itemStatus,id=>{
+      if(owner===story && list.isConnected && modal.open && modal.dataset.panel==='items')selectFieldItem(id,exit);
+    });
+    sheet('items','道具','INVENTORY',[list],
+      exit?[backButton(exit)]:[{id:'journalBack',label:'閉じる',primary:true}],exit);
+    const buttons=[...list.querySelectorAll('[data-field-item]:not(:disabled)')];
+    const last=buttons.find(button=>button.dataset.fieldItem===focusId);
+    if(last)last.focus();
+    else (buttons[0]||el('journalBack')).focus({preventScroll:true});
+  }
+
+  function selectFieldItem(id,exit){
+    const status=itemStatus(id),back=()=>openInventory(exit,id);
+    if(!status.ok){back();itemFeedback(status.text);return;}
+    if(id==='return'){askWithdrawal('stone',back);return;}
+    const def=BattleData.ITEMS[id];
+    if(def.all || !fieldKinds.has(def.kind)){
+      applyFieldSelection(id,undefined,exit);
+      return;
+    }
+    showItemTargets(id,exit);
+  }
+
+  function showItemTargets(id,exit,focusUid,feedback){
+    const owner=story,back=()=>openInventory(exit,id);
+    const item=Companions.inventory(owner).find(row=>row.id===id),def=BattleData.ITEMS[id];
+    const targets=itemPool(def.kind).map(mon=>({member:MenuCards.companion(mon),status:itemTargetStatus(id,mon)}));
+    const page=Journal.itemTargets(item,targets,starterImage,uid=>{
+      if(owner!==story || !page.isConnected || !modal.open || modal.dataset.panel!=='itemTargets')return;
+      if(targets.some(row=>row.member.uid===uid && row.status.ok))applyFieldSelection(id,uid,exit);
+    },feedback);
+    const body=el('dialogBody'),scroll=feedback?body.scrollTop:0;
+    sheet('itemTargets','使う仲間を選ぶ','INVENTORY',[page],[backButton(back)],back);
+    body.scrollTop=scroll;
+    const cards=[...page.querySelectorAll('[data-member-uid]:not(:disabled)')];
+    (cards.find(card=>Number(card.dataset.memberUid)===focusUid)||cards[0]||el('journalBack'))
+      .focus({preventScroll:focusUid===undefined});
+  }
+
+  function applyFieldSelection(id,uid,exit){
+    const used=fieldItem(id,uid);
+    if(!used.ok){openInventory(exit,id);itemFeedback(used.text);return;}
+    if(used.showMap){mapSheet(()=>openInventory(exit,id));return;}
+    if(fieldRecovery.has(BattleData.ITEMS[id].kind)){
+      if(!itemStatus(id).ok){
+        closeThen(()=>{
+          showToast(used.message);
+          el('gameCanvas').focus({preventScroll:true});
+        });
+        return;
+      }
+      if(uid!==undefined){showItemTargets(id,exit,uid,used.message);return;}
+    }
+    openInventory(exit,id);
+    itemFeedback(used.message);
+  }
+
+  function fieldItem(id,uid,preview=false){
+    const kind=BattleData.ITEMS[id]?.kind;
+    const fail=text=>({ok:false,text});
+    if(!story?.bag[id] || !isPlaying() || battle)return fail('いまは使えません。');
+    if(staleDisk(campaignKey))return fail('別の画面で記録が更新されています。');
+    let used;
+    if(kind==='recipeClue'){
+      const result=preview?BreedingGuide.clueStatus(story,id):BreedingGuide.useClue(story,id);
+      if(!result.ok)return fail(result.message);
+      if(preview)return {ok:true,text:'特殊配合の手引きに手がかりを記録する'};
+      used=result;
+    }else if(kind==='guide' || kind==='purify'){
+      if(!lootActive())return fail('ダンジョンの探索中に使えます。');
+      if(kind==='guide'){
+        if(atFinalFloor(game,activeDungeon()))return fail('この階に下り階段はありません。');
+        if(mine.loot?.guideFloor===game.floorNumber)return fail('この階の道は地図に表示済みです。');
+        if(preview)return {ok:true,text:'地図に階段までの道を示す'};
+        if(!FieldLoot.guide(mine,game,story))return fail('ここでは道を示せません。');
+        mapSignature='';hud();persist();say('select');
+        return {ok:true,showMap:true};
+      }
+      if(preview)return {ok:true,text:'100歩の間、野生の魔物が出現しない'};
+      mine.purifySteps=BattleData.ITEMS[id].value;story.bag[id]--;
+      used={ok:true,message:'浄化の粉を使った。100歩の間、野生の魔物が出現しない。'};
+    }else{
+      if(preview){
+        const status=TownEconomy.fieldUseStatus(story,id,uid,game.area);
+        return {ok:status.ok,text:status.ok ? '使う' : status.message};
+      }
+      used=TownEconomy.useFieldItem(story,id,uid,game.area);
+      if(!used?.ok)return fail(used?.message || 'いまは使えません。');
+    }
+    hud();persist();
+    const recovery={heal:'hp',mp:'regen',mix:'hp',revive:'revive'}[kind];
+    if(recovery)HealingSound.play(BattleData.ITEMS[id].all?'group':recovery);else say('select');
+    return used;
+  }
+  function settingsPage() {
+    const town=Boolean(story);
+    const page=Journal.settings({difficulty:difficultyName(),fxPreference:BattleSettings.selector,
+      audio:()=>soundPage(settingsPage),
+      help:()=>help(true),
+      trial:town?()=>{persist();gender=game.gender;closeThen(()=>play('trial',trial));}:null,
+      returnTown:!town&&campaign?()=>{persist();closeThen(()=>play('resume',campaign));}:null,
+      title:()=>closeThen(leave)});
+    sheet('settings','設定','SETTINGS',[page],[backButton(menu)],menu);
+  }
+  function soundPage(back=null) {
+    sheet('sound','サウンド設定','SOUND',[SoundSettings.create()],
+      back?[backButton(back)]:[{label:'閉じる',primary:true}],back);
+  }
+  el('titleSoundSettings').onclick=()=>soundPage();
+  const clock = new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  function manualSlot(area) {
+    if(transferBlocked)return null;
+    const memory=sessionCheckpoints.get(area),stored=read(manualKeys[area]);
+    for(const slot of [memory,stored].filter(Boolean).sort((a,b)=>b.time-a.time)) {
+      if(slot.version!==1 || !Number.isFinite(slot.time) || slot.time<=0 || slot.time>8640000000000000)continue;
+      if(!(area==='town'?validCampaign(slot.data):validWorld(slot.data,'dungeon')))continue;
+      return slot;
+    }
+    return null;
+  }
+  function slotLabel(slot) {
+    const location=slot.location || (game.area==='town'?'灯台街ルノ':'星灯城跡');
+    return `${location}　·　${clock.format(slot.time)}`;
+  }
+  function manualDiskVersion(area) {
+    try {return localStorage.getItem(manualKeys[area]);} catch {return undefined;}
+  }
+  function recordPage(feedback='') {
+    const area=story?'town':'dungeon',expected=manualDiskVersion(area),slot=manualSlot(area),last=autoTimes.get(area);
+    const contents=[Journal.record({location:locationName(),difficulty:difficultyName(),objective:el('objective').textContent,
+      savedAt:last?clock.format(last):'',goodStorage,hasManual:Boolean(slot),manualLabel:slot?slotLabel(slot):'',
+      save:()=>requestSave(slot,expected),load:()=>requestLoad(slot),transfer:openSaveTransfer})];
+    if(feedback){const message=textNode('p',feedback,'save-feedback');message.setAttribute('role','status');contents.unshift(message);}
+    sheet('record','冒険記録・セーブ','ADVENTURE LOG',contents,[backButton(menu)],menu);
+  }
+  function writeCheckpoint(expected) {
+    if(transferBlocked){recordPage('取込前の記録を復元してから保存してください。');return;}
+    const area=story?'town':'dungeon';
+    if(staleDisk(area==='town'?campaignKey:trialKey)){
+      recordPage('別の画面で記録が更新されています。記録を開き直してから保存してください。');return;
+    }
+    if(manualDiskVersion(area)!==expected){
+      recordPage('手動セーブが更新されています。最新の記録を確認してください。');return;
+    }
+    persist();
+    const value=area==='town'?campaign:trial;
+    const slot={version:1,time:Date.now(),location:locationName(),data:value};
+    try {
+      localStorage.setItem(manualKeys[area],JSON.stringify(slot));
+      sessionCheckpoints.delete(area);
+      say('select');recordPage('手動セーブを記録しました。');
+    } catch {
+      sessionCheckpoints.set(area,slot);
+      recordPage('この端末では、開いている間だけ手動セーブを保持します。');
+    }
+  }
+  function requestSave(slot,expected) {
+    const save=()=>writeCheckpoint(expected);
+    if(!slot){save();return;}
+    sheet('replaceSave','手動セーブを上書きする？','SAVE',
+      [textNode('p',slotLabel(slot)),textNode('p','この記録を、現在の冒険で上書きします。','kbd-note')],[
+        {id:'saveYes',label:'上書きする',primary:true,stay:true,run:save},
+        {id:'saveNo',label:'戻る',stay:true,run:recordPage}],recordPage);
+    el('saveNo').focus({preventScroll:true});
+  }
+  function requestLoad(slot) {
+    if(!slot)return;
+    const area=story?'town':'dungeon';
+    sheet('loadSave','手動セーブをロードする？','LOAD',
+      [textNode('p',slotLabel(slot)),textNode('p','この時点から再開し、オートセーブを更新します。','kbd-note')],[
+        {id:'loadYes',label:'ロードする',primary:true,run:()=>play(area==='town'?'resume':'trial',slot.data)},
+        {id:'loadNo',label:'戻る',stay:true,run:recordPage}],recordPage);
+    el('loadNo').focus({preventScroll:true});
+  }
+  const transferLabels={campaign:'本編のオートセーブ',trial:'探索試作のオートセーブ',
+    manualCampaign:'本編の手動セーブ',manualTrial:'探索試作の手動セーブ'};
+  function exportFile(text,name) {
+    const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  function openSaveTransfer() {
+    const fromTitle=screen==='startScreen', back=fromTitle?()=>modal.close():()=>recordPage();
+    if(!fromTitle)persist();
+    const records={campaign,trial,manualCampaign:manualSlot('town'),manualTrial:manualSlot('dungeon')};
+    for(const key of Object.keys(records))if(!records[key])delete records[key];
+    const box=textNode('div','','jr-page jr-transfer'),status=textNode('p','','save-feedback');
+    status.setAttribute('role','status');
+    const exportBtn=textNode('button','この端末の記録を書き出す','jr-row-button');
+    exportBtn.type='button';exportBtn.id='exportSaveFile';exportBtn.disabled=!Object.keys(records).length;
+    exportBtn.onclick=()=>{
+      try {exportFile(SaveTransfer.pack(records),'Seimyaku2_Save_R4.json');status.textContent='保存ファイルを作成しました。';}
+      catch(error){status.textContent=error.message;}
+    };
+    box.append(exportBtn);
+    const previous=read('seimyaku2.beforeSkills.v1');
+    if(previous){
+      const oldBtn=textNode('button','移行前の本編記録を書き出す','jr-row-button');
+      oldBtn.type='button';oldBtn.onclick=()=>exportFile(JSON.stringify(previous),'Seimyaku2_Save_before_R4.json');box.append(oldBtn);
+    }
+    const label=textNode('label','セーブファイルを取り込む','jr-member-select');
+    const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.id='importSaveFile';
+    label.append(input);box.append(label,status);
+    input.onchange=async()=>{
+      const file=input.files?.[0];if(!file)return;
+      input.value='';
+      try {
+        const uploaded=SaveTransfer.parse(await file.text());
+        if(!box.isConnected || !modal.open)return;
+        const lines=Object.keys(uploaded).map(key=>textNode('p',transferLabels[key]));
+        const backTransfer=()=>openSaveTransfer();
+        const apply=()=>{
+          try {
+            const applied=SaveTransfer.commit(localStorage,uploaded);transferBlocked=false;
+            if(applied.campaign)campaign=applied.campaign;
+            if(applied.trial)trial=applied.trial;
+            if(applied.manualCampaign)sessionCheckpoints.delete('town');
+            if(applied.manualTrial)sessionCheckpoints.delete('dungeon');
+            serialized.clear();for(const key of [campaignKey,trialKey])rememberDisk(key);goodStorage=true;
+            game.setPaused(true);resetInputs();sceneToken++;cinematic=false;
+            if(frame!=null){cancelAnimationFrame(frame);frame=null;}
+            story=null;mine=null;battle=null;setScreen('startScreen');
+            closeThen(()=>{el('resume').focus();});
+          } catch(error){
+            const problem=textNode('p',error.message,'save-feedback');
+            sheet('importError','取り込めませんでした','SAVE',[problem],[backButton(backTransfer)],backTransfer);
+          }
+        };
+        sheet('confirmImport','この記録を取り込む？','SAVE',[textNode('p',file.name),...lines,
+          textNode('p','表示した記録をこのファイルの内容に置き換えます。','kbd-note')],[
+          {id:'acceptImport',label:'取り込む',primary:true,stay:true,run:apply},
+          {id:'cancelImport',label:'戻る',stay:true,run:backTransfer}],backTransfer);
+        el('cancelImport').focus({preventScroll:true});
+      } catch(error){status.textContent=error instanceof SyntaxError?'星脈ⅡのセーブJSONを選んでください。':error.message;}
+    };
+    sheet('transfer','セーブデータの引き継ぎ','SAVE',[box],[backButton(back)],back);
+  }
+  el('titleSaveTransfer').onclick=openSaveTransfer;
+  function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話','相手や看板を向いて中央の「調べる」、Enter、Space。会話はウィンドウのタップでも送れます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「つづきから」を選ぶと再開できます。']];
+    const nodes=rows.map(([name,value])=>{const r=document.createElement('div');r.className='help-line';r.append(textNode('b',name),textNode('span',value));return r;});
+    const back=fromSettings?settingsPage:null;
+    sheet('help','操作方法','FIELD GUIDE',nodes,back?[backButton(back)]:[{label:'閉じる',primary:true}],back);}
+  el('help').onclick=()=>help();el('mapButton').onclick=()=>mapSheet();el('menuButton').onclick=menu;
+  el('observationDoorMenu').onclick=()=>openObservationDoors();
+  fieldShortcuts[0].onclick=()=>{if(story && !locked())openInventory();};
+  fieldShortcuts[1].onclick=()=>{if(story && !locked())skillRoster();};
+  modal.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && modal.open && (modalBack || e.repeat)){
+      e.preventDefault();e.stopPropagation();
+      if(!e.repeat){modalConfirm=null;modalBack();}
+      return;
+    }
+    MenuCards.navigate(e);
+  });
+  el('modalX').onclick=()=>{modalConfirm=null;modal.close();};modal.addEventListener('cancel',e=>{
+    modalConfirm=null;if(modalBack && e.cancelable){e.preventDefault();modalBack();}
+  });
+  modal.addEventListener('close',()=>{
+    const actAfter=modalConfirm,previous=modal.dataset.panel;if(previous==='sound')SoundSettings.close();modalConfirm=null;modalBack=null;delete modal.dataset.panel;
+    if(isPlaying()){syncPause();redraw=true;}
+    if(previous==='endgameEnding' || previous==='endgameTransition'){
+      const after=campaignPanelClose;
+      campaignPanelClose=null;
+      after?.();
+    }else if(actAfter)actAfter();
+    else if(['dungeonRoutes','observationRoutes','observationDoors'].includes(previous) && isPlaying())
+      el('gameCanvas').focus({preventScroll:true});
+    else if(previous==='starter' && current()?.choices)all('.starter-choice')[choiceIndex]?.focus({preventScroll:true});
+  });
+  el('resume').onclick=()=>{
+    if(campaign)return play('resume',campaign);
+    if(trial)return play('trial',trial);
+    const slot=manualSlot('town')||manualSlot('dungeon');
+    if(slot)play(slot.data.story?'resume':'trial',slot.data);
+  };
+  el('begin').onclick=()=>{if(!difficulty)return;if(!campaign){play('new');return;}
+    sheet('overwrite','新しい冒険を始める？','NEW GAME',[textNode('p','今の物語の記録を上書きし、灯台街から出発します。')],[{id:'overwrite',label:'上書きして出発',primary:true,run:()=>play('new')},{id:'cancelNew',label:'戻る'}]);el('cancelNew').focus();};
+  setScreen('startScreen');
+})();

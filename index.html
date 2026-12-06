@@ -1,0 +1,1406 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b161c">
+<title>星脈の継ぎ手 Ⅱ ─ 星明の洞穴 R32.1</title>
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/phase2.css">
+<link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/story-cues.css">
+<link rel="stylesheet" href="css/menu-cards.css">
+<link rel="stylesheet" href="css/journal.css">
+<link rel="stylesheet" href="css/town-facilities.css">
+<link rel="stylesheet" href="css/observation.css">
+<link rel="stylesheet" href="css/battle.css">
+<link rel="stylesheet" href="css/battle-backgrounds.css">
+<link rel="stylesheet" href="css/level-up-panel.css">
+<link rel="stylesheet" href="css/battle-cues.css">
+<link rel="stylesheet" href="css/battle-items.css">
+<link rel="stylesheet" href="css/dungeon-intro.css">
+<link rel="stylesheet" href="css/dungeon-finale.css">
+<link rel="stylesheet" href="css/dungeon-chooser.css">
+<link rel="stylesheet" href="css/battle-lab.css">
+<link rel="stylesheet" href="css/recruit-panel.css">
+<link rel="stylesheet" href="css/breeding.css">
+<link rel="stylesheet" href="css/monster-status.css">
+<link rel="stylesheet" href="css/sound-settings.css">
+<link rel="stylesheet" href="css/fragments.css">
+<link rel="stylesheet" href="css/eggs.css">
+<style>
+.br-guide-tabs .br-guide-tab[data-guide-clues] { grid-column:1 / -1; }
+#observationDoorMenu { margin-top: .35rem; min-height: 2.35rem; }
+.observation-door-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.observation-door-grid button { display: grid; place-content: center; min-height: 3.5rem; min-width: 0;
+  padding: .35rem .25rem; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; text-align: center; }
+.observation-door-number { display: block; color: #efd7a0; font-weight: 700; }
+.observation-unlock-notice { position: fixed; z-index: 9999; top: max(.45rem, env(safe-area-inset-top)); left: 50%;
+  transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100% - 1rem);
+  padding: .6rem .9rem; border: 1px solid #a3b5ad; border-radius: .25rem;
+  background: #193136; color: #f8f0d6; text-align: center; font-size: .86rem; pointer-events: none; }
+
+</style>
+<style>
+
+.endgame-scene { display:grid; gap:.7rem; color:#f8efd8; }
+.endgame-scene p { margin:0; line-height:1.75; overflow-wrap:anywhere; }
+.endgame-scene .endgame-scene-page { color:#cfbea0; font-size:.82rem; }
+.endgame-scene img { display:block; width:100%; max-height:29vh; object-fit:cover; border-radius:.35rem; }
+.endgame-scene .endgame-phase-portrait { width:auto; max-width:100%; height:7rem;
+  max-height:29vh; object-fit:contain; margin-inline:auto; image-rendering:pixelated; }
+.endgame-scene[data-ending="surface"] .endgame-scene-copy { padding:.8rem; background:#383122; }
+.endgame-scene[data-ending="reverse"] .endgame-scene-copy { padding:.8rem; background:#24243b; }
+.endgame-scene-copy strong { display:block; padding-bottom:.38rem; color:#f3ce8e; }
+.endgame-archive { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; }
+.endgame-archive button { padding:.55rem .75rem; min-height:2.5rem; }
+
+</style>
+<style>
+
+.accord-dialog {
+  width:min(35rem,calc(100% - 2rem)); max-width:none; padding:1.15rem;
+  color:#fff5dc; background:#1e2634; border:1px solid #b89762;
+  box-shadow:0 1.15rem 4rem #0009; border-radius:.55rem; box-sizing:border-box;
+}
+.accord-dialog::backdrop { background:#121523c7; }
+.accord-dialog > * { margin:0 0 .85rem; }
+.accord-dialog > :last-child { margin-bottom:0; }
+.accord-dialog h2 { font-size:1.1rem; color:#edcc8c; }
+.accord-dialog p { line-height:1.67; overflow-wrap:anywhere; }
+.accord-dialog button { width:100%; min-height:44px; }
+
+
+.star-cave-starts { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:.45rem; }
+.star-cave-starts button { min-height:46px; display:grid; align-content:center; gap:.15rem; padding:.35rem .5rem; }
+.star-cave-starts small { color:#d0c2a1; font-size:.73rem; }
+.star-cave-retry { min-height:46px; justify-self:start; color:#ffe9ab; border-color:#c7954f; }
+#dungeonFinale .r28-finale-pair {
+  position:absolute; z-index:4; inset:0; display:grid; grid-template-columns:3fr 2fr;
+  align-items:end; width:min(88%,430px); margin:0 auto; padding:6px 12px;
+}
+#dungeonFinale .r28-finale-pair .df-guardian {
+  position:relative; display:block; width:100%; height:100%; min-height:0; margin:0; object-fit:contain;
+  object-position:center bottom; image-rendering:pixelated;
+}
+#dungeonFinale .r28-finale-pair .df-guardian[data-finale-species="1101"] { max-height:86%; }
+
+</style>
+<style>
+/* Keep the original PNG as the only painted sprite. The field aligns its frame to physical pixels. */
+.bf-creature { image-rendering:pixelated; image-rendering:crisp-edges; }
+/* Companion presentations put the original art on its own stage. */
+.recruit-panel .rp-stage {
+  height:clamp(172px,38vh,292px);
+  height:clamp(172px,38dvh,292px);
+}
+.br-result-portrait,.ep-hatch .ep-stage {
+  position:relative; overflow:hidden; min-width:0;
+  height:clamp(147px,34vh,256px); height:clamp(147px,34dvh,256px);
+}
+.br-result-portrait {
+  border:1px solid #516a64;
+  background:radial-gradient(ellipse at 50% 48%,#39594e 0%,#233e40 44%,#162d33 76%);
+}
+.ep-hatch .ep-stage .ep-portrait {
+  position:absolute;display:block;inset:0;width:auto;height:auto;
+}
+.recruit-panel .rp-portrait,.br-result-portrait img,.ep-hatch .ep-stage .ep-portrait img {
+  position:absolute;display:block;max-width:none;max-height:none;
+  padding:0;border:0;object-fit:fill;image-rendering:pixelated;pointer-events:none;
+}
+.ep-hatch .ep-result { grid-template-columns:64px minmax(0,1fr); }
+.ep-hatch .ep-result .ep-portrait { width:62px;height:60px; }
+#modal[data-panel="egg-hatch"] #modalBtns button { min-height:44px; }
+@media (max-height:520px) {
+  .recruit-panel .rp-stage { height:clamp(85px,36vh,186px);height:clamp(85px,36dvh,186px); }
+  .br-result-portrait,.ep-hatch .ep-stage { height:clamp(96px,36vh,178px);height:clamp(96px,36dvh,178px); }
+}
+@media (min-width:460px) and (max-height:460px) and (orientation:landscape) {
+  .recruit-panel .rp-stage { height:clamp(118px,52vh,199px);height:clamp(118px,52dvh,199px); }
+}
+/* The five-column roster keeps its page size and uses the width within each tile. */
+.observation-tile .observation-picture {
+  width:min(100%,64px); height:clamp(40px,10vw,55px);
+}
+.observation-detail-head:has(.observation-picture) {
+  grid-template-columns:min(36%,164px) minmax(0,1fr);
+}
+.observation-detail-head .observation-picture {
+  width:100%; height:auto; aspect-ratio:auto;
+}
+.observation-detail-head > div,.br-profile > div { min-width:0; overflow-wrap:anywhere; }
+.ranch-detail .ranch-detail-portrait {
+  width:clamp(83px,32vw,148px); height:auto; aspect-ratio:1.12;
+}
+.ranch-detail-portrait .ranch-icon { width:100%; height:100%; }
+.town-ranch .ranch-slot .ranch-icon { width:min(100%,63px); }
+.town-ranch .ranch-active-card .ranch-icon { width:min(100%,54px); height:37px; }
+.br-candidate img { width:clamp(55px,15vw,68px); height:52px; }
+.br-profile img { width:min(37%,146px); height:clamp(76px,27vw,123px); }
+.br-guide-completed .br-guide-portrait { width:clamp(65px,21vw,88px); height:65px; }
+.br-guide-material .br-guide-portrait { width:43px; height:37px; }
+.jr-member-head > .jr-portrait { width:clamp(82px,25vw,112px); height:auto; aspect-ratio:1; }
+.jr-portrait img,.mc-portrait img { width:100%; height:100%; }
+#dungeonFinale .df-stage > .df-guardian {
+  width:min(calc(100% - 24px),var(--guardian-display-width,200px));
+}
+#dungeonFinale .r28-finale-pair { width:min(97%,464px); }
+</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="i-crest" viewBox="0 0 40 40"><g fill="none" stroke="currentColor"><path d="m20 2 3 11 9-5-5 9 11 3-11 3 5 9-9-5-3 11-3-11-9 5 5-9-11-3 11-3-5-9 9 5Z" stroke-width=".85"/><path d="m20 4 3.4 12.6L35 20l-11.6 3.4L20 36l-3.4-12.6L5 20l11.6-3.4Z"/></g><path d="m20 7 1.5 11.5L20 20l-2-2Zm13 13-11.5 1.5L20 20l2-2Zm-13 13-1.5-11.5L20 20l2 2ZM7 20l11.5-1.5L20 20l-2 2Z" fill="currentColor"/></symbol>
+<symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4ZM16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4Zm12 1 5 5m0-5-5 5"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.5 9a2.6 2.6 0 0 1 5 .7c0 2-2.5 2.1-2.5 4.2m0 2.5v.2"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-keys" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2h8v9h-8zM2 13h8v9H2zm10 0h8v9h-8zm10 0h8v9h-8z"/><path d="m14 7 2-2 2 2M7 15l-2 2 2 2m7-2 2 2 2-2m10 2 2-2-2-2"/></g></symbol>
+<symbol id="i-rooms" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 5h12v7h4V9h12v17H18v-9h-4v5H2z"/><path d="M5 8h4M21 23h5"/></g></symbol>
+<symbol id="i-stairs" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 11h7v5h7v5h7v5h7M17 3l10 10M21 13h6V7"/></g></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14m6-12v14"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-7 9 7M6 9v10h12V9M10 19v-6h4v6"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h12l3 3v13H4V4Zm3 0v6h8V4M8 20v-7h8v7"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+<symbol id="i-talk" viewBox="0 0 24 24"><path d="M3 4h18v13H10l-5 4v-4H3zM7 9h10M7 12h6"/></symbol>
+<symbol id="i-items" viewBox="0 0 24 24"><path d="M7 3h10l-2 5 4 4c2 3 2 5 1 7-2 3-14 3-16 0-1-2-1-4 1-7l4-4-2-5Zm1 5h8m-5 4v5m3-4-5 3"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-6 0-9 2zm0 0v14"/></symbol></defs></svg>
+<header class="top"><div class="top-inner"><div class="brand" id="devCrest"><svg aria-hidden="true"><use href="#i-crest"/></svg><span>星脈の継ぎ手 <b>Ⅱ</b></span></div><nav aria-label="ゲーム設定"><button id="sound" class="navbtn" aria-pressed="true"><svg class="icon"><use href="#i-sound"/></svg><span>効果音</span></button><button id="help" class="navbtn"><svg class="icon"><use href="#i-help"/></svg><span>操作方法</span></button></nav></div></header>
+<main class="wrap">
+<section id="startScreen" aria-label="タイトル画面">
+<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · 1100体・超巨大種版 R23</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">夜明け前、灯台街に城の鐘が響いた。</p><div class="title-actions"><button id="newGame" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>はじめから<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="resume" class="secondary"><svg class="icon"><use href="#i-book"/></svg>つづきから</button></div><div class="title-tools"><button id="battleLabOpen" class="lab-entry" hidden>戦闘演出テスト</button><button type="button" id="titleSaveTransfer" class="lab-entry">セーブ引き継ぎ</button><button type="button" id="titleSoundSettings" class="lab-entry">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
+<section class="guide" aria-labelledby="guideTitle"><div class="section-label"><h2 id="guideTitle">旅の手引き</h2><span></span></div><div class="guide-items"><div class="guide-item"><svg class="guide-icon"><use href="#i-keys"/></svg><div><h3>街を歩く</h3><p>矢印・WASD・画面の十字キーで移動。</p></div></div><div class="guide-item"><svg class="guide-icon"><use href="#i-talk"/></svg><div><h3>話す・調べる</h3><p>相手を向いて、中央ボタンか Enter。</p></div></div><div class="guide-item"><svg class="guide-icon"><use href="#i-map"/></svg><div><h3>行き先を確かめる</h3><p>ミニマップを押すと地図が開きます。</p></div></div></div></section></section>
+<section id="difficultyScreen" class="setup-frame corner-frame" aria-labelledby="difficultyHeading" hidden><div class="setup-art"><div class="vista-photo"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span></div><div class="setup-body"><p class="eyebrow"><i></i>DIFFICULTY</p><h2 id="difficultyHeading">難易度を選ぶ</h2><p class="setup-hint">難易度は冒険の途中で変更できません。</p><div id="difficulties" role="group" aria-label="難易度"></div><div class="setup-actions"><button id="difficultyBack" class="back">戻る</button><button id="difficultyNext" class="primary" disabled>主人公の選択へ<svg class="icon trailing"><use href="#i-arrow"/></svg></button></div></div></section>
+<section id="heroScreen" class="setup-frame corner-frame" aria-labelledby="heroHeading" hidden><div class="setup-art"><div class="vista-photo"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span></div><div class="setup-body"><p class="eyebrow"><i></i>CHARACTER SELECT</p><h2 id="heroHeading">主人公を選ぶ</h2><p class="setup-hint" id="selectedMode"></p><div class="choices" role="group" aria-label="主人公"><button class="choice active" data-gender="male" aria-pressed="true"><i class="choice-mark"></i><span class="portrait-bg"><img class="hero-portrait" src="assets/characters/hero-boy.png" alt="" width="72" height="72" draggable="false"></span><span class="choice-label">男の子</span></button><button class="choice" data-gender="female" aria-pressed="false"><i class="choice-mark"></i><span class="portrait-bg"><img class="hero-portrait" src="assets/characters/hero-girl.png" alt="" width="72" height="72" draggable="false"></span><span class="choice-label">女の子</span></button></div><div class="setup-actions"><button id="heroBack" class="back">戻る</button><button id="begin" class="primary">冒険をはじめる<svg class="icon trailing"><use href="#i-arrow"/></svg></button></div></div></section>
+<section id="gameScreen" hidden aria-label="探索画面"><header class="field-header"><div class="area-heading"><svg class="icon"><use href="#i-pin"/></svg><span id="region"></span><b aria-hidden="true">/</b><h1 id="roomName"></h1></div><button id="menuButton" class="navbtn"><svg class="icon"><use href="#i-menu"/></svg>メニュー</button></header>
+<div class="field-grid"><div class="game-box corner-frame"><div class="canvas-box"><canvas id="gameCanvas" width="240" height="160" tabindex="0" aria-label="マップ。矢印キーまたはWASDで移動、Enterで調べる"></canvas><div id="floorToast" role="status"></div><div id="dialogue" hidden aria-live="polite"><div class="talk-head"><strong id="speaker"></strong><span id="pageNumber"></span></div><p id="dialogText"></p><div id="starterChoices" hidden></div><span id="nextGlyph" aria-hidden="true">▼</span></div></div></div>
+<div class="quest-box"><span class="quest-label"><svg class="icon"><use href="#i-crest"/></svg>現在の目的</span><div class="quest-copy"><strong id="objective"></strong><button type="button" id="observationDoorMenu" class="sub-action" aria-haspopup="dialog" aria-controls="modal" hidden>9つの扉を見る</button><p id="storyLead" class="story-lead" hidden><span class="story-lead-mark" aria-hidden="true">!</span><span id="storyLeadText"></span></p></div></div>
+<button id="mapButton" class="map-card" aria-label="地図を拡大"><span class="map-title"><span><svg class="icon"><use href="#i-map"/></svg><span id="mapName">周辺地図</span></span><b aria-hidden="true">⤢</b></span><span id="miniMap"></span></button>
+<div class="control-card"><div class="pad" aria-label="探索操作">
+<button data-dir="up" aria-label="上へ"></button>
+<button type="button" id="inventory-shortcut" class="field-shortcut" aria-haspopup="dialog" aria-controls="modal" disabled><svg class="icon" aria-hidden="true"><use href="#i-items"/></svg>道具</button>
+<button data-dir="left" aria-label="左へ"></button>
+<button id="action" class="pad-hub" aria-label="調べる・話す・決定"><svg class="icon"><use href="#i-talk"/></svg><span id="actionLabel">調べる</span></button>
+<button data-dir="right" aria-label="右へ"></button>
+<button type="button" id="skill-shortcut" class="field-shortcut" aria-haspopup="dialog" aria-controls="modal" disabled><svg class="icon" aria-hidden="true"><use href="#i-crest"/></svg>スキル</button>
+<button data-dir="down" aria-label="下へ"></button>
+</div><div class="desktop-hint"><small>移動</small><b>W A S D</b><small>調べる・決定</small><b>Enter / Space</b></div></div>
+<div class="field-save"><svg class="icon"><use href="#i-save"/></svg><span id="saveStatus">オートセーブ</span></div></div></section><section id="battleScreen" aria-label="戦闘" hidden><div id="battleHost"></div></section></main>
+<dialog id="modal" aria-labelledby="dialogTitle"><div class="modal-head"><span class="eyebrow"><i></i><span id="dialogKicker">FIELD GUIDE</span></span><button class="iconbtn" id="modalX" aria-label="閉じる"><svg class="icon"><use href="#i-close"/></svg></button></div><h2 id="dialogTitle"></h2><div id="dialogBody"></div><div id="modalBtns" class="modal-actions"></div></dialog>
+<template id="routeIntroImages">
+<img data-dungeon-art="route-01" src="assets/maps/routes/01.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-02" src="assets/maps/routes/02.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-03" src="assets/maps/routes/03.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-04" src="assets/maps/routes/04.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-05" src="assets/maps/routes/05.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-06" src="assets/maps/routes/06.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-07" src="assets/maps/routes/07.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-08" src="assets/maps/routes/08.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-09" src="assets/maps/routes/09.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-10" src="assets/maps/routes/10.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-11" src="assets/maps/routes/11.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-12" src="assets/maps/routes/12.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-13" src="assets/maps/routes/13.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-14" src="assets/maps/routes/14.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-15" src="assets/maps/routes/15.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-16" src="assets/maps/routes/16.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-17" src="assets/maps/routes/17.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-18" src="assets/maps/routes/18.webp" alt="" width="480" height="320" decoding="async">
+<img data-dungeon-art="route-19" src="assets/maps/routes/19.webp" alt="" width="480" height="320" decoding="async">
+</template>
+<dialog id="dungeonIntro" aria-labelledby="dungeonIntroName"><div class="dungeon-landscape"><img data-dungeon-art="moss-mine" src="assets/maps/moss-mine.webp" alt="" width="480" height="320" decoding="async" hidden><strong id="dungeonIntroName"></strong><button type="button" class="dungeon-intro-skip">スキップ</button></div></dialog>
+<dialog id="battleLab" aria-label="戦闘演出テスト"></dialog>
+<dialog id="formationTrial" aria-label="編成の模擬戦"><div id="formationHost"></div></dialog>
+<div id="signatureArt" hidden aria-hidden="true"><img data-atlas="moonveil" src="assets/effects/moonveil.webp" alt="" decoding="async"><img data-atlas="starforge" src="assets/effects/starforge.webp" alt="" decoding="async"></div>
+<template id="battleImages">
+<img data-species="1" src="assets/monsters/1.png" alt="">
+<img data-species="2" src="assets/monsters/2.png" alt="">
+<img data-species="3" src="assets/monsters/3.png" alt="">
+<img data-species="4" src="assets/monsters/4.png" alt="">
+<img data-species="5" src="assets/monsters/5.png" alt="">
+<img data-species="6" src="assets/monsters/6.png" alt="">
+<img data-species="7" src="assets/monsters/7.png" alt="">
+<img data-species="8" src="assets/monsters/8.png" alt="">
+<img data-species="9" src="assets/monsters/9.png" alt="">
+<img data-species="10" src="assets/monsters/10.png" alt="">
+<img data-species="11" src="assets/monsters/11.png" alt="">
+<img data-species="12" src="assets/monsters/12.png" alt="">
+<img data-species="13" src="assets/monsters/13.png" alt="">
+<img data-species="14" src="assets/monsters/14.png" alt="">
+<img data-species="15" src="assets/monsters/15.png" alt="">
+<img data-species="16" src="assets/monsters/16.png" alt="">
+<img data-species="17" src="assets/monsters/17.png" alt="">
+<img data-species="18" src="assets/monsters/18.png" alt="">
+<img data-species="19" src="assets/monsters/19.png" alt="">
+<img data-species="20" src="assets/monsters/20.png" alt="">
+<img data-species="21" src="assets/monsters/21.png" alt="">
+<img data-species="22" src="assets/monsters/22.png" alt="">
+<img data-species="23" src="assets/monsters/23.png" alt="">
+<img data-species="24" src="assets/monsters/24.png" alt="">
+<img data-species="25" src="assets/monsters/25.png" alt="">
+<img data-species="26" src="assets/monsters/26.png" alt="">
+<img data-species="27" src="assets/monsters/27.png" alt="">
+<img data-species="28" src="assets/monsters/28.png" alt="">
+<img data-species="29" src="assets/monsters/29.png" alt="">
+<img data-species="30" src="assets/monsters/30.png" alt="">
+<img data-species="31" src="assets/monsters/31.png" alt="">
+<img data-species="32" src="assets/monsters/32.png" alt="">
+<img data-species="33" src="assets/monsters/33.png" alt="">
+<img data-species="34" src="assets/monsters/34.png" alt="">
+<img data-species="35" src="assets/monsters/35.png" alt="">
+<img data-species="36" src="assets/monsters/36.png" alt="">
+<img data-species="37" src="assets/monsters/37.png" alt="">
+<img data-species="38" src="assets/monsters/38.png" alt="">
+<img data-species="39" src="assets/monsters/39.png" alt="">
+<img data-species="40" src="assets/monsters/40.png" alt="">
+<img data-species="41" src="assets/monsters/41.png" alt="">
+<img data-species="42" src="assets/monsters/42.png" alt="">
+<img data-species="43" src="assets/monsters/43.png" alt="">
+<img data-species="44" src="assets/monsters/44.png" alt="">
+<img data-species="45" src="assets/monsters/45.png" alt="">
+<img data-species="46" src="assets/monsters/46.png" alt="">
+<img data-species="47" src="assets/monsters/47.png" alt="">
+<img data-species="48" src="assets/monsters/48.png" alt="">
+<img data-species="49" src="assets/monsters/49.png" alt="">
+<img data-species="50" src="assets/monsters/50.png" alt="">
+<img data-species="51" src="assets/monsters/51.png" alt="">
+<img data-species="52" src="assets/monsters/52.png" alt="">
+<img data-species="53" src="assets/monsters/53.png" alt="">
+<img data-species="54" src="assets/monsters/54.png" alt="">
+<img data-species="55" src="assets/monsters/55.png" alt="">
+<img data-species="56" src="assets/monsters/56.png" alt="">
+<img data-species="57" src="assets/monsters/57.png" alt="">
+<img data-species="58" src="assets/monsters/58.png" alt="">
+<img data-species="59" src="assets/monsters/59.png" alt="">
+<img data-species="60" src="assets/monsters/60.png" alt="">
+<img data-species="61" src="assets/monsters/61.png" alt="">
+<img data-species="62" src="assets/monsters/62.png" alt="">
+<img data-species="63" src="assets/monsters/63.png" alt="">
+<img data-species="64" src="assets/monsters/64.png" alt="">
+<img data-species="65" src="assets/monsters/65.png" alt="">
+<img data-species="66" src="assets/monsters/66.png" alt="">
+<img data-species="67" src="assets/monsters/67.png" alt="">
+<img data-species="68" src="assets/monsters/68.png" alt="">
+<img data-species="69" src="assets/monsters/69.png" alt="">
+<img data-species="70" src="assets/monsters/70.png" alt="">
+<img data-species="71" src="assets/monsters/71.png" alt="">
+<img data-species="72" src="assets/monsters/72.png" alt="">
+<img data-species="73" src="assets/monsters/73.png" alt="">
+<img data-species="74" src="assets/monsters/74.png" alt="">
+<img data-species="75" src="assets/monsters/75.png" alt="">
+<img data-species="76" src="assets/monsters/76.png" alt="">
+<img data-species="77" src="assets/monsters/77.png" alt="">
+<img data-species="78" src="assets/monsters/78.png" alt="">
+<img data-species="79" src="assets/monsters/79.png" alt="">
+<img data-species="80" src="assets/monsters/80.png" alt="">
+<img data-species="81" src="assets/monsters/81.png" alt="">
+<img data-species="82" src="assets/monsters/82.png" alt="">
+<img data-species="83" src="assets/monsters/83.png" alt="">
+<img data-species="84" src="assets/monsters/84.png" alt="">
+<img data-species="85" src="assets/monsters/85.png" alt="">
+<img data-species="86" src="assets/monsters/86.png" alt="">
+<img data-species="87" src="assets/monsters/87.png" alt="">
+<img data-species="88" src="assets/monsters/88.png" alt="">
+<img data-species="89" src="assets/monsters/89.png" alt="">
+<img data-species="90" src="assets/monsters/90.png" alt="">
+<img data-species="91" src="assets/monsters/91.png" alt="">
+<img data-species="92" src="assets/monsters/92.png" alt="">
+<img data-species="93" src="assets/monsters/93.png" alt="">
+<img data-species="94" src="assets/monsters/94.png" alt="">
+<img data-species="95" src="assets/monsters/95.png" alt="">
+<img data-species="96" src="assets/monsters/96.png" alt="">
+<img data-species="97" src="assets/monsters/97.png" alt="">
+<img data-species="98" src="assets/monsters/98.png" alt="">
+<img data-species="99" src="assets/monsters/99.png" alt="">
+<img data-species="100" src="assets/monsters/100.png" alt="">
+<img data-species="101" src="assets/monsters/101.png" alt="">
+<img data-species="102" src="assets/monsters/102.png" alt="">
+<img data-species="103" src="assets/monsters/103.png" alt="">
+<img data-species="104" src="assets/monsters/104.png" alt="">
+<img data-species="105" src="assets/monsters/105.png" alt="">
+<img data-species="106" src="assets/monsters/106.png" alt="">
+<img data-species="107" src="assets/monsters/107.png" alt="">
+<img data-species="108" src="assets/monsters/108.png" alt="">
+<img data-species="109" src="assets/monsters/109.png" alt="">
+<img data-species="110" src="assets/monsters/110.png" alt="">
+<img data-species="111" src="assets/monsters/111.png" alt="">
+<img data-species="112" src="assets/monsters/112.png" alt="">
+<img data-species="113" src="assets/monsters/113.png" alt="">
+<img data-species="114" src="assets/monsters/114.png" alt="">
+<img data-species="115" src="assets/monsters/115.png" alt="">
+<img data-species="116" src="assets/monsters/116.png" alt="">
+<img data-species="117" src="assets/monsters/117.png" alt="">
+<img data-species="118" src="assets/monsters/118.png" alt="">
+<img data-species="119" src="assets/monsters/119.png" alt="">
+<img data-species="120" src="assets/monsters/120.png" alt="">
+<img data-species="121" src="assets/monsters/121.png" alt="">
+<img data-species="122" src="assets/monsters/122.png" alt="">
+<img data-species="123" src="assets/monsters/123.png" alt="">
+<img data-species="124" src="assets/monsters/124.png" alt="">
+<img data-species="125" src="assets/monsters/125.png" alt="">
+<img data-species="126" src="assets/monsters/126.png" alt="">
+<img data-species="127" src="assets/monsters/127.png" alt="">
+<img data-species="128" src="assets/monsters/128.png" alt="">
+<img data-species="129" src="assets/monsters/129.png" alt="">
+<img data-species="130" src="assets/monsters/130.png" alt="">
+<img data-species="131" src="assets/monsters/131.png" alt="">
+<img data-species="132" src="assets/monsters/132.png" alt="">
+<img data-species="133" src="assets/monsters/133.png" alt="">
+<img data-species="134" src="assets/monsters/134.png" alt="">
+<img data-species="135" src="assets/monsters/135.png" alt="">
+<img data-species="136" src="assets/monsters/136.png" alt="">
+<img data-species="137" src="assets/monsters/137.png" alt="">
+<img data-species="138" src="assets/monsters/138.png" alt="">
+<img data-species="139" src="assets/monsters/139.png" alt="">
+<img data-species="140" src="assets/monsters/140.png" alt="">
+<img data-species="141" src="assets/monsters/141.png" alt="">
+<img data-species="142" src="assets/monsters/142.png" alt="">
+<img data-species="143" src="assets/monsters/143.png" alt="">
+<img data-species="144" src="assets/monsters/144.png" alt="">
+<img data-species="145" src="assets/monsters/145.png" alt="">
+<img data-species="146" src="assets/monsters/146.png" alt="">
+<img data-species="147" src="assets/monsters/147.png" alt="">
+<img data-species="148" src="assets/monsters/148.png" alt="">
+<img data-species="149" src="assets/monsters/149.png" alt="">
+<img data-species="150" src="assets/monsters/150.png" alt="">
+<img data-species="151" src="assets/monsters/151.png" alt="">
+<img data-species="152" src="assets/monsters/152.png" alt="">
+<img data-species="153" src="assets/monsters/153.png" alt="">
+<img data-species="154" src="assets/monsters/154.png" alt="">
+<img data-species="155" src="assets/monsters/155.png" alt="">
+<img data-species="156" src="assets/monsters/156.png" alt="">
+<img data-species="157" src="assets/monsters/157.png" alt="">
+<img data-species="158" src="assets/monsters/158.png" alt="">
+<img data-species="159" src="assets/monsters/159.png" alt="">
+<img data-species="160" src="assets/monsters/160.png" alt="">
+<img data-species="161" src="assets/monsters/161.png" alt="">
+<img data-species="162" src="assets/monsters/162.png" alt="">
+<img data-species="163" src="assets/monsters/163.png" alt="">
+<img data-species="164" src="assets/monsters/164.png" alt="">
+<img data-species="165" src="assets/monsters/165.png" alt="">
+<img data-species="166" src="assets/monsters/166.png" alt="">
+<img data-species="167" src="assets/monsters/167.png" alt="">
+<img data-species="168" src="assets/monsters/168.png" alt="">
+<img data-species="169" src="assets/monsters/169.png" alt="">
+<img data-species="170" src="assets/monsters/170.png" alt="">
+<img data-species="171" src="assets/monsters/171.png" alt="">
+<img data-species="172" src="assets/monsters/172.png" alt="">
+<img data-species="173" src="assets/monsters/173.png" alt="">
+<img data-species="174" src="assets/monsters/174.png" alt="">
+<img data-species="175" src="assets/monsters/175.png" alt="">
+<img data-species="176" src="assets/monsters/176.png" alt="">
+<img data-species="177" src="assets/monsters/177.png" alt="">
+<img data-species="178" src="assets/monsters/178.png" alt="">
+<img data-species="179" src="assets/monsters/179.png" alt="">
+<img data-species="180" src="assets/monsters/180.png" alt="">
+<img data-species="181" src="assets/monsters/181.png" alt="">
+<img data-species="182" src="assets/monsters/182.png" alt="">
+<img data-species="183" src="assets/monsters/183.png" alt="">
+<img data-species="184" src="assets/monsters/184.png" alt="">
+<img data-species="185" src="assets/monsters/185.png" alt="">
+<img data-species="186" src="assets/monsters/186.png" alt="">
+<img data-species="187" src="assets/monsters/187.png" alt="">
+<img data-species="188" src="assets/monsters/188.png" alt="">
+<img data-species="189" src="assets/monsters/189.png" alt="">
+<img data-species="190" src="assets/monsters/190.png" alt="">
+<img data-species="191" src="assets/monsters/191.png" alt="">
+<img data-species="192" src="assets/monsters/192.png" alt="">
+<img data-species="193" src="assets/monsters/193.png" alt="">
+<img data-species="194" src="assets/monsters/194.png" alt="">
+<img data-species="195" src="assets/monsters/195.png" alt="">
+<img data-species="196" src="assets/monsters/196.png" alt="">
+<img data-species="197" src="assets/monsters/197.png" alt="">
+<img data-species="198" src="assets/monsters/198.png" alt="">
+<img data-species="199" src="assets/monsters/199.png" alt="">
+<img data-species="200" src="assets/monsters/200.png" alt="">
+<img data-species="201" src="assets/monsters/201.png" alt="">
+<img data-species="202" src="assets/monsters/202.png" alt="">
+<img data-species="203" src="assets/monsters/203.png" alt="">
+<img data-species="204" src="assets/monsters/204.png" alt="">
+<img data-species="205" src="assets/monsters/205.png" alt="">
+<img data-species="206" src="assets/monsters/206.png" alt="">
+<img data-species="207" src="assets/monsters/207.png" alt="">
+<img data-species="208" src="assets/monsters/208.png" alt="">
+<img data-species="209" src="assets/monsters/209.png" alt="">
+<img data-species="210" src="assets/monsters/210.png" alt="">
+<img data-species="211" src="assets/monsters/211.png" alt="">
+<img data-species="212" src="assets/monsters/212.png" alt="">
+<img data-species="213" src="assets/monsters/213.png" alt="">
+<img data-species="214" src="assets/monsters/214.png" alt="">
+<img data-species="215" src="assets/monsters/215.png" alt="">
+<img data-species="216" src="assets/monsters/216.png" alt="">
+<img data-species="217" src="assets/monsters/217.png" alt="">
+<img data-species="218" src="assets/monsters/218.png" alt="">
+<img data-species="219" src="assets/monsters/219.png" alt="">
+<img data-species="220" src="assets/monsters/220.png" alt="">
+<img data-species="221" src="assets/monsters/221.png" alt="">
+<img data-species="222" src="assets/monsters/222.png" alt="">
+<img data-species="223" src="assets/monsters/223.png" alt="">
+<img data-species="224" src="assets/monsters/224.png" alt="">
+<img data-species="225" src="assets/monsters/225.png" alt="">
+<img data-species="226" src="assets/monsters/226.png" alt="">
+<img data-species="227" src="assets/monsters/227.png" alt="">
+<img data-species="228" src="assets/monsters/228.png" alt="">
+<img data-species="229" src="assets/monsters/229.png" alt="">
+<img data-species="230" src="assets/monsters/230.png" alt="">
+<img data-species="231" src="assets/monsters/231.png" alt="">
+<img data-species="232" src="assets/monsters/232.png" alt="">
+<img data-species="233" src="assets/monsters/233.png" alt="">
+<img data-species="234" src="assets/monsters/234.png" alt="">
+<img data-species="235" src="assets/monsters/235.png" alt="">
+<img data-species="236" src="assets/monsters/236.png" alt="">
+<img data-species="237" src="assets/monsters/237.png" alt="">
+<img data-species="238" src="assets/monsters/238.png" alt="">
+<img data-species="239" src="assets/monsters/239.png" alt="">
+<img data-species="240" src="assets/monsters/240.png" alt="">
+<img data-species="241" src="assets/monsters/241.png" alt="">
+<img data-species="242" src="assets/monsters/242.png" alt="">
+<img data-species="243" src="assets/monsters/243.png" alt="">
+<img data-species="244" src="assets/monsters/244.png" alt="">
+<img data-species="245" src="assets/monsters/245.png" alt="">
+<img data-species="246" src="assets/monsters/246.png" alt="">
+<img data-species="247" src="assets/monsters/247.png" alt="">
+<img data-species="248" src="assets/monsters/248.png" alt="">
+<img data-species="249" src="assets/monsters/249.png" alt="">
+<img data-species="250" src="assets/monsters/250.png" alt="">
+<img data-species="251" src="assets/monsters/251.png" alt="">
+<img data-species="252" src="assets/monsters/252.png" alt="">
+<img data-species="253" src="assets/monsters/253.png" alt="">
+<img data-species="254" src="assets/monsters/254.png" alt="">
+<img data-species="255" src="assets/monsters/255.png" alt="">
+<img data-species="256" src="assets/monsters/256.png" alt="">
+<img data-species="257" src="assets/monsters/257.png" alt="">
+<img data-species="258" src="assets/monsters/258.png" alt="">
+<img data-species="259" src="assets/monsters/259.png" alt="">
+<img data-species="260" src="assets/monsters/260.png" alt="">
+<img data-species="261" src="assets/monsters/261.png" alt="">
+<img data-species="262" src="assets/monsters/262.png" alt="">
+<img data-species="263" src="assets/monsters/263.png" alt="">
+<img data-species="264" src="assets/monsters/264.png" alt="">
+<img data-species="265" src="assets/monsters/265.png" alt="">
+<img data-species="266" src="assets/monsters/266.png" alt="">
+<img data-species="267" src="assets/monsters/267.png" alt="">
+<img data-species="268" src="assets/monsters/268.png" alt="">
+<img data-species="269" src="assets/monsters/269.png" alt="">
+<img data-species="270" src="assets/monsters/270.png" alt="">
+<img data-species="271" src="assets/monsters/271.png" alt="">
+<img data-species="272" src="assets/monsters/272.png" alt="">
+<img data-species="273" src="assets/monsters/273.png" alt="">
+<img data-species="274" src="assets/monsters/274.png" alt="">
+<img data-species="275" src="assets/monsters/275.png" alt="">
+<img data-species="276" src="assets/monsters/276.png" alt="">
+<img data-species="277" src="assets/monsters/277.png" alt="">
+<img data-species="278" src="assets/monsters/278.png" alt="">
+<img data-species="279" src="assets/monsters/279.png" alt="">
+<img data-species="280" src="assets/monsters/280.png" alt="">
+<img data-species="281" src="assets/monsters/281.png" alt="">
+<img data-species="282" src="assets/monsters/282.png" alt="">
+<img data-species="283" src="assets/monsters/283.png" alt="">
+<img data-species="284" src="assets/monsters/284.png" alt="">
+<img data-species="285" src="assets/monsters/285.png" alt="">
+<img data-species="286" src="assets/monsters/286.png" alt="">
+<img data-species="287" src="assets/monsters/287.png" alt="">
+<img data-species="288" src="assets/monsters/288.png" alt="">
+<img data-species="289" src="assets/monsters/289.png" alt="">
+<img data-species="290" src="assets/monsters/290.png" alt="">
+<img data-species="291" src="assets/monsters/291.png" alt="">
+<img data-species="292" src="assets/monsters/292.png" alt="">
+<img data-species="293" src="assets/monsters/293.png" alt="">
+<img data-species="294" src="assets/monsters/294.png" alt="">
+<img data-species="295" src="assets/monsters/295.png" alt="">
+<img data-species="296" src="assets/monsters/296.png" alt="">
+<img data-species="297" src="assets/monsters/297.png" alt="">
+<img data-species="298" src="assets/monsters/298.png" alt="">
+<img data-species="299" src="assets/monsters/299.png" alt="">
+<img data-species="300" src="assets/monsters/300.png" alt="">
+<img data-species="301" src="assets/monsters/301.png" alt="">
+<img data-species="302" src="assets/monsters/302.png" alt="">
+<img data-species="303" src="assets/monsters/303.png" alt="">
+<img data-species="304" src="assets/monsters/304.png" alt="">
+<img data-species="305" src="assets/monsters/305.png" alt="">
+<img data-species="306" src="assets/monsters/306.png" alt="">
+<img data-species="307" src="assets/monsters/307.png" alt="">
+<img data-species="308" src="assets/monsters/308.png" alt="">
+<img data-species="309" src="assets/monsters/309.png" alt="">
+<img data-species="310" src="assets/monsters/310.png" alt="">
+<img data-species="311" src="assets/monsters/311.png" alt="">
+<img data-species="312" src="assets/monsters/312.png" alt="">
+<img data-species="313" src="assets/monsters/313.png" alt="">
+<img data-species="314" src="assets/monsters/314.png" alt="">
+<img data-species="315" src="assets/monsters/315.png" alt="">
+<img data-species="316" src="assets/monsters/316.png" alt="">
+<img data-species="317" src="assets/monsters/317.png" alt="">
+<img data-species="318" src="assets/monsters/318.png" alt="">
+<img data-species="319" src="assets/monsters/319.png" alt="">
+<img data-species="320" src="assets/monsters/320.png" alt="">
+<img data-species="321" src="assets/monsters/321.png" alt="">
+<img data-species="322" src="assets/monsters/322.png" alt="">
+<img data-species="323" src="assets/monsters/323.png" alt="">
+<img data-species="324" src="assets/monsters/324.png" alt="">
+<img data-species="325" src="assets/monsters/325.png" alt="">
+<img data-species="326" src="assets/monsters/326.png" alt="">
+<img data-species="327" src="assets/monsters/327.png" alt="">
+<img data-species="328" src="assets/monsters/328.png" alt="">
+<img data-species="329" src="assets/monsters/329.png" alt="">
+<img data-species="330" src="assets/monsters/330.png" alt="">
+<img data-species="331" src="assets/monsters/331.png" alt="">
+<img data-species="332" src="assets/monsters/332.png" alt="">
+<img data-species="333" src="assets/monsters/333.png" alt="">
+<img data-species="334" src="assets/monsters/334.png" alt="">
+<img data-species="335" src="assets/monsters/335.png" alt="">
+<img data-species="336" src="assets/monsters/336.png" alt="">
+<img data-species="337" src="assets/monsters/337.png" alt="">
+<img data-species="338" src="assets/monsters/338.png" alt="">
+<img data-species="339" src="assets/monsters/339.png" alt="">
+<img data-species="340" src="assets/monsters/340.png" alt="">
+<img data-species="341" src="assets/monsters/341.png" alt="">
+<img data-species="342" src="assets/monsters/342.png" alt="">
+<img data-species="343" src="assets/monsters/343.png" alt="">
+<img data-species="344" src="assets/monsters/344.png" alt="">
+<img data-species="345" src="assets/monsters/345.png" alt="">
+<img data-species="346" src="assets/monsters/346.png" alt="">
+<img data-species="347" src="assets/monsters/347.png" alt="">
+<img data-species="348" src="assets/monsters/348.png" alt="">
+<img data-species="349" src="assets/monsters/349.png" alt="">
+<img data-species="350" src="assets/monsters/350.png" alt="">
+<img data-species="351" src="assets/monsters/351.png" alt="">
+<img data-species="352" src="assets/monsters/352.png" alt="">
+<img data-species="353" src="assets/monsters/353.png" alt="">
+<img data-species="354" src="assets/monsters/354.png" alt="">
+<img data-species="355" src="assets/monsters/355.png" alt="">
+<img data-species="356" src="assets/monsters/356.png" alt="">
+<img data-species="357" src="assets/monsters/357.png" alt="">
+<img data-species="358" src="assets/monsters/358.png" alt="">
+<img data-species="359" src="assets/monsters/359.png" alt="">
+<img data-species="360" src="assets/monsters/360.png" alt="">
+<img data-species="361" src="assets/monsters/361.png" alt="">
+<img data-species="362" src="assets/monsters/362.png" alt="">
+<img data-species="363" src="assets/monsters/363.png" alt="">
+<img data-species="364" src="assets/monsters/364.png" alt="">
+<img data-species="365" src="assets/monsters/365.png" alt="">
+<img data-species="366" src="assets/monsters/366.png" alt="">
+<img data-species="367" src="assets/monsters/367.png" alt="">
+<img data-species="368" src="assets/monsters/368.png" alt="">
+<img data-species="369" src="assets/monsters/369.png" alt="">
+<img data-species="370" src="assets/monsters/370.png" alt="">
+<img data-species="371" src="assets/monsters/371.png" alt="">
+<img data-species="372" src="assets/monsters/372.png" alt="">
+<img data-species="373" src="assets/monsters/373.png" alt="">
+<img data-species="374" src="assets/monsters/374.png" alt="">
+<img data-species="375" src="assets/monsters/375.png" alt="">
+<img data-species="376" src="assets/monsters/376.png" alt="">
+<img data-species="377" src="assets/monsters/377.png" alt="">
+<img data-species="378" src="assets/monsters/378.png" alt="">
+<img data-species="379" src="assets/monsters/379.png" alt="">
+<img data-species="380" src="assets/monsters/380.png" alt="">
+<img data-species="381" src="assets/monsters/381.png" alt="">
+<img data-species="382" src="assets/monsters/382.png" alt="">
+<img data-species="383" src="assets/monsters/383.png" alt="">
+<img data-species="384" src="assets/monsters/384.png" alt="">
+<img data-species="385" src="assets/monsters/385.png" alt="">
+<img data-species="386" src="assets/monsters/386.png" alt="">
+<img data-species="387" src="assets/monsters/387.png" alt="">
+<img data-species="388" src="assets/monsters/388.png" alt="">
+<img data-species="389" src="assets/monsters/389.png" alt="">
+<img data-species="390" src="assets/monsters/390.png" alt="">
+<img data-species="391" src="assets/monsters/391.png" alt="">
+<img data-species="392" src="assets/monsters/392.png" alt="">
+<img data-species="393" src="assets/monsters/393.png" alt="">
+<img data-species="394" src="assets/monsters/394.png" alt="">
+<img data-species="395" src="assets/monsters/395.png" alt="">
+<img data-species="396" src="assets/monsters/396.png" alt="">
+<img data-species="397" src="assets/monsters/397.png" alt="">
+<img data-species="398" src="assets/monsters/398.png" alt="">
+<img data-species="399" src="assets/monsters/399.png" alt="">
+<img data-species="400" src="assets/monsters/400.png" alt="">
+<img data-species="401" src="assets/monsters/401.png" alt="">
+<img data-species="402" src="assets/monsters/402.png" alt="">
+<img data-species="403" src="assets/monsters/403.png" alt="">
+<img data-species="404" src="assets/monsters/404.png" alt="">
+<img data-species="405" src="assets/monsters/405.png" alt="">
+<img data-species="406" src="assets/monsters/406.png" alt="">
+<img data-species="407" src="assets/monsters/407.png" alt="">
+<img data-species="408" src="assets/monsters/408.png" alt="">
+<img data-species="409" src="assets/monsters/409.png" alt="">
+<img data-species="410" src="assets/monsters/410.png" alt="">
+<img data-species="411" src="assets/monsters/411.png" alt="">
+<img data-species="412" src="assets/monsters/412.png" alt="">
+<img data-species="413" src="assets/monsters/413.png" alt="">
+<img data-species="414" src="assets/monsters/414.png" alt="">
+<img data-species="415" src="assets/monsters/415.png" alt="">
+<img data-species="416" src="assets/monsters/416.png" alt="">
+<img data-species="417" src="assets/monsters/417.png" alt="">
+<img data-species="418" src="assets/monsters/418.png" alt="">
+<img data-species="419" src="assets/monsters/419.png" alt="">
+<img data-species="420" src="assets/monsters/420.png" alt="">
+<img data-species="421" src="assets/monsters/421.png" alt="">
+<img data-species="422" src="assets/monsters/422.png" alt="">
+<img data-species="423" src="assets/monsters/423.png" alt="">
+<img data-species="424" src="assets/monsters/424.png" alt="">
+<img data-species="425" src="assets/monsters/425.png" alt="">
+<img data-species="426" src="assets/monsters/426.png" alt="">
+<img data-species="427" src="assets/monsters/427.png" alt="">
+<img data-species="428" src="assets/monsters/428.png" alt="">
+<img data-species="429" src="assets/monsters/429.png" alt="">
+<img data-species="430" src="assets/monsters/430.png" alt="">
+<img data-species="431" src="assets/monsters/431.png" alt="">
+<img data-species="432" src="assets/monsters/432.png" alt="">
+<img data-species="433" src="assets/monsters/433.png" alt="">
+<img data-species="434" src="assets/monsters/434.png" alt="">
+<img data-species="435" src="assets/monsters/435.png" alt="">
+<img data-species="436" src="assets/monsters/436.png" alt="">
+<img data-species="437" src="assets/monsters/437.png" alt="">
+<img data-species="438" src="assets/monsters/438.png" alt="">
+<img data-species="439" src="assets/monsters/439.png" alt="">
+<img data-species="440" src="assets/monsters/440.png" alt="">
+<img data-species="441" src="assets/monsters/441.png" alt="">
+<img data-species="442" src="assets/monsters/442.png" alt="">
+<img data-species="443" src="assets/monsters/443.png" alt="">
+<img data-species="444" src="assets/monsters/444.png" alt="">
+<img data-species="445" src="assets/monsters/445.png" alt="">
+<img data-species="446" src="assets/monsters/446.png" alt="">
+<img data-species="447" src="assets/monsters/447.png" alt="">
+<img data-species="448" src="assets/monsters/448.png" alt="">
+<img data-species="449" src="assets/monsters/449.png" alt="">
+<img data-species="450" src="assets/monsters/450.png" alt="">
+<img data-species="451" src="assets/monsters/451.png" alt="">
+<img data-species="452" src="assets/monsters/452.png" alt="">
+<img data-species="453" src="assets/monsters/453.png" alt="">
+<img data-species="454" src="assets/monsters/454.png" alt="">
+<img data-species="455" src="assets/monsters/455.png" alt="">
+<img data-species="456" src="assets/monsters/456.png" alt="">
+<img data-species="457" src="assets/monsters/457.png" alt="">
+<img data-species="458" src="assets/monsters/458.png" alt="">
+<img data-species="459" src="assets/monsters/459.png" alt="">
+<img data-species="460" src="assets/monsters/460.png" alt="">
+<img data-species="461" src="assets/monsters/461.png" alt="">
+<img data-species="462" src="assets/monsters/462.png" alt="">
+<img data-species="463" src="assets/monsters/463.png" alt="">
+<img data-species="464" src="assets/monsters/464.png" alt="">
+<img data-species="465" src="assets/monsters/465.png" alt="">
+<img data-species="466" src="assets/monsters/466.png" alt="">
+<img data-species="467" src="assets/monsters/467.png" alt="">
+<img data-species="468" src="assets/monsters/468.png" alt="">
+<img data-species="469" src="assets/monsters/469.png" alt="">
+<img data-species="470" src="assets/monsters/470.png" alt="">
+<img data-species="471" src="assets/monsters/471.png" alt="">
+<img data-species="472" src="assets/monsters/472.png" alt="">
+<img data-species="473" src="assets/monsters/473.png" alt="">
+<img data-species="474" src="assets/monsters/474.png" alt="">
+<img data-species="475" src="assets/monsters/475.png" alt="">
+<img data-species="476" src="assets/monsters/476.png" alt="">
+<img data-species="477" src="assets/monsters/477.png" alt="">
+<img data-species="478" src="assets/monsters/478.png" alt="">
+<img data-species="479" src="assets/monsters/479.png" alt="">
+<img data-species="480" src="assets/monsters/480.png" alt="">
+<img data-species="481" src="assets/monsters/481.png" alt="">
+<img data-species="482" src="assets/monsters/482.png" alt="">
+<img data-species="483" src="assets/monsters/483.png" alt="">
+<img data-species="484" src="assets/monsters/484.png" alt="">
+<img data-species="485" src="assets/monsters/485.png" alt="">
+<img data-species="486" src="assets/monsters/486.png" alt="">
+<img data-species="487" src="assets/monsters/487.png" alt="">
+<img data-species="488" src="assets/monsters/488.png" alt="">
+<img data-species="489" src="assets/monsters/489.png" alt="">
+<img data-species="490" src="assets/monsters/490.png" alt="">
+<img data-species="491" src="assets/monsters/491.png" alt="">
+<img data-species="492" src="assets/monsters/492.png" alt="">
+<img data-species="493" src="assets/monsters/493.png" alt="">
+<img data-species="494" src="assets/monsters/494.png" alt="">
+<img data-species="495" src="assets/monsters/495.png" alt="">
+<img data-species="496" src="assets/monsters/496.png" alt="">
+<img data-species="497" src="assets/monsters/497.png" alt="">
+<img data-species="498" src="assets/monsters/498.png" alt="">
+<img data-species="499" src="assets/monsters/499.png" alt="">
+<img data-species="500" src="assets/monsters/500.png" alt="">
+<img data-species="501" src="assets/monsters/501.png" alt="">
+<img data-species="502" src="assets/monsters/502.png" alt="">
+<img data-species="503" src="assets/monsters/503.png" alt="">
+<img data-species="504" src="assets/monsters/504.png" alt="">
+<img data-species="505" src="assets/monsters/505.png" alt="">
+<img data-species="506" src="assets/monsters/506.png" alt="">
+<img data-species="507" src="assets/monsters/507.png" alt="">
+<img data-species="508" src="assets/monsters/508.png" alt="">
+<img data-species="509" src="assets/monsters/509.png" alt="">
+<img data-species="510" src="assets/monsters/510.png" alt="">
+<img data-species="511" src="assets/monsters/511.png" alt="">
+<img data-species="512" src="assets/monsters/512.png" alt="">
+<img data-species="513" src="assets/monsters/513.png" alt="">
+<img data-species="514" src="assets/monsters/514.png" alt="">
+<img data-species="515" src="assets/monsters/515.png" alt="">
+<img data-species="516" src="assets/monsters/516.png" alt="">
+<img data-species="517" src="assets/monsters/517.png" alt="">
+<img data-species="518" src="assets/monsters/518.png" alt="">
+<img data-species="519" src="assets/monsters/519.png" alt="">
+<img data-species="520" src="assets/monsters/520.png" alt="">
+<img data-species="521" src="assets/monsters/521.png" alt="">
+<img data-species="522" src="assets/monsters/522.png" alt="">
+<img data-species="523" src="assets/monsters/523.png" alt="">
+<img data-species="524" src="assets/monsters/524.png" alt="">
+<img data-species="525" src="assets/monsters/525.png" alt="">
+<img data-species="526" src="assets/monsters/526.png" alt="">
+<img data-species="527" src="assets/monsters/527.png" alt="">
+<img data-species="528" src="assets/monsters/528.png" alt="">
+<img data-species="529" src="assets/monsters/529.png" alt="">
+<img data-species="530" src="assets/monsters/530.png" alt="">
+<img data-species="531" src="assets/monsters/531.png" alt="">
+<img data-species="532" src="assets/monsters/532.png" alt="">
+<img data-species="533" src="assets/monsters/533.png" alt="">
+<img data-species="534" src="assets/monsters/534.png" alt="">
+<img data-species="535" src="assets/monsters/535.png" alt="">
+<img data-species="536" src="assets/monsters/536.png" alt="">
+<img data-species="537" src="assets/monsters/537.png" alt="">
+<img data-species="538" src="assets/monsters/538.png" alt="">
+<img data-species="539" src="assets/monsters/539.png" alt="">
+<img data-species="540" src="assets/monsters/540.png" alt="">
+<img data-species="541" src="assets/monsters/541.png" alt="">
+<img data-species="542" src="assets/monsters/542.png" alt="">
+<img data-species="543" src="assets/monsters/543.png" alt="">
+<img data-species="544" src="assets/monsters/544.png" alt="">
+<img data-species="545" src="assets/monsters/545.png" alt="">
+<img data-species="546" src="assets/monsters/546.png" alt="">
+<img data-species="547" src="assets/monsters/547.png" alt="">
+<img data-species="548" src="assets/monsters/548.png" alt="">
+<img data-species="549" src="assets/monsters/549.png" alt="">
+<img data-species="550" src="assets/monsters/550.png" alt="">
+<img data-species="551" src="assets/monsters/551.png" alt="">
+<img data-species="552" src="assets/monsters/552.png" alt="">
+<img data-species="553" src="assets/monsters/553.png" alt="">
+<img data-species="554" src="assets/monsters/554.png" alt="">
+<img data-species="555" src="assets/monsters/555.png" alt="">
+<img data-species="556" src="assets/monsters/556.png" alt="">
+<img data-species="557" src="assets/monsters/557.png" alt="">
+<img data-species="558" src="assets/monsters/558.png" alt="">
+<img data-species="559" src="assets/monsters/559.png" alt="">
+<img data-species="560" src="assets/monsters/560.png" alt="">
+<img data-species="561" src="assets/monsters/561.png" alt="">
+<img data-species="562" src="assets/monsters/562.png" alt="">
+<img data-species="563" src="assets/monsters/563.png" alt="">
+<img data-species="564" src="assets/monsters/564.png" alt="">
+<img data-species="565" src="assets/monsters/565.png" alt="">
+<img data-species="566" src="assets/monsters/566.png" alt="">
+<img data-species="567" src="assets/monsters/567.png" alt="">
+<img data-species="568" src="assets/monsters/568.png" alt="">
+<img data-species="569" src="assets/monsters/569.png" alt="">
+<img data-species="570" src="assets/monsters/570.png" alt="">
+<img data-species="571" src="assets/monsters/571.png" alt="">
+<img data-species="572" src="assets/monsters/572.png" alt="">
+<img data-species="573" src="assets/monsters/573.png" alt="">
+<img data-species="574" src="assets/monsters/574.png" alt="">
+<img data-species="575" src="assets/monsters/575.png" alt="">
+<img data-species="576" src="assets/monsters/576.png" alt="">
+<img data-species="577" src="assets/monsters/577.png" alt="">
+<img data-species="578" src="assets/monsters/578.png" alt="">
+<img data-species="579" src="assets/monsters/579.png" alt="">
+<img data-species="580" src="assets/monsters/580.png" alt="">
+<img data-species="581" src="assets/monsters/581.png" alt="">
+<img data-species="582" src="assets/monsters/582.png" alt="">
+<img data-species="583" src="assets/monsters/583.png" alt="">
+<img data-species="584" src="assets/monsters/584.png" alt="">
+<img data-species="585" src="assets/monsters/585.png" alt="">
+<img data-species="586" src="assets/monsters/586.png" alt="">
+<img data-species="587" src="assets/monsters/587.png" alt="">
+<img data-species="588" src="assets/monsters/588.png" alt="">
+<img data-species="589" src="assets/monsters/589.png" alt="">
+<img data-species="590" src="assets/monsters/590.png" alt="">
+<img data-species="591" src="assets/monsters/591.png" alt="">
+<img data-species="592" src="assets/monsters/592.png" alt="">
+<img data-species="593" src="assets/monsters/593.png" alt="">
+<img data-species="594" src="assets/monsters/594.png" alt="">
+<img data-species="595" src="assets/monsters/595.png" alt="">
+<img data-species="596" src="assets/monsters/596.png" alt="">
+<img data-species="597" src="assets/monsters/597.png" alt="">
+<img data-species="598" src="assets/monsters/598.png" alt="">
+<img data-species="599" src="assets/monsters/599.png" alt="">
+<img data-species="600" src="assets/monsters/600.png" alt="">
+<img data-species="601" src="assets/monsters/601.png" alt="">
+<img data-species="602" src="assets/monsters/602.png" alt="">
+<img data-species="603" src="assets/monsters/603.png" alt="">
+<img data-species="604" src="assets/monsters/604.png" alt="">
+<img data-species="605" src="assets/monsters/605.png" alt="">
+<img data-species="606" src="assets/monsters/606.png" alt="">
+<img data-species="607" src="assets/monsters/607.png" alt="">
+<img data-species="608" src="assets/monsters/608.png" alt="">
+<img data-species="609" src="assets/monsters/609.png" alt="">
+<img data-species="610" src="assets/monsters/610.png" alt="">
+<img data-species="611" src="assets/monsters/611.png" alt="">
+<img data-species="612" src="assets/monsters/612.png" alt="">
+<img data-species="613" src="assets/monsters/613.png" alt="">
+<img data-species="614" src="assets/monsters/614.png" alt="">
+<img data-species="615" src="assets/monsters/615.png" alt="">
+<img data-species="616" src="assets/monsters/616.png" alt="">
+<img data-species="617" src="assets/monsters/617.png" alt="">
+<img data-species="618" src="assets/monsters/618.png" alt="">
+<img data-species="619" src="assets/monsters/619.png" alt="">
+<img data-species="620" src="assets/monsters/620.png" alt="">
+<img data-species="621" src="assets/monsters/621.png" alt="">
+<img data-species="622" src="assets/monsters/622.png" alt="">
+<img data-species="623" src="assets/monsters/623.png" alt="">
+<img data-species="624" src="assets/monsters/624.png" alt="">
+<img data-species="625" src="assets/monsters/625.png" alt="">
+<img data-species="626" src="assets/monsters/626.png" alt="">
+<img data-species="627" src="assets/monsters/627.png" alt="">
+<img data-species="628" src="assets/monsters/628.png" alt="">
+<img data-species="629" src="assets/monsters/629.png" alt="">
+<img data-species="630" src="assets/monsters/630.png" alt="">
+<img data-species="631" src="assets/monsters/631.png" alt="">
+<img data-species="632" src="assets/monsters/632.png" alt="">
+<img data-species="633" src="assets/monsters/633.png" alt="">
+<img data-species="634" src="assets/monsters/634.png" alt="">
+<img data-species="635" src="assets/monsters/635.png" alt="">
+<img data-species="636" src="assets/monsters/636.png" alt="">
+<img data-species="637" src="assets/monsters/637.png" alt="">
+<img data-species="638" src="assets/monsters/638.png" alt="">
+<img data-species="639" src="assets/monsters/639.png" alt="">
+<img data-species="640" src="assets/monsters/640.png" alt="">
+<img data-species="641" src="assets/monsters/641.png" alt="">
+<img data-species="642" src="assets/monsters/642.png" alt="">
+<img data-species="643" src="assets/monsters/643.png" alt="">
+<img data-species="644" src="assets/monsters/644.png" alt="">
+<img data-species="645" src="assets/monsters/645.png" alt="">
+<img data-species="646" src="assets/monsters/646.png" alt="">
+<img data-species="647" src="assets/monsters/647.png" alt="">
+<img data-species="648" src="assets/monsters/648.png" alt="">
+<img data-species="649" src="assets/monsters/649.png" alt="">
+<img data-species="650" src="assets/monsters/650.png" alt="">
+<img data-species="651" src="assets/monsters/651.png" alt="">
+<img data-species="652" src="assets/monsters/652.png" alt="">
+<img data-species="653" src="assets/monsters/653.png" alt="">
+<img data-species="654" src="assets/monsters/654.png" alt="">
+<img data-species="655" src="assets/monsters/655.png" alt="">
+<img data-species="656" src="assets/monsters/656.png" alt="">
+<img data-species="657" src="assets/monsters/657.png" alt="">
+<img data-species="658" src="assets/monsters/658.png" alt="">
+<img data-species="659" src="assets/monsters/659.png" alt="">
+<img data-species="660" src="assets/monsters/660.png" alt="">
+<img data-species="661" src="assets/monsters/661.png" alt="">
+<img data-species="662" src="assets/monsters/662.png" alt="">
+<img data-species="663" src="assets/monsters/663.png" alt="">
+<img data-species="664" src="assets/monsters/664.png" alt="">
+<img data-species="665" src="assets/monsters/665.png" alt="">
+<img data-species="666" src="assets/monsters/666.png" alt="">
+<img data-species="667" src="assets/monsters/667.png" alt="">
+<img data-species="668" src="assets/monsters/668.png" alt="">
+<img data-species="669" src="assets/monsters/669.png" alt="">
+<img data-species="670" src="assets/monsters/670.png" alt="">
+<img data-species="671" src="assets/monsters/671.png" alt="">
+<img data-species="672" src="assets/monsters/672.png" alt="">
+<img data-species="673" src="assets/monsters/673.png" alt="">
+<img data-species="674" src="assets/monsters/674.png" alt="">
+<img data-species="675" src="assets/monsters/675.png" alt="">
+<img data-species="676" src="assets/monsters/676.png" alt="">
+<img data-species="677" src="assets/monsters/677.png" alt="">
+<img data-species="678" src="assets/monsters/678.png" alt="">
+<img data-species="679" src="assets/monsters/679.png" alt="">
+<img data-species="680" src="assets/monsters/680.png" alt="">
+<img data-species="681" src="assets/monsters/681.png" alt="">
+<img data-species="682" src="assets/monsters/682.png" alt="">
+<img data-species="683" src="assets/monsters/683.png" alt="">
+<img data-species="684" src="assets/monsters/684.png" alt="">
+<img data-species="685" src="assets/monsters/685.png" alt="">
+<img data-species="686" src="assets/monsters/686.png" alt="">
+<img data-species="687" src="assets/monsters/687.png" alt="">
+<img data-species="688" src="assets/monsters/688.png" alt="">
+<img data-species="689" src="assets/monsters/689.png" alt="">
+<img data-species="690" src="assets/monsters/690.png" alt="">
+<img data-species="691" src="assets/monsters/691.png" alt="">
+<img data-species="692" src="assets/monsters/692.png" alt="">
+<img data-species="693" src="assets/monsters/693.png" alt="">
+<img data-species="694" src="assets/monsters/694.png" alt="">
+<img data-species="695" src="assets/monsters/695.png" alt="">
+<img data-species="696" src="assets/monsters/696.png" alt="">
+<img data-species="697" src="assets/monsters/697.png" alt="">
+<img data-species="698" src="assets/monsters/698.png" alt="">
+<img data-species="699" src="assets/monsters/699.png" alt="">
+<img data-species="700" src="assets/monsters/700.png" alt="">
+<img data-species="701" src="assets/monsters/701.png" alt="">
+<img data-species="702" src="assets/monsters/702.png" alt="">
+<img data-species="703" src="assets/monsters/703.png" alt="">
+<img data-species="704" src="assets/monsters/704.png" alt="">
+<img data-species="705" src="assets/monsters/705.png" alt="">
+<img data-species="706" src="assets/monsters/706.png" alt="">
+<img data-species="707" src="assets/monsters/707.png" alt="">
+<img data-species="708" src="assets/monsters/708.png" alt="">
+<img data-species="709" src="assets/monsters/709.png" alt="">
+<img data-species="710" src="assets/monsters/710.png" alt="">
+<img data-species="711" src="assets/monsters/711.png" alt="">
+<img data-species="712" src="assets/monsters/712.png" alt="">
+<img data-species="713" src="assets/monsters/713.png" alt="">
+<img data-species="714" src="assets/monsters/714.png" alt="">
+<img data-species="715" src="assets/monsters/715.png" alt="">
+<img data-species="716" src="assets/monsters/716.png" alt="">
+<img data-species="717" src="assets/monsters/717.png" alt="">
+<img data-species="718" src="assets/monsters/718.png" alt="">
+<img data-species="719" src="assets/monsters/719.png" alt="">
+<img data-species="720" src="assets/monsters/720.png" alt="">
+<img data-species="721" src="assets/monsters/721.png" alt="">
+<img data-species="722" src="assets/monsters/722.png" alt="">
+<img data-species="723" src="assets/monsters/723.png" alt="">
+<img data-species="724" src="assets/monsters/724.png" alt="">
+<img data-species="725" src="assets/monsters/725.png" alt="">
+<img data-species="726" src="assets/monsters/726.png" alt="">
+<img data-species="727" src="assets/monsters/727.png" alt="">
+<img data-species="728" src="assets/monsters/728.png" alt="">
+<img data-species="729" src="assets/monsters/729.png" alt="">
+<img data-species="730" src="assets/monsters/730.png" alt="">
+<img data-species="731" src="assets/monsters/731.png" alt="">
+<img data-species="732" src="assets/monsters/732.png" alt="">
+<img data-species="733" src="assets/monsters/733.png" alt="">
+<img data-species="734" src="assets/monsters/734.png" alt="">
+<img data-species="735" src="assets/monsters/735.png" alt="">
+<img data-species="736" src="assets/monsters/736.png" alt="">
+<img data-species="737" src="assets/monsters/737.png" alt="">
+<img data-species="738" src="assets/monsters/738.png" alt="">
+<img data-species="739" src="assets/monsters/739.png" alt="">
+<img data-species="740" src="assets/monsters/740.png" alt="">
+<img data-species="741" src="assets/monsters/741.png" alt="">
+<img data-species="742" src="assets/monsters/742.png" alt="">
+<img data-species="743" src="assets/monsters/743.png" alt="">
+<img data-species="744" src="assets/monsters/744.png" alt="">
+<img data-species="745" src="assets/monsters/745.png" alt="">
+<img data-species="746" src="assets/monsters/746.png" alt="">
+<img data-species="747" src="assets/monsters/747.png" alt="">
+<img data-species="748" src="assets/monsters/748.png" alt="">
+<img data-species="749" src="assets/monsters/749.png" alt="">
+<img data-species="750" src="assets/monsters/750.png" alt="">
+<img data-species="751" src="assets/monsters/751.png" alt="">
+<img data-species="752" src="assets/monsters/752.png" alt="">
+<img data-species="753" src="assets/monsters/753.png" alt="">
+<img data-species="754" src="assets/monsters/754.png" alt="">
+<img data-species="755" src="assets/monsters/755.png" alt="">
+<img data-species="756" src="assets/monsters/756.png" alt="">
+<img data-species="757" src="assets/monsters/757.png" alt="">
+<img data-species="758" src="assets/monsters/758.png" alt="">
+<img data-species="759" src="assets/monsters/759.png" alt="">
+<img data-species="760" src="assets/monsters/760.png" alt="">
+<img data-species="761" src="assets/monsters/761.png" alt="">
+<img data-species="762" src="assets/monsters/762.png" alt="">
+<img data-species="763" src="assets/monsters/763.png" alt="">
+<img data-species="764" src="assets/monsters/764.png" alt="">
+<img data-species="765" src="assets/monsters/765.png" alt="">
+<img data-species="766" src="assets/monsters/766.png" alt="">
+<img data-species="767" src="assets/monsters/767.png" alt="">
+<img data-species="768" src="assets/monsters/768.png" alt="">
+<img data-species="769" src="assets/monsters/769.png" alt="">
+<img data-species="770" src="assets/monsters/770.png" alt="">
+<img data-species="771" src="assets/monsters/771.png" alt="">
+<img data-species="772" src="assets/monsters/772.png" alt="">
+<img data-species="773" src="assets/monsters/773.png" alt="">
+<img data-species="774" src="assets/monsters/774.png" alt="">
+<img data-species="775" src="assets/monsters/775.png" alt="">
+<img data-species="776" src="assets/monsters/776.png" alt="">
+<img data-species="777" src="assets/monsters/777.png" alt="">
+<img data-species="778" src="assets/monsters/778.png" alt="">
+<img data-species="779" src="assets/monsters/779.png" alt="">
+<img data-species="780" src="assets/monsters/780.png" alt="">
+<img data-species="781" src="assets/monsters/781.png" alt="">
+<img data-species="782" src="assets/monsters/782.png" alt="">
+<img data-species="783" src="assets/monsters/783.png" alt="">
+<img data-species="784" src="assets/monsters/784.png" alt="">
+<img data-species="785" src="assets/monsters/785.png" alt="">
+<img data-species="786" src="assets/monsters/786.png" alt="">
+<img data-species="787" src="assets/monsters/787.png" alt="">
+<img data-species="788" src="assets/monsters/788.png" alt="">
+<img data-species="789" src="assets/monsters/789.png" alt="">
+<img data-species="790" src="assets/monsters/790.png" alt="">
+<img data-species="791" src="assets/monsters/791.png" alt="">
+<img data-species="792" src="assets/monsters/792.png" alt="">
+<img data-species="793" src="assets/monsters/793.png" alt="">
+<img data-species="794" src="assets/monsters/794.png" alt="">
+<img data-species="795" src="assets/monsters/795.png" alt="">
+<img data-species="796" src="assets/monsters/796.png" alt="">
+<img data-species="797" src="assets/monsters/797.png" alt="">
+<img data-species="798" src="assets/monsters/798.png" alt="">
+<img data-species="799" src="assets/monsters/799.png" alt="">
+<img data-species="800" src="assets/monsters/800.png" alt="">
+<img data-species="801" src="assets/monsters/801.png" alt="">
+<img data-species="802" src="assets/monsters/802.png" alt="">
+<img data-species="803" src="assets/monsters/803.png" alt="">
+<img data-species="804" src="assets/monsters/804.png" alt="">
+<img data-species="805" src="assets/monsters/805.png" alt="">
+<img data-species="806" src="assets/monsters/806.png" alt="">
+<img data-species="807" src="assets/monsters/807.png" alt="">
+<img data-species="808" src="assets/monsters/808.png" alt="">
+<img data-species="809" src="assets/monsters/809.png" alt="">
+<img data-species="810" src="assets/monsters/810.png" alt="">
+<img data-species="811" src="assets/monsters/811.png" alt="">
+<img data-species="812" src="assets/monsters/812.png" alt="">
+<img data-species="813" src="assets/monsters/813.png" alt="">
+<img data-species="814" src="assets/monsters/814.png" alt="">
+<img data-species="815" src="assets/monsters/815.png" alt="">
+<img data-species="816" src="assets/monsters/816.png" alt="">
+<img data-species="817" src="assets/monsters/817.png" alt="">
+<img data-species="818" src="assets/monsters/818.png" alt="">
+<img data-species="819" src="assets/monsters/819.png" alt="">
+<img data-species="820" src="assets/monsters/820.png" alt="">
+<img data-species="821" src="assets/monsters/821.png" alt="">
+<img data-species="822" src="assets/monsters/822.png" alt="">
+<img data-species="823" src="assets/monsters/823.png" alt="">
+<img data-species="824" src="assets/monsters/824.png" alt="">
+<img data-species="825" src="assets/monsters/825.png" alt="">
+<img data-species="826" src="assets/monsters/826.png" alt="">
+<img data-species="827" src="assets/monsters/827.png" alt="">
+<img data-species="828" src="assets/monsters/828.png" alt="">
+<img data-species="829" src="assets/monsters/829.png" alt="">
+<img data-species="830" src="assets/monsters/830.png" alt="">
+<img data-species="831" src="assets/monsters/831.png" alt="">
+<img data-species="832" src="assets/monsters/832.png" alt="">
+<img data-species="833" src="assets/monsters/833.png" alt="">
+<img data-species="834" src="assets/monsters/834.png" alt="">
+<img data-species="835" src="assets/monsters/835.png" alt="">
+<img data-species="836" src="assets/monsters/836.png" alt="">
+<img data-species="837" src="assets/monsters/837.png" alt="">
+<img data-species="838" src="assets/monsters/838.png" alt="">
+<img data-species="839" src="assets/monsters/839.png" alt="">
+<img data-species="840" src="assets/monsters/840.png" alt="">
+<img data-species="841" src="assets/monsters/841.png" alt="">
+<img data-species="842" src="assets/monsters/842.png" alt="">
+<img data-species="843" src="assets/monsters/843.png" alt="">
+<img data-species="844" src="assets/monsters/844.png" alt="">
+<img data-species="845" src="assets/monsters/845.png" alt="">
+<img data-species="846" src="assets/monsters/846.png" alt="">
+<img data-species="847" src="assets/monsters/847.png" alt="">
+<img data-species="848" src="assets/monsters/848.png" alt="">
+<img data-species="849" src="assets/monsters/849.png" alt="">
+<img data-species="850" src="assets/monsters/850.png" alt="">
+<img data-species="851" src="assets/monsters/851.png" alt="">
+<img data-species="852" src="assets/monsters/852.png" alt="">
+<img data-species="853" src="assets/monsters/853.png" alt="">
+<img data-species="854" src="assets/monsters/854.png" alt="">
+<img data-species="855" src="assets/monsters/855.png" alt="">
+<img data-species="856" src="assets/monsters/856.png" alt="">
+<img data-species="857" src="assets/monsters/857.png" alt="">
+<img data-species="858" src="assets/monsters/858.png" alt="">
+<img data-species="859" src="assets/monsters/859.png" alt="">
+<img data-species="860" src="assets/monsters/860.png" alt="">
+<img data-species="861" src="assets/monsters/861.png" alt="">
+<img data-species="862" src="assets/monsters/862.png" alt="">
+<img data-species="863" src="assets/monsters/863.png" alt="">
+<img data-species="864" src="assets/monsters/864.png" alt="">
+<img data-species="865" src="assets/monsters/865.png" alt="">
+<img data-species="866" src="assets/monsters/866.png" alt="">
+<img data-species="867" src="assets/monsters/867.png" alt="">
+<img data-species="868" src="assets/monsters/868.png" alt="">
+<img data-species="869" src="assets/monsters/869.png" alt="">
+<img data-species="870" src="assets/monsters/870.png" alt="">
+<img data-species="871" src="assets/monsters/871.png" alt="">
+<img data-species="872" src="assets/monsters/872.png" alt="">
+<img data-species="873" src="assets/monsters/873.png" alt="">
+<img data-species="874" src="assets/monsters/874.png" alt="">
+<img data-species="875" src="assets/monsters/875.png" alt="">
+<img data-species="876" src="assets/monsters/876.png" alt="">
+<img data-species="877" src="assets/monsters/877.png" alt="">
+<img data-species="878" src="assets/monsters/878.png" alt="">
+<img data-species="879" src="assets/monsters/879.png" alt="">
+<img data-species="880" src="assets/monsters/880.png" alt="">
+<img data-species="881" src="assets/monsters/881.png" alt="">
+<img data-species="882" src="assets/monsters/882.png" alt="">
+<img data-species="883" src="assets/monsters/883.png" alt="">
+<img data-species="884" src="assets/monsters/884.png" alt="">
+<img data-species="885" src="assets/monsters/885.png" alt="">
+<img data-species="886" src="assets/monsters/886.png" alt="">
+<img data-species="887" src="assets/monsters/887.png" alt="">
+<img data-species="888" src="assets/monsters/888.png" alt="">
+<img data-species="889" src="assets/monsters/889.png" alt="">
+<img data-species="890" src="assets/monsters/890.png" alt="">
+<img data-species="891" src="assets/monsters/891.png" alt="">
+<img data-species="892" src="assets/monsters/892.png" alt="">
+<img data-species="893" src="assets/monsters/893.png" alt="">
+<img data-species="894" src="assets/monsters/894.png" alt="">
+<img data-species="895" src="assets/monsters/895.png" alt="">
+<img data-species="896" src="assets/monsters/896.png" alt="">
+<img data-species="897" src="assets/monsters/897.png" alt="">
+<img data-species="898" src="assets/monsters/898.png" alt="">
+<img data-species="899" src="assets/monsters/899.png" alt="">
+<img data-species="900" src="assets/monsters/900.png" alt="">
+<img data-species="901" src="assets/monsters/901.png" alt="">
+<img data-species="902" src="assets/monsters/902.png" alt="">
+<img data-species="903" src="assets/monsters/903.png" alt="">
+<img data-species="904" src="assets/monsters/904.png" alt="">
+<img data-species="905" src="assets/monsters/905.png" alt="">
+<img data-species="906" src="assets/monsters/906.png" alt="">
+<img data-species="907" src="assets/monsters/907.png" alt="">
+<img data-species="908" src="assets/monsters/908.png" alt="">
+<img data-species="909" src="assets/monsters/909.png" alt="">
+<img data-species="910" src="assets/monsters/910.png" alt="">
+<img data-species="911" src="assets/monsters/911.png" alt="">
+<img data-species="912" src="assets/monsters/912.png" alt="">
+<img data-species="913" src="assets/monsters/913.png" alt="">
+<img data-species="914" src="assets/monsters/914.png" alt="">
+<img data-species="915" src="assets/monsters/915.png" alt="">
+<img data-species="916" src="assets/monsters/916.png" alt="">
+<img data-species="917" src="assets/monsters/917.png" alt="">
+<img data-species="918" src="assets/monsters/918.png" alt="">
+<img data-species="919" src="assets/monsters/919.png" alt="">
+<img data-species="920" src="assets/monsters/920.png" alt="">
+<img data-species="921" src="assets/monsters/921.png" alt="">
+<img data-species="922" src="assets/monsters/922.png" alt="">
+<img data-species="923" src="assets/monsters/923.png" alt="">
+<img data-species="924" src="assets/monsters/924.png" alt="">
+<img data-species="925" src="assets/monsters/925.png" alt="">
+<img data-species="926" src="assets/monsters/926.png" alt="">
+<img data-species="927" src="assets/monsters/927.png" alt="">
+<img data-species="928" src="assets/monsters/928.png" alt="">
+<img data-species="929" src="assets/monsters/929.png" alt="">
+<img data-species="930" src="assets/monsters/930.png" alt="">
+<img data-species="931" src="assets/monsters/931.png" alt="">
+<img data-species="932" src="assets/monsters/932.png" alt="">
+<img data-species="933" src="assets/monsters/933.png" alt="">
+<img data-species="934" src="assets/monsters/934.png" alt="">
+<img data-species="935" src="assets/monsters/935.png" alt="">
+<img data-species="936" src="assets/monsters/936.png" alt="">
+<img data-species="937" src="assets/monsters/937.png" alt="">
+<img data-species="938" src="assets/monsters/938.png" alt="">
+<img data-species="939" src="assets/monsters/939.png" alt="">
+<img data-species="940" src="assets/monsters/940.png" alt="">
+<img data-species="941" src="assets/monsters/941.png" alt="">
+<img data-species="942" src="assets/monsters/942.png" alt="">
+<img data-species="943" src="assets/monsters/943.png" alt="">
+<img data-species="944" src="assets/monsters/944.png" alt="">
+<img data-species="945" src="assets/monsters/945.png" alt="">
+<img data-species="946" src="assets/monsters/946.png" alt="">
+<img data-species="947" src="assets/monsters/947.png" alt="">
+<img data-species="948" src="assets/monsters/948.png" alt="">
+<img data-species="949" src="assets/monsters/949.png" alt="">
+<img data-species="950" src="assets/monsters/950.png" alt="">
+<img data-species="951" src="assets/monsters/951.png" alt="">
+<img data-species="952" src="assets/monsters/952.png" alt="">
+<img data-species="953" src="assets/monsters/953.png" alt="">
+<img data-species="954" src="assets/monsters/954.png" alt="">
+<img data-species="955" src="assets/monsters/955.png" alt="">
+<img data-species="956" src="assets/monsters/956.png" alt="">
+<img data-species="957" src="assets/monsters/957.png" alt="">
+<img data-species="958" src="assets/monsters/958.png" alt="">
+<img data-species="959" src="assets/monsters/959.png" alt="">
+<img data-species="960" src="assets/monsters/960.png" alt="">
+<img data-species="961" src="assets/monsters/961.png" alt="">
+<img data-species="962" src="assets/monsters/962.png" alt="">
+<img data-species="963" src="assets/monsters/963.png" alt="">
+<img data-species="964" src="assets/monsters/964.png" alt="">
+<img data-species="965" src="assets/monsters/965.png" alt="">
+<img data-species="966" src="assets/monsters/966.png" alt="">
+<img data-species="967" src="assets/monsters/967.png" alt="">
+<img data-species="968" src="assets/monsters/968.png" alt="">
+<img data-species="969" src="assets/monsters/969.png" alt="">
+<img data-species="970" src="assets/monsters/970.png" alt="">
+<img data-species="971" src="assets/monsters/971.png" alt="">
+<img data-species="972" src="assets/monsters/972.png" alt="">
+<img data-species="973" src="assets/monsters/973.png" alt="">
+<img data-species="974" src="assets/monsters/974.png" alt="">
+<img data-species="975" src="assets/monsters/975.png" alt="">
+<img data-species="976" src="assets/monsters/976.png" alt="">
+<img data-species="977" src="assets/monsters/977.png" alt="">
+<img data-species="978" src="assets/monsters/978.png" alt="">
+<img data-species="979" src="assets/monsters/979.png" alt="">
+<img data-species="980" src="assets/monsters/980.png" alt="">
+<img data-species="981" src="assets/monsters/981.png" alt="">
+<img data-species="982" src="assets/monsters/982.png" alt="">
+<img data-species="983" src="assets/monsters/983.png" alt="">
+<img data-species="984" src="assets/monsters/984.png" alt="">
+<img data-species="985" src="assets/monsters/985.png" alt="">
+<img data-species="986" src="assets/monsters/986.png" alt="">
+<img data-species="987" src="assets/monsters/987.png" alt="">
+<img data-species="988" src="assets/monsters/988.png" alt="">
+<img data-species="989" src="assets/monsters/989.png" alt="">
+<img data-species="990" src="assets/monsters/990.png" alt="">
+<img data-species="991" src="assets/monsters/991.png" alt="">
+<img data-species="992" src="assets/monsters/992.png" alt="">
+<img data-species="993" src="assets/monsters/993.png" alt="">
+<img data-species="994" src="assets/monsters/994.png" alt="">
+<img data-species="995" src="assets/monsters/995.png" alt="">
+<img data-species="996" src="assets/monsters/996.png" alt="">
+<img data-species="997" src="assets/monsters/997.png" alt="">
+<img data-species="998" src="assets/monsters/998.png" alt="">
+<img data-species="999" src="assets/monsters/999.png" alt="">
+<img data-species="1000" src="assets/monsters/1000.png" alt="">
+<img data-species="1001" src="assets/monsters/1001.png" alt="">
+<img data-species="1002" src="assets/monsters/1002.png" alt="">
+<img data-species="1003" src="assets/monsters/1003.png" alt="">
+<img data-species="1004" src="assets/monsters/1004.png" alt="">
+<img data-species="1005" src="assets/monsters/1005.png" alt="">
+<img data-species="1006" src="assets/monsters/1006.png" alt="">
+<img data-species="1007" src="assets/monsters/1007.png" alt="">
+<img data-species="1008" src="assets/monsters/1008.png" alt="">
+<img data-species="1009" src="assets/monsters/1009.png" alt="">
+<img data-species="1010" src="assets/monsters/1010.png" alt="">
+<img data-species="1011" src="assets/monsters/1011.png" alt="">
+<img data-species="1012" src="assets/monsters/1012.png" alt="">
+<img data-species="1013" src="assets/monsters/1013.png" alt="">
+<img data-species="1014" src="assets/monsters/1014.png" alt="">
+<img data-species="1015" src="assets/monsters/1015.png" alt="">
+<img data-species="1016" src="assets/monsters/1016.png" alt="">
+<img data-species="1017" src="assets/monsters/1017.png" alt="">
+<img data-species="1018" src="assets/monsters/1018.png" alt="">
+<img data-species="1019" src="assets/monsters/1019.png" alt="">
+<img data-species="1020" src="assets/monsters/1020.png" alt="">
+<img data-species="1021" src="assets/monsters/1021.png" alt="">
+<img data-species="1022" src="assets/monsters/1022.png" alt="">
+<img data-species="1023" src="assets/monsters/1023.png" alt="">
+<img data-species="1024" src="assets/monsters/1024.png" alt="">
+<img data-species="1025" src="assets/monsters/1025.png" alt="">
+<img data-species="1026" src="assets/monsters/1026.png" alt="">
+<img data-species="1027" src="assets/monsters/1027.png" alt="">
+<img data-species="1028" src="assets/monsters/1028.png" alt="">
+<img data-species="1029" src="assets/monsters/1029.png" alt="">
+<img data-species="1030" src="assets/monsters/1030.png" alt="">
+<img data-species="1031" src="assets/monsters/1031.png" alt="">
+<img data-species="1032" src="assets/monsters/1032.png" alt="">
+<img data-species="1033" src="assets/monsters/1033.png" alt="">
+<img data-species="1034" src="assets/monsters/1034.png" alt="">
+<img data-species="1035" src="assets/monsters/1035.png" alt="">
+<img data-species="1036" src="assets/monsters/1036.png" alt="">
+<img data-species="1037" src="assets/monsters/1037.png" alt="">
+<img data-species="1038" src="assets/monsters/1038.png" alt="">
+<img data-species="1039" src="assets/monsters/1039.png" alt="">
+<img data-species="1040" src="assets/monsters/1040.png" alt="">
+<img data-species="1041" src="assets/monsters/1041.png" alt="">
+<img data-species="1042" src="assets/monsters/1042.png" alt="">
+<img data-species="1043" src="assets/monsters/1043.png" alt="">
+<img data-species="1044" src="assets/monsters/1044.png" alt="">
+<img data-species="1045" src="assets/monsters/1045.png" alt="">
+<img data-species="1046" src="assets/monsters/1046.png" alt="">
+<img data-species="1047" src="assets/monsters/1047.png" alt="">
+<img data-species="1048" src="assets/monsters/1048.png" alt="">
+<img data-species="1049" src="assets/monsters/1049.png" alt="">
+<img data-species="1050" src="assets/monsters/1050.png" alt="">
+<img data-species="1051" src="assets/monsters/1051.png" alt="">
+<img data-species="1052" src="assets/monsters/1052.png" alt="">
+<img data-species="1053" src="assets/monsters/1053.png" alt="">
+<img data-species="1054" src="assets/monsters/1054.png" alt="">
+<img data-species="1055" src="assets/monsters/1055.png" alt="">
+<img data-species="1056" src="assets/monsters/1056.png" alt="">
+<img data-species="1057" src="assets/monsters/1057.png" alt="">
+<img data-species="1058" src="assets/monsters/1058.png" alt="">
+<img data-species="1059" src="assets/monsters/1059.png" alt="">
+<img data-species="1060" src="assets/monsters/1060.png" alt="">
+<img data-species="1061" src="assets/monsters/1061.png" alt="">
+<img data-species="1062" src="assets/monsters/1062.png" alt="">
+<img data-species="1063" src="assets/monsters/1063.png" alt="">
+<img data-species="1064" src="assets/monsters/1064.png" alt="">
+<img data-species="1065" src="assets/monsters/1065.png" alt="">
+<img data-species="1066" src="assets/monsters/1066.png" alt="">
+<img data-species="1067" src="assets/monsters/1067.png" alt="">
+<img data-species="1068" src="assets/monsters/1068.png" alt="">
+<img data-species="1069" src="assets/monsters/1069.png" alt="">
+<img data-species="1070" src="assets/monsters/1070.png" alt="">
+<img data-species="1071" src="assets/monsters/1071.png" alt="">
+<img data-species="1072" src="assets/monsters/1072.png" alt="">
+<img data-species="1073" src="assets/monsters/1073.png" alt="">
+<img data-species="1074" src="assets/monsters/1074.png" alt="">
+<img data-species="1075" src="assets/monsters/1075.png" alt="">
+<img data-species="1076" src="assets/monsters/1076.png" alt="">
+<img data-species="1077" src="assets/monsters/1077.png" alt="">
+<img data-species="1078" src="assets/monsters/1078.png" alt="">
+<img data-species="1079" src="assets/monsters/1079.png" alt="">
+<img data-species="1080" src="assets/monsters/1080.png" alt="">
+<img data-species="1081" src="assets/monsters/1081.png" alt="">
+<img data-species="1082" src="assets/monsters/1082.png" alt="">
+<img data-species="1083" src="assets/monsters/1083.png" alt="">
+<img data-species="1084" src="assets/monsters/1084.png" alt="">
+<img data-species="1085" src="assets/monsters/1085.png" alt="">
+<img data-species="1086" src="assets/monsters/1086.png" alt="">
+<img data-species="1087" src="assets/monsters/1087.png" alt="">
+<img data-species="1088" src="assets/monsters/1088.png" alt="">
+<img data-species="1089" src="assets/monsters/1089.png" alt="">
+<img data-species="1090" src="assets/monsters/1090.png" alt="">
+<img data-species="1091" src="assets/monsters/1091.png" alt="">
+<img data-species="1092" src="assets/monsters/1092.png" alt="">
+<img data-species="1093" src="assets/monsters/1093.png" alt="">
+<img data-species="1094" src="assets/monsters/1094.png" alt="">
+<img data-species="1095" src="assets/monsters/1095.png" alt="">
+<img data-species="1096" src="assets/monsters/1096.png" alt="">
+<img data-species="1097" src="assets/monsters/1097.png" alt="">
+<img data-species="1098" src="assets/monsters/1098.png" alt="">
+<img data-species="1099" src="assets/monsters/1099.png" alt="">
+<img data-species="1100" src="assets/monsters/1100.png" alt="">
+<img data-species="1101" src="assets/monsters/1101.png" alt="">
+</template>
+<template id="starterImages"><img data-id="1" src="assets/characters/starter1.png" alt=""><img data-id="2" src="assets/characters/starter2.png" alt=""><img data-id="3" src="assets/characters/starter3.png" alt=""></template>
+<script src="js/dungeon.js"></script>
+<script src="js/world-art.js"></script>
+<script src="js/dungeon-themes-a.js"></script>
+<script src="js/dungeon-themes-b.js"></script>
+<script src="js/dungeon-art.js"></script>
+<script src="js/heroes.js"></script>
+<script src="js/people.js"></script>
+<script src="js/npc-markers.js"></script>
+<script src="assets/maps/fixed-maps.js"></script>
+<script src="js/town-art.js"></script>
+<script src="js/exploration.js"></script>
+<script src="js/roster-r23.js"></script>
+<script src="js/battle-data.js"></script>
+<script src="js/companions.js"></script>
+<script src="js/enemy-formation.js"></script>
+<script src="js/observation.js"></script>
+<script src="js/eggs.js"></script>
+<script src="js/monster-status.js"></script>
+<script src="js/front-story.js"></script>
+<script src="js/story.js"></script>
+<audio id="battleMusicAsset" src="assets/audio/blade-and-whistle.opus" preload="none" hidden></audio>
+<template id="remasterMusicAssets">
+<audio data-track="01" src="assets/audio/remaster/01.opus" preload="none"></audio>
+<audio data-track="02" src="assets/audio/remaster/02.opus" preload="none"></audio>
+<audio data-track="04" src="assets/audio/remaster/04.opus" preload="none"></audio>
+<audio data-track="05" src="assets/audio/remaster/05.opus" preload="none"></audio>
+<audio data-track="06" src="assets/audio/remaster/06.opus" preload="none"></audio>
+<audio data-track="07" src="assets/audio/remaster/07.opus" preload="none"></audio>
+<audio data-track="altered-trails-classic" src="assets/audio/altered-trails.opus" preload="none"></audio>
+<audio data-track="altered-trails-remaster" src="assets/audio/remaster/altered-trails.opus" preload="none"></audio>
+</template>
+<script src="assets/audio/audio.js"></script>
+<script src="js/classic-music.js"></script>
+<script src="assets/audio/remaster/catalog.js"></script>
+<script src="js/battle-music.js"></script>
+<script src="js/atlas.js"></script>
+<script src="js/dungeon-event-art.js"></script>
+<script src="js/dungeon-events.js"></script>
+<script src="js/field-loot.js"></script>
+<script src="js/mine.js"></script>
+<script src="js/original-routes-data.js"></script>
+<script src="js/dungeon-event-combat.js"></script>
+<script src="js/original-mine.js"></script>
+<script src="js/dungeon-routes.js"></script>
+<script src="js/fragments.js"></script>
+<script src="js/fragment-dungeon.js"></script>
+<script src="js/dungeon-chooser.js"></script>
+<script src="js/breeding-ranks.js"></script>
+<script src="js/breeding.js"></script>
+<script src="js/recruitment.js"></script>
+<script src="js/arena.js"></script>
+<script src="js/battle-core.js"></script>
+<script src="js/fx-starforge.js"></script>
+<script src="js/fx-moonveil.js"></script>
+<script src="js/fx-signature-audio.js"></script>
+<script src="js/fx-score.js"></script>
+<script src="js/fx-cameos.js"></script>
+<script src="js/fx-stage.js"></script>
+<script src="js/fx-elements.js"></script>
+<script src="js/fx-contact.js"></script>
+<script src="js/fx-material-audio.js"></script>
+<script src="js/healing-audio.js"></script>
+<script src="js/sound-settings.js"></script>
+<script src="js/battle-fx.js"></script>
+<script src="js/recruit-panel.js"></script>
+<script src="js/level-up-panel.js"></script>
+<script src="js/battle-cues.js"></script>
+<script src="js/menu-cards.js"></script>
+<script src="js/battle-growth.js"></script>
+<script src="js/battle-backgrounds.js"></script>
+<script src="js/battle-ui.js"></script>
+<script src="js/battle-lab.js"></script>
+<script src="js/journal.js"></script>
+<script src="js/economy-data.js"></script>
+<script src="js/economy.js"></script>
+<script src="js/observation-ui.js"></script>
+<script src="js/town-facilities-ui.js"></script>
+<script src="js/special-breeding-recipes.js"></script>
+<script src="js/breeding-guide.js"></script>
+<script src="js/breeding-ui.js"></script>
+<script src="js/dungeon-intro.js"></script>
+<script src="js/dungeon-finale.js"></script>
+<script src="js/fragment-ui.js"></script>
+<script src="js/egg-presentation.js"></script>
+<script src="js/save-transfer.js"></script>
+<script src="js/app.js"></script></body></html>

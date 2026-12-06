@@ -1,0 +1,62 @@
+.lab-entry,.fx-pref select,#battleLab select,#battleLab button:not(.primary){color:#e7eadd;border:1px solid #52625a;background:#162b2f;font:inherit;border-radius:2px}
+.lab-entry{margin-top:.6rem;padding:.45rem .9rem;font-size:.9rem}
+.fx-pref{display:flex;align-items:center;justify-content:space-between;gap:.7rem;font-weight:650;min-height:48px}
+.fx-pref select,#battleLab select{padding:.4em .5em;min-height:38px;max-width:100%;color-scheme:dark}
+#battleLab{width:min(760px,96vw);max-width:calc(100vw - 8px);padding:0;max-height:96dvh;overflow:auto;background:#101f23;border:1px solid #a59664;color:#e5ecdc;box-shadow:0 16px 80px #03090ddd}
+#battleLab::backdrop{background:#030b10cf}
+.lab-window{display:grid;gap:12px;padding:clamp(10px,2.5vw,22px);background:linear-gradient(125deg,#172e31,#101c22)}
+.lab-heading,.lab-window footer{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.lab-heading h2{margin:0;font-family:'Seimyaku Mincho',serif;font-size:clamp(19px,3.5vw,29px);color:#f0e4bf}
+.lab-heading small{font:600 10px/1.4 monospace;letter-spacing:.14em;color:#bba66b}
+#battleLab #labClose{width:42px;height:42px;font-size:24px}
+.lab-stage{position:relative;isolation:isolate;overflow:hidden;height:clamp(155px,34dvh,325px);border:1px solid #547066;background:#172d31 var(--mine-battle-wide) center center/cover no-repeat;image-rendering:pixelated}
+.lab-stage::before{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#08141670,transparent 65%);pointer-events:none}
+#labName{position:absolute;z-index:1;top:8px;left:8px;color:#f6e8b9;background:#0b2025df;border-left:2px solid #dbc184;padding:3px 9px;font-family:'Seimyaku Mincho',serif;font-size:clamp(13px,2.6vw,20px)}
+#labCaster,#labTargets{position:absolute;display:flex;justify-content:center;align-items:flex-end}
+#labCaster{left:1%;width:31%;bottom:5%}
+#labTargets{right:1%;width:67%;bottom:20%;gap:2%}
+.lab-unit{display:grid;justify-items:center;align-content:end;min-width:0;flex:1;position:relative}
+.lab-unit .bf-figure{display:grid;place-items:end center;width:100%;height:clamp(43px,11dvh,98px)}
+.lab-unit .bf-figure img{width:auto;height:100%;max-width:100%;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 3px 0 #06101580)}
+#labCaster .bf-figure,#labTargets.solo .bf-figure{height:clamp(65px,15dvh,130px)}
+.lab-unit small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(9px,1.6vw,12px);color:#edf5de;text-shadow:1px 1px #112;line-height:1.6;padding:0 4px;background:#0a1e22ba}
+.lab-settings{display:grid;gap:8px 12px;grid-template-columns:repeat(6,minmax(0,1fr))}
+.lab-settings label{display:flex;flex-direction:column;gap:3px;min-width:0;color:#adc1b1;font-size:12px;grid-column:span 2}
+.lab-settings label:nth-child(-n+2){grid-column:span 3}
+#battleLab select{min-width:0;width:100%;font-size:14px;color:#edf2e5}
+.lab-readout{font-size:12px;color:#c8d2c7;min-height:2.5em}
+#labHistory{display:flex;flex-wrap:wrap;gap:3px 10px;color:#dfca8a}
+.lab-window footer span{margin-right:auto;font-size:10px;color:#9fb8ae}
+#battleLab footer button{min-height:40px;padding:6px 15px}
+#battleLab :focus-visible,.lab-entry:focus-visible{outline:2px solid #e9d18f;outline-offset:1px}
+@media(max-height:640px){.lab-window{gap:6px}.lab-stage{height:clamp(115px,27dvh,170px)}.lab-readout{min-height:1.5em}.lab-settings{gap:5px}.lab-window footer button{min-height:38px}}
+@media(max-height:450px) and (orientation:landscape){.lab-window{grid-template-columns:1fr 1fr}.lab-heading,.lab-window footer{grid-column:1/-1}.lab-stage{grid-row:2/4;height:100%;min-height:130px}}
+.jr-medicine{margin:.45rem 0 0;padding:.4rem .65rem;background:#263e3d;border:1px solid #6f8d79;color:#e8e7cd;min-height:40px}
+.jr-medicine:disabled{opacity:.55}
+#battleLab footer button{white-space:nowrap;flex:0 0 auto;width:auto;min-width:5.5em}
+#battleLab #labPlay{min-width:5.8em}
+.lab-window footer span{min-width:0}
+@media(max-width:420px){.lab-window footer{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px}.lab-window footer span{grid-column:1/-1}.lab-window footer #labPlay{grid-column:2}.lab-window footer button{min-height:42px}}
+.lab-options{min-width:0;border-top:1px solid #3a514e}
+.lab-options summary{cursor:pointer;color:#c4d3c9;font-size:13px;font-weight:600;padding:10px 2px;min-height:38px}
+.lab-options[open] .lab-settings{padding:0 0 5px}
+.lab-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#battleLab .lab-quick button{font-family:'Seimyaku Mincho',serif;font-weight:700;letter-spacing:.04em;min-height:46px;color:#e6e6d9}
+#battleLab .lab-quick button span{font-size:.75em;color:#b1c0af;vertical-align:.08em}
+#battleLab .lab-quick button[aria-pressed=true]{color:#f4e5b4;background:#2a3e39;border-color:#b1a174}
+#battleLab .lab-quick button:active{background:#3f5143}
+.lab-stage{height:clamp(176px,46dvh,370px)}
+.lab-hit{pointer-events:none;position:absolute;z-index:5;transform:translate(-50%,-45%);color:#fff3d6;font:bold clamp(19px,3.6vw,31px)/1 ui-monospace,monospace;text-shadow:2px 0 #292123,-2px 0 #292123,0 -2px #292123,0 2px #292123,1px 3px #18171c;animation:lab-hit-pop .62s ease-out forwards}
+@keyframes lab-hit-pop{0%{opacity:0;transform:translate(-50%,10%) scale(.87)}13%{opacity:1;transform:translate(-50%,-60%) scale(1.1)}40%,73%{opacity:1;transform:translate(-50%,-68%)}100%{opacity:0;transform:translate(-50%,-80%)}}
+@media(prefers-reduced-motion:reduce){.lab-hit{animation:none}}
+@media(max-height:640px) and (orientation:portrait){.lab-stage{height:clamp(155px,37dvh,235px)}}
+@media(max-height:450px) and (orientation:landscape){.lab-window{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.lab-stage{grid-column:1;grid-row:2/6;height:100%;min-height:min(60dvh,224px)}.lab-window footer,.lab-quick,.lab-options,.lab-readout{grid-column:2}.lab-window footer{flex-wrap:wrap}.lab-window footer span{display:none}.lab-quick{gap:5px}#battleLab .lab-quick button{font-size:12px}}
+
+.formation-setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:8px 0 4px;padding-top:10px;border-top:1px solid #3a514e}
+.formation-setup label{display:grid;gap:3px;color:#c0d2c7;font-size:12px}
+.formation-setup small{grid-column:1/-1;color:#d5c9a7}
+#battleLab #labSkillTrial{min-height:44px;padding:7px 14px;margin:4px 0;color:#f1dfad;border-color:#9b9572}
+#battleLab .formation-setup button{min-height:44px;font-weight:650;color:#ecdfbc}
+#formationTrial{position:fixed;inset:0;margin:0;padding:0;border:0;width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;overflow:hidden;background:#112028}
+#formationTrial::backdrop{background:#101b20}
+#formationExit{margin-left:0}

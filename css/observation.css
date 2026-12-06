@@ -1,0 +1,186 @@
+/* The book fits a page of fifteen entries in the adventure dialog. */
+dialog[open]:has(.observation-page) {
+  width: min(568px,calc(100% - 16px));
+  max-width: calc(100% - 16px);
+  max-height: min(95dvh,760px);
+  padding: 12px clamp(10px,3.25vw,20px) 12px;
+}
+dialog:has(.observation-page) #dialogTitle { margin-bottom: 8px; }
+dialog:has(.observation-page) #modalBtns { margin-top: 8px; }
+dialog:has(.observation-page) #observationBack { width: 100%; min-height: 44px; }
+
+.observation-page {
+  --observation-base: #152d32;
+  --observation-panel: #1c3639;
+  --observation-line: #56706a;
+  --observation-gold: #ead098;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.observation-page [hidden] { display: none; }
+.observation-overview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px 6px 10px;
+  border: 1px solid var(--observation-line);
+  background: linear-gradient(120deg,#28443f,#20383c);
+}
+.observation-overview-copy { display: flex; flex-wrap: wrap; gap: 1px 10px; min-width: 0; }
+.observation-overview-copy strong { color: var(--observation-gold); font-size: 14px; white-space: nowrap; }
+.observation-actions { display: flex; flex: none; gap: 5px; }
+.observation-page button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  color: var(--jr-ink);
+  border: 1px solid var(--observation-line);
+  border-radius: 2px;
+  background: #28433f;
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.observation-page button:hover:not(:disabled) { border-color: var(--observation-gold); background: #35564b; }
+.observation-page button:active:not(:disabled) { background: #426653; }
+.observation-page :is(button,input,select):focus-visible { outline: 2px solid #f6dfaa; outline-offset: -3px; }
+.observation-page .observation-overview button { flex: none; min-width: 44px; font-size: 12px; white-space: nowrap; }
+.observation-page .observation-claim, .observation-overview button[data-ready="true"] {
+  color: #20312e;
+  border-color: #e8cc94;
+  background: #dfbe80;
+}
+.observation-page .observation-claim:hover:not(:disabled),
+.observation-overview button[data-ready="true"]:hover:not(:disabled) { color: #172822; background: #edd2a0; }
+.observation-tools {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 4px;
+  min-width: 0;
+}
+.observation-tools .observation-search { grid-column: 1 / -1; }
+.observation-tools :is(input,select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 3px 5px;
+  border: 1px solid #698178;
+  border-radius: 3px;
+  background: var(--observation-base);
+  color: var(--jr-ink);
+  color-scheme: dark;
+  font: inherit;
+  font-size: 12px;
+}
+.observation-tools input::placeholder { color: var(--jr-muted); opacity: 1; }
+.observation-count { color: var(--jr-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.observation-grid {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 5px;
+  min-width: 0;
+}
+.observation-page .observation-tile {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 59px;
+  min-width: 0;
+  padding: 3px;
+  border-color: var(--observation-line);
+  background: var(--observation-panel);
+  box-shadow: inset 0 0 0 2px #142d32;
+  text-align: center;
+}
+.observation-page .observation-tile[data-selected="true"] { border-color: var(--observation-gold); background: #304942; }
+.observation-picture {
+  display: block;
+  width: 38px;
+  height: 36px;
+  max-width: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.observation-tile-name {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--jr-ink);
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.observation-page .observation-pagination {
+  display: grid;
+  grid-template-columns: minmax(44px,1fr) auto minmax(44px,1fr);
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--observation-gold);
+  font-variant-numeric: tabular-nums;
+}
+.observation-empty {
+  padding: 12px 9px;
+  border: 1px solid var(--observation-line);
+  background: var(--observation-base);
+  color: var(--jr-muted);
+  text-align: center;
+}
+.observation-detail-head {
+  display: grid;
+  grid-template-columns: clamp(56px,18vw,98px) minmax(0,1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--observation-line);
+  background: linear-gradient(115deg,#29433f,#20353a);
+}
+.observation-detail-head:not(:has(.observation-picture)) { grid-template-columns: 1fr; }
+.observation-detail-head .observation-picture { width: 100%; height: auto; aspect-ratio: 1; }
+.observation-detail-head strong { color: var(--observation-gold); font: 700 clamp(16px,4.8vw,23px)/1.25 var(--serif),serif; }
+.observation-detail-head p { color: var(--jr-muted); font-size: 12px; }
+.observation-detail-section { padding: 8px 9px; border: 1px solid var(--observation-line); background: var(--observation-base); }
+.observation-detail-section h3 { color: var(--observation-gold); font-size: 13px; margin: 0 0 4px; }
+.observation-detail-section p, .observation-detail-section li { font-size: 13px; line-height: 1.5; }
+.observation-detail-section ul { padding-inline-start: 17px; }
+.observation-detail-section li + li { margin-top: 4px; }
+.observation-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 8px; margin: 0; }
+.observation-facts div { display: flex; justify-content: space-between; align-items: baseline; gap: 3px 6px; flex-wrap: wrap; min-width: 0; }
+.observation-facts dt { color: var(--jr-muted); font-size: 12px; }
+.observation-facts dd { margin: 0; font-size: 13px; font-weight: 650; }
+.observation-reward {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 5px 10px;
+  padding: 7px 8px;
+  border: 1px solid var(--observation-line);
+  background: var(--observation-base);
+}
+.observation-reward-copy { min-width: 0; }
+.observation-reward h3 { color: var(--observation-gold); font-size: 14px; }
+.observation-reward p { font-size: 12px; color: var(--jr-muted); }
+.observation-status { color: #f0d7a5; font-size: 12px; overflow-wrap: anywhere; }
+
+@media (max-width: 370px) {
+  .observation-page { gap: 6px; }
+  .observation-overview-copy strong { font-size: 12px; }
+  .observation-tools { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .observation-grid { gap: 3px; }
+  .observation-page .observation-tile { min-height: 54px; }
+  .observation-picture { width: 32px; height: 29px; }
+  .observation-tile-name { font-size: 10px; }
+  .observation-tools :is(input,select) { font-size: 11px; padding-inline: 3px; }
+}
+
+@media (max-width: 370px) {
+  .observation-overview { flex-wrap: wrap; }
+}

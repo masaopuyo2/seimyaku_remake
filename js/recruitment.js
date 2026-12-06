@@ -1,0 +1,179 @@
+(() => {
+  'use strict';
+  const {SPECIES, ITEMS, RANKS, SIZES} = window.BattleData;
+  // Seimyaku_Remaster_777: scoutChance, Game.scoutRate and Game.scoutTarget.
+  const baseRates = [.05, .045, .04, .035, .01, .005, .001, .001, .001, 0];
+  const nestBases = {C: .03, B: .025, A: .02};
+  const rankMultiplier = [1, .9, .8, .7, .6, .5, .4, .1, .05, 0];
+  const sizeMultiplier = [0, 1, .75, .5];
+  const habitats = {323: {dungeon: 13, floor: 4}, 357: {dungeon: 12, floor: 10}};
+  const maxRate = .8;
+  const defaultRosterCap = 50;
+  const star = RANKS.indexOf('★');
+  const xSize = SIZES.indexOf('X');
+  const scoutKind = battle => battle.dungeonEvent?.kind ?? battle.kind;
+
+  function inHabitat(battle, species) {
+    const habitat = habitats[species];
+    return !habitat || battle.starCave === true || battle.collectionGates === true ||
+      ((battle.dungeonId ?? 0) === habitat.dungeon && battle.floorNumber >= habitat.floor);
+  }
+
+  function allowedSpecies(battle, species, story) {
+    const def = SPECIES[species];
+    if (!def || def.rank>=star || def.size===xSize) return false;
+    const fragment=window.FragmentDungeon?.forBattleId(story,battle.dungeonId);
+    if(fragment)return battle.kind==='wild' && !battle.dungeonEvent &&
+      window.FragmentDungeon.isWildSpecies(fragment,species);
+    if(!inHabitat(battle,species))return false;
+    const kind = scoutKind(battle);
+    if (!battle.dungeonEvent) return ['wild','master','nest'].includes(kind) && def.scout;
+    if (battle.kind!=='wild' || !['nest','master','giant'].includes(kind) || def.boss ||
+        def.rewardOnly || def.trainingOnly || def.specialOnly) return false;
+    return def.scout || (kind!=='giant' && Boolean(window.DungeonEventCombat?.specialScout(species)));
+  }
+
+  function eligibilityError(story, battle, enemy) {
+    if (!enemy || !battle.enemies.includes(enemy)) return '対象の魔物を選び直してください。';
+    if (!allowedSpecies(battle,enemy.species,story)) return 'この魔物は勧誘できません。';
+    if (story.roster.length >= (story.cap ?? defaultRosterCap)) return '仲間の預かり枠がいっぱいです。';
+    return '';
+  }
+
+  function targetError(story, battle, enemy) {
+    const reason = eligibilityError(story, battle, enemy);
+    if (reason) return reason;
+    if (enemy.hp <= 0 || enemy.fled) return 'すでに戦場を離れた魔物には肉を渡せません。';
+    if (battle.feedRates?.[enemy.key] >= maxRate) return 'この魔物の勧誘率はすでに上限です。';
+    return '';
+  }
+
+  function scoutRate(story, battle, enemy, feed) {
+    const def = SPECIES[enemy.species];
+    const duplicates = story.roster.reduce((sum, mon) => sum + Number(mon.species === def.id), 0);
+    const master = scoutKind(battle) === 'master';
+    const nest = scoutKind(battle) === 'nest';
+    const restricted = nest && battle.dungeonEvent && !def.scout;
+    const originalNest = nest && !battle.dungeonEvent;
+    const base = master ? .001 : restricted ? baseRates[def.rank]/3 :
+      (originalNest ? nestBases[RANKS[def.rank]] : undefined) ?? baseRates[def.rank];
+    const multiplier = rankMultiplier[def.rank] * sizeMultiplier[def.size] *
+      (master ? (battle.dungeonEvent ? 1/3 : .2) : 1);
+    const bonus = feed * multiplier + (originalNest && def.rank < RANKS.indexOf('S') ? .02 : 0);
+    return Math.min(maxRate, base / 2 ** duplicates + bonus);
+  }
+
+  // Suppress floating-point noise (e.g. 22.000000000000004%) without the
+  // original three-decimal display limit on heavily duplicated species.
+  function formatRate(rate) {
+    return String(Number((rate * 100).toPrecision(15))) + '%';
+  }
+
+  function prepare(story, battle, enemy, id) {
+    if (ITEMS[id]?.kind !== 'meat' || targetError(story, battle, enemy)) return null;
+    const previousFeed = battle.feed?.[enemy.key] ?? 0;
+    const feed = previousFeed + ITEMS[id].value;
+    const previousRate = battle.feedRates?.[enemy.key] ?? scoutRate(story, battle, enemy, previousFeed);
+    const rate = scoutRate(story, battle, enemy, feed);
+    return {feed, previousRate, rate, previousLabel: formatRate(previousRate), rateLabel: formatRate(rate)};
+  }
+
+  function commitFeed(battle, key, prepared) {
+    (battle.feed ??= {})[key] = prepared.feed;
+    // The displayed chance must survive a reload or a permanent loss of a
+    // same-species ally later in the turn. Unfed enemies retain natural rolls.
+    (battle.feedRates ??= {})[key] = prepared.rate;
+    battle.preferred = key;
+  }
+
+  // These receipts describe individuals already in the roster. Reading or
+  // acknowledging them never grants a monster or advances the battle RNG.
+  function pendingJoins(story, battle) {
+    if (battle.outcome !== 'win' || !Array.isArray(battle.pendingRecruitUids)) return [];
+    const results = [];
+    for (const uid of new Set(battle.pendingRecruitUids)) {
+      const mon = story.roster.find(member => member.uid === uid && member.origin === 'scout');
+      if (!mon) continue;
+      const def = SPECIES[mon.species];
+      results.push({uid, species: mon.species, name: mon.nickname || def.name, rank: RANKS[def.rank],
+        size: SIZES[def.size], level: mon.lv, destination: story.party.includes(uid) ? 'パーティー' : '控え'});
+    }
+    return results;
+  }
+
+  function acknowledgeJoin(battle, uid) {
+    if (battle.outcome !== 'win' || !Number.isSafeInteger(uid) || battle.pendingRecruitUids?.[0] !== uid) return false;
+    battle.pendingRecruitUids = battle.pendingRecruitUids.filter(pending => pending !== uid);
+    return true;
+  }
+
+  function normalizeBattle(battle, story) {
+    const food = {}, rates = {};
+    for (const enemy of battle.enemies) {
+      const key = enemy.key, feed = battle.feed?.[key], rate = battle.feedRates?.[key];
+      if ((!battle.dungeonEvent || allowedSpecies(battle,enemy.species,story)) &&
+          Number.isFinite(feed) && feed > 0 && Number.isFinite(rate) && rate > 0 && rate <= maxRate) {
+        food[key] = feed;
+        rates[key] = rate;
+      }
+    }
+    if (Object.keys(food).length) {
+      battle.feed = food;
+      battle.feedRates = rates;
+    } else {
+      delete battle.feed;
+      delete battle.feedRates;
+    }
+    if (!Object.hasOwn(food, battle.preferred)) delete battle.preferred;
+    if (battle.outcome === 'win') battle.scoutSettled = true;
+    else delete battle.scoutSettled;
+    if (battle.outcome !== 'win') {
+      delete battle.pendingRecruitUids;
+    } else if (story) {
+      if (Object.hasOwn(battle, 'pendingRecruitUids')) {
+        battle.pendingRecruitUids = pendingJoins(story, battle).map(member => member.uid);
+      } else if (battle.caught) {
+        // MeatScout R1 stored only the species. Its most recently allocated
+        // UID belongs to this victory's recruit, even with earlier duplicates.
+        const recent = story.roster.find(mon => mon.uid === story.nextUid - 1 &&
+          mon.species === battle.caught && mon.origin === 'scout');
+        if (recent) battle.pendingRecruitUids = [recent.uid];
+      }
+    }
+  }
+
+  function settle(story, battle, random) {
+    if (battle.outcome !== 'win' || battle.scoutSettled) return;
+    battle.scoutSettled = true;
+    const candidates = battle.enemies.filter(enemy => !eligibilityError(story, battle, enemy));
+    if (!candidates.length) return;
+    const rateOf = enemy => battle.feedRates?.[enemy.key] ?? scoutRate(story, battle, enemy, 0);
+    const target = candidates.find(enemy => enemy.key === battle.preferred) ||
+      candidates.reduce((best, enemy) => rateOf(enemy) > rateOf(best) ? enemy : best);
+    // Exactly one roll, after the ordinary drop, including unfed victories.
+    const success = random() < rateOf(target);
+    let text;
+    if (success) {
+      const baseCap = window.Companions.levelCap({plus: 0});
+      const level = Math.min(target.lv, scoutKind(battle) === 'master' ? baseCap : 99);
+      const mon = window.Companions.newMonster(story.nextUid, target.species, level);
+      if (level > baseCap) mon.caughtLevel = level;
+      mon.origin = 'scout';
+      story.roster.push(mon);
+      window.Companions.observe(story, mon.species, true);
+      story.nextUid++;
+      battle.caught = mon.species;
+      (battle.pendingRecruitUids ??= []).push(mon.uid);
+      text = target.name + 'が仲間になった！ Lv.' + mon.lv + '・控えに加入。';
+      battle.reward.push(text);
+    } else {
+      // Even the victory log must not disclose a percentage for an unfed enemy.
+      text = target.name + 'は仲間にならなかった。';
+    }
+    battle.log.push({text, tone: success ? 'good' : 'note', turn: battle.turn});
+    if (battle.log.length > 64) battle.log.shift();
+  }
+
+  window.Recruitment = Object.freeze({targetError, prepare, commitFeed, settle, normalizeBattle, formatRate,
+    pendingJoins, acknowledgeJoin});
+})();

@@ -1,0 +1,442 @@
+// Menu pages return ordinary DOM nodes. Game state, confirmation and save writes
+// belong to the application, so inspecting a page cannot grant or consume items.
+(() => {
+  'use strict';
+  const paths = {
+    party: 'M6 10c-2 0-3-4-1-5s4 3 3 4l-2 1ZM11 7c-2 0-3-5-1-6s4 4 2 6Zm5 1c-2-1-1-6 1-6s2 5 0 6Zm3 4c-2-1 0-5 2-5s1 5-2 5ZM5 18c0-2 3-4 5-7 1-2 3-2 5 0l4 6c1 2 0 4-2 4-2 0-3-2-5-2s-4 2-5 2c-1 0-2-1-2-3Z',
+    items: 'M7 3h10l-2 5 4 4c2 3 2 5 1 7-2 3-14 3-16 0-1-2-1-4 1-7l4-4-2-5Zm1 5h8m-5 4v5m3-4-5 3',
+    equipment: 'm5 20 2-2m-3-3 5 5m-3-4 11-12 4-1-1 4L9 18m-3-5 5 5',
+    map: 'm3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16',
+    record: 'M3 4h8l2 2 2-2h6v15h-6l-2 2-2-2H3V4Zm10 2v15M6 8h3m-3 4h3m7-4h2m-2 4h2',
+    settings: 'M3 6h5m5 0h8M8 3h5v6H8zM3 17h10m5 0h3m-8-3h5v6h-5z',
+    salve: 'M4 17C4 9 9 5 19 3c0 9-4 14-12 14m-3 4 12-14m-5 6v-3m0 3h3',
+    tonic: 'M9 3h6m-5 1v5l-5 8c-1 2 0 4 2 4h10c2 0 3-2 2-4l-5-8V4m-6 10h8',
+    meat: 'M6 16c-2-2-2-5 1-8 3-3 6-4 9-3s4 3 3 6-4 5-7 6c-3 1-5 0-6-1Zm2-4c1-2 3-4 5-4m-8 9-2 2 2 2 3-3',
+    return: 'm12 2 8 8-4 10-8 1-4-8 8-11Zm-1 4 2 5 4 1-4 2-1 4-1-5-4-1 4-2Z',
+    help: 'M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18Zm-3-12a3 3 0 0 1 6 0c0 2-3 3-3 5m0 3h.1',
+    sound: 'M3 9h4l5-5v16l-5-5H3V9Zm12-1c3 2 3 6 0 8m2-11c5 4 5 10 0 14',
+    arena: 'M6 22V3m0 1h12l-3 3 3 3H6m-3 12h6',
+    steps: 'M3 6h6v4h4v4h4v4h4M15 4l6 6m-5 0h5V5',
+    eggs: 'M12 3c4 0 8 7 8 12a8 6 0 0 1-16 0c0-5 4-12 8-12Zm-5 10 3 2 3-4 4 2',
+    home: 'm3 11 9-7 9 7M6 9v11h12V9m-8 11v-6h4v6',
+    save: 'M4 3h13l4 4v14H3V3h1Zm3 0v7h9V3M7 20v-7h10v7',
+    load: 'm3 8 3-3 3 3M6 5v8a5 5 0 0 0 5 5h9m-5-4 5 4-5 4',
+    pin: 'M18 9c0 4-6 11-6 11S6 13 6 9a6 6 0 1 1 12 0Zm-4 0a2 2 0 1 0-4 0 2 2 0 1 0 4 0Z'
+  };
+  const menuOptions = [
+    ['party','仲間'],['skills','スキル'],['items','道具'],['equipment','装備'],
+    ['map','地図'],['record','冒険記録・セーブ'],['sound','サウンド設定'],['settings','設定'],
+    ['observation','魔物の観測帖']
+  ];
+  function tag(type,cls,value) {
+    const node = document.createElement(type);
+    if (cls) node.className = cls;
+    if (value != null) node.textContent = String(value);
+    return node;
+  }
+  function icon(name) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const out = document.createElementNS(ns,'svg');
+    out.setAttribute('viewBox',name==='skills'?'0 0 40 40':'0 0 24 24');
+    out.setAttribute('class','jr-icon');
+    out.setAttribute('aria-hidden','true');
+    out.setAttribute('focusable','false');
+    const art = document.createElementNS(ns,name==='skills'?'use':'path');
+    if(name==='skills') art.setAttribute('href','#i-crest');
+    else art.setAttribute('d',paths[name] || paths.items);
+    out.append(art);
+    return out;
+  }
+  function page(cls='') { return tag('div','jr-page '+cls); }
+  function section(title) {
+    const node=tag('section','jr-section');
+    node.append(tag('h3','jr-heading',title));
+    return node;
+  }
+  function rowButton(id,label,detail,art,act) {
+    const btn=tag('button','jr-row-button'); btn.type='button';btn.id=id;
+    const info=tag('span','jr-row-copy');info.append(tag('strong','',label));
+    if (detail) info.append(tag('small','',detail));
+    const arrow=tag('i','jr-arrow');arrow.setAttribute('aria-hidden','true');
+    btn.append(icon(art),info,arrow);btn.onclick=()=>act();
+    return btn;
+  }
+  function facts(pairs) {
+    const list=tag('dl','jr-facts');
+    for(const [name,value] of pairs) {
+      if(value==null || value==='') continue;
+      const row=tag('div','');row.append(tag('dt','',name),tag('dd','',value));list.append(row);
+    }
+    return list;
+  }
+  const modeName = difficulty => typeof difficulty === 'string' ? difficulty : difficulty?.name;
+  function picture(member,imageFor) {
+    const box=tag('span','jr-portrait');
+    box.dataset.element=member.elementId;
+    const img=imageFor(member.speciesId);
+    img.alt='';img.draggable=false;box.append(img);
+    return box;
+  }
+  function empty(title,detail,art) {
+    const node=page('jr-empty'),mark=tag('span','jr-empty-mark');
+    mark.append(icon(art));node.append(mark,tag('strong','',title),tag('p','',detail));
+    return node;
+  }
+
+  function home({member,gold,difficulty,location,starterImage,open,trialMode=false,showEggs=false}) {
+    const node=page('jr-home');
+    const summary=tag('div','jr-summary');
+    if(member && starterImage) summary.append(picture(member,starterImage));
+    else {const pin=tag('span','jr-summary-pin');pin.append(icon('pin'));summary.append(pin);}
+    const info=tag('div','jr-summary-copy');
+    if(location) info.append(tag('strong','',location));
+    const details=[modeName(difficulty)];
+    if(member)details.push(member.name+'　Lv. '+member.level);
+    if(details.some(Boolean)) {
+      const line=tag('small','jr-summary-details');
+      for(const detail of details.filter(Boolean))line.append(tag('span','',detail));
+      info.append(line);
+    }
+    summary.append(info);
+    if (!trialMode && Number.isFinite(gold)) {
+      const wallet=tag('span','jr-wallet');wallet.append(tag('small','','所持金'),tag('b','',gold.toLocaleString('ja-JP')+' G'));summary.append(wallet);
+    }
+    const nav=tag('nav','jr-nav');nav.setAttribute('aria-label','冒険メニュー');
+    for(const [id,name] of menuOptions) {
+      if(trialMode && ['party','skills','items','equipment','observation'].includes(id))continue;
+      const btn=rowButton('menu'+id[0].toUpperCase()+id.slice(1),name,'',id==='observation'?'record':id,()=>open(id));
+      if(id==='record')btn.querySelector('strong').replaceChildren(tag('span','jr-nav-part','冒険記録'),tag('span','jr-nav-sub','・セーブ'));
+      nav.append(btn);
+    }
+    if(showEggs)nav.append(rowButton('menuEggs','モンスターの卵','','eggs',()=>open('eggs')));
+    node.append(summary,nav);
+    return node;
+  }
+  function header(member,imageFor) {
+    const head=tag('header','jr-member-head');
+    head.append(picture(member,imageFor));
+    const wrap=tag('div','jr-profile');
+    const tags=tag('div','jr-tags');
+    const sizeLabel=member.size+'サイズ'+(member.size==='X'?' ・ '+member.slots+'枠':'');
+    tags.append(tag('span','jr-rank',member.rank+'ランク'),tag('span','',sizeLabel));
+    const family=tag('p','jr-family',member.family+'　·　'+member.element+'属性');
+    wrap.append(tags,tag('h3','jr-name',member.name),family);
+    head.append(wrap);
+    return head;
+  }
+  function gauge(label,current,maximum,kind) {
+    const slot=tag('div','jr-gauge');slot.dataset.stat=kind;
+    const line=tag('div','jr-gauge-heading');line.append(tag('b','',label),tag('strong','',current+' / '+maximum));
+    const bar=tag('span','jr-bar');bar.setAttribute('aria-hidden','true');
+    const fill=tag('i','');fill.style.width=(maximum>0?Math.min(100,Math.max(0,current/maximum*100)):0)+'%';bar.append(fill);
+    slot.append(line,bar);return slot;
+  }
+  function pair(metric,value) {
+    const item=tag('div','jr-stat');item.append(tag('dt','',metric),tag('dd','',value));return item;
+  }
+  function noteRow(name,description,note) {
+    const li=tag('li','jr-note');
+    const head=tag('div','jr-note-head');head.append(tag('strong','',name));
+    if(note!=null && note!=='')head.append(tag('small','',note));
+    li.append(head);if(description)li.append(tag('p','',description));
+    return li;
+  }
+  function information(member,imageFor,confirm) {
+    const node=page(confirm?'jr-member jr-confirm':'jr-member');
+    if(confirm) node.append(tag('p','jr-question','このモンスターを最初の仲間にしますか？'));
+    node.append(header(member,imageFor));
+    if(member.description)node.append(tag('p','jr-description',member.description));
+
+    const vital=tag('div','jr-gauges');
+    vital.append(gauge('HP',member.hp,member.maxHp,'hp'),gauge('MP',member.mp,member.maxMp,'mp'));
+    const level=tag('div','jr-level');
+    level.append(tag('b','','Lv. '+member.level),tag('span','jr-level-exp',`経験値 ${member.xp} / ${member.xpRequired}`),tag('small','','次のLv.まで '+member.xpRemaining));
+    node.append(vital,level);
+    const stats=tag('dl','jr-stats');
+    for(const [name,key] of [['攻撃力','atk'],['守備力','def'],['素早さ','spd'],['賢さ','wis']]) stats.append(pair(name,member.stats[key]));
+    node.append(stats);
+    if(member.growthSpecialties?.length) node.append(facts([['伸びやすい能力',member.growthSpecialties.join('・')]]));
+
+    const traits=section('特性'), traitList=tag('ul','jr-notes');
+    for(const t of member.traits)traitList.append(noteRow(t.name,t.description,t.kind));
+    traits.append(traitList);
+    if(!member.traits.some(t=>t.kind==='固有特性'))traits.append(facts([['固有特性','なし']]));
+    node.append(skillSchools(member,{showAll:confirm}),traits);
+
+    const moves=section('使える特技・行動'), moveList=tag('ul','jr-notes');
+    for(const m of member.moves) moveList.append(noteRow(m.name,m.description,m.mp==null?null:'MP '+m.mp));
+    moves.append(moveList);node.append(moves);
+
+    const more=section('仲間の記録');
+    more.append(facts([['作戦',member.tactic?.name],['武器',member.weapon?.name || '装備なし'],['配合値','＋'+member.plus],['レベル上限','Lv. '+member.levelCap]]));
+    node.append(more);
+    return node;
+  }
+
+  const tierKinds={action:'特技',stat:'能力',element_resist:'属性耐性',status_resist:'状態耐性'};
+  function skillSchools(member,{showAll=false,allocate,story}={}) {
+    const skills=section('スキル系統');
+    const reserve=member.reserveSkills || [];
+    const counts=tag('p','jr-school-count','活動中 '+member.skills.length+' / '+member.skillCapacity+'系統　保留 '+reserve.length+'系統');
+    skills.append(counts);
+    for(const skill of member.skills) {
+      const fold=tag('details','jr-fold'), summary=tag('summary','');
+      fold.dataset.skill=skill.id;
+      summary.append(tag('strong','',skill.name),tag('small','',skill.points+' / '+skill.max+' SP'));
+      fold.append(summary);
+      if(showAll){
+        const next=skill.tiers.find(tier=>!tier.learned);
+        const progress=next?'次は '+next.points+' SP「'+next.name+'」':'全段階習得済み';
+        fold.append(tag('p','jr-school-next',Observation.skillCategory(story,skill.category)+'　'+progress));
+        if(allocate)fold.append(allocate(skill,next));
+      }
+      const list=tag('ul','jr-notes jr-school-tiers');
+      for(const tier of skill.tiers){
+        if(!showAll && !tier.learned)continue;
+        const item=noteRow(tier.name,tier.description===tier.name?'':tier.description,tierKinds[tier.kind]||'習得');
+        if(showAll) {
+          item.classList.toggle('learned',tier.learned);
+          item.prepend(tag('span','jr-school-stage',tier.points+' SP　'+(tier.learned?'✓ 習得済み':'未習得')));
+        }
+        list.append(item);
+      }
+      if(list.childElementCount)fold.append(list);
+      else fold.append(tag('p','jr-school-next','習得済みの効果はまだありません。'));
+      skills.append(fold);
+    }
+    return skills;
+  }
+
+  function skillDetail(member,imageFor,spendSP,swapSchool,story) {
+    const node=page('jr-skill-detail');
+    node.dataset.skillMember=member.uid;
+    const identity=header(member,imageFor);
+    identity.querySelector('.jr-tags').append(tag('span','jr-skill-level','Lv. '+member.level));
+    const balance=tag('p','jr-skill-balance');
+    balance.dataset.available=String(member.sp>0);
+    balance.append(tag('span','','未使用SP'),tag('strong','jr-sp',member.sp+' SP'));
+    balance.setAttribute('aria-live','polite');
+    node.append(identity,balance,skillSchools(member,{showAll:true,allocate:spendSP&&allocate,story}));
+    const reserve=member.reserveSkills || [];
+    if(reserve.length && swapSchool){
+      const box=section('保留系統');
+      const incoming=skillOptions('保留から使う系統','reserveSkillIn',reserve);
+      const outgoing=skillOptions('代わりに保留にする系統','reserveSkillOut',member.skills);
+      const swap=tag('button','jr-row-button','この2系統を入れ替える');
+      swap.type='button';swap.id='swapSkillReserve';
+      swap.disabled=!member.skills.length;
+      swap.onclick=()=>{
+        if(swap.isConnected && !swap.disabled)swapSchool(outgoing.selected(),incoming.selected());
+      };
+      box.append(tag('p','jr-description','保留中も投入SPは保存されます。活動中の系統と入れ替えて使えます。'),
+        incoming.node,outgoing.node,swap);
+      node.append(box);
+    }
+    return node;
+
+    function allocate(skill,next) {
+      const choices=tag('div','jr-school-allocate');
+      const toNext=next?next.points-skill.points:0;
+      for(const [type,amount] of [['single',1],['next',toNext]]) {
+        if(type==='next' && amount<=1)continue;
+        const button=tag('button','jr-row-button',type==='single'?'＋1 SP':'次の習得まで ＋'+amount+' SP');
+        button.type='button';button.dataset.spendSp=skill.id;button.dataset.amount=type;
+        button.setAttribute('aria-label',skill.name+'に'+amount+' SPを割り振る');
+        button.disabled=!next || member.sp<amount;
+        button.onclick=()=>{
+          if(!button.isConnected || button.disabled)return;
+          const container=node.parentElement;
+          const open=new Set(Array.from(node.querySelectorAll('details[data-skill][open]'),fold=>fold.dataset.skill));
+          const scroll=container.scrollTop;
+          if(!spendSP(skill.id,amount))return;
+          for(const fold of container.querySelectorAll('details[data-skill]')) {
+            fold.open=open.has(fold.dataset.skill);
+            if(fold.dataset.skill===skill.id) {
+              const focus=fold.querySelector('[data-amount="'+type+'"]:not(:disabled)')||fold.querySelector('summary');
+              focus.focus({preventScroll:true});
+            }
+          }
+          container.scrollTop=scroll;
+        };
+        choices.append(button);
+      }
+      return choices;
+    }
+  }
+  function skillOptions(label,id,schools){
+    const node=tag('div','jr-skill-options'), list=MenuCards.group(label);
+    node.id=id;
+    node.append(tag('h4','',label),list);
+    let value=schools[0]?.id;
+    const buttons=schools.map(school=>{
+      const button=tag('button','jr-skill-option');
+      button.type='button';
+      button.append(tag('strong','',school.name),tag('small','',school.points+' / '+school.max+' SP'));
+      button.setAttribute('aria-pressed',String(school.id===value));
+      button.onclick=()=>{
+        value=school.id;
+        for(const pick of buttons)pick.setAttribute('aria-pressed',String(pick===button));
+      };
+      list.append(button);
+      return button;
+    });
+    return {node,selected:()=>value};
+  }
+
+  function rosterList(roster,label,makeCard,focusUid=null){
+    const node=page('jr-roster-view'), list=MenuCards.group(label);
+    const perPage=12;
+    let pageNumber=Math.max(0,Math.floor(roster.findIndex(mon=>mon.uid===focusUid)/perPage));
+    if(roster.length>perPage){
+      const controls=tag('div','jr-roster-pages');
+      const prev=tag('button','jr-roster-page-button','前へ'),next=tag('button','jr-roster-page-button','次へ');
+      const current=tag('span','');current.setAttribute('aria-live','polite');
+      prev.type=next.type='button';
+      const pages=Math.ceil(roster.length/perPage);
+      const move=delta=>{
+        pageNumber+=delta;
+        render();
+        prev.disabled=pageNumber===0;
+        next.disabled=pageNumber===pages-1;
+        current.textContent=(pageNumber+1)+' / '+pages+' ページ';
+      };
+      prev.onclick=()=>move(-1);next.onclick=()=>move(1);
+      controls.append(prev,current,next);
+      node.append(list,controls);
+      move(0);
+    }else {node.append(list);render();}
+    function render(){
+      const offset=pageNumber*perPage;
+      list.replaceChildren(...roster.slice(offset,offset+perPage).map(makeCard));
+    }
+    return node;
+  }
+
+  function memberPicker(roster,activeUids,image,select){
+    const active=new Set(activeUids);
+    return rosterList(roster,'仲間を選ぶ',mon=>MenuCards.member(MenuCards.companion(mon),{
+      image,onSelect:()=>select(mon.uid),detail:active.has(mon.uid)?'出撃':'控え'
+    }));
+  }
+  function skillRoster(roster,image,select,focusUid=null){
+    if(!roster.length)return empty('出撃中の仲間がいません','仲間を編成すると、ここでスキルを育てられます。','skills');
+    const node=rosterList(roster,'出撃中の仲間',mon=>{
+      const held=mon.reserveSkills?.length ?? 0;
+      const card=MenuCards.member({...MenuCards.companion(mon),status:''},{
+        image,compact:true,onSelect:()=>select(mon.uid),
+        detail:mon.skills.length+'系統'+(held?' ・ 保留 '+held+'系統':'')
+      });
+      const mark=tag('strong','jr-skill-card-sp','未使用 '+mon.sp+' SP');
+      mark.dataset.available=String(mon.sp>0);
+      card.querySelector('.mc-name').after(mark);
+      return card;
+    },focusUid);
+    node.classList.add('jr-skill-roster');
+    node.prepend(tag('p','jr-skill-roster-count','出撃中 '+roster.length+'体'));
+    return node;
+  }
+  function townShortcuts(sites,select){
+    const node=page('jr-town-shortcuts');
+    const box=section('街のショートカット');
+    const buttons=tag('div','jr-shortcut-grid');
+    for(const site of sites){
+      const button=rowButton('townShortcut-'+site.id,site.name,site.reason,site.icon,()=>select(site.id));
+      button.dataset.townShortcut=site.id;
+      button.disabled=Boolean(site.reason);
+      buttons.append(button);
+    }
+    box.append(buttons);node.append(box);
+    return node;
+  }
+  function party(member,imageFor,trialMode=false) {
+    return member ? information(member,imageFor,false) : empty('仲間はまだいません',
+      trialMode?'仲間の記録は物語の冒険メニューで確認できます。':'星灯城の謁見の間で、飼育係ナギから最初の仲間を迎えられます。','party');
+  }
+  function starter(member,imageFor) { return information(member,imageFor,true); }
+  function equipment(member,imageFor,trialMode=false,weapons={}) {
+    if(trialMode)return empty('探索試作','装備の記録は物語の冒険メニューで確認できます。','equipment');
+    const node=page('jr-equipment');
+    if(member) {
+      node.append(header(member,imageFor));
+      const slot=section('装備中の武器'), entry=tag('div','jr-item-row'), copy=tag('div','jr-item-copy');
+      copy.append(tag('strong','',member.weapon?.name || '装備なし'));
+      if(member.weapon?.description) copy.append(tag('p','',member.weapon.description));
+      const art=tag('span','jr-item-icon');art.append(icon('equipment'));
+      entry.append(art,copy);slot.append(entry);node.append(slot);
+    } else {
+      node.append(empty('装備する仲間がいません','最初の仲間を迎えると、ここで装備を確認できます。','equipment'));
+    }
+    const counts=Object.values(weapons || {});
+    const total=counts.reduce((sum,n)=>sum+(Number.isSafeInteger(n)&&n>0?n:0),0);
+    node.append(facts([['所持武器',total+' 本']]),tag('p','jr-scope','灯台街で武器を持ち替えられます。'));
+    return node;
+  }
+  const itemIcons={heal:'salve',mp:'tonic',mix:'tonic',revive:'return',cure:'salve',
+    seed:'steps',levelMax:'steps',purify:'tonic',guide:'map',meat:'meat',return:'return'};
+  function itemContents(row,item,reason){
+    const mark=tag('span','jr-item-icon');
+    mark.dataset.item=item.id;
+    const art=itemIcons[item.kind];
+    mark.append(art?icon(art):tag('span','jr-item-glyph',item.icon||'◇'));
+    const copy=tag('span','jr-item-copy'), heading=tag('span','jr-item-head');
+    heading.append(tag('strong','',item.name),tag('b','jr-count','× '+item.count));
+    copy.append(heading,tag('span','jr-item-effect',item.description));
+    if(reason)copy.append(tag('span','jr-locked-item',reason));
+    row.append(mark,copy);
+    return row;
+  }
+  function itemSummary(item){
+    return itemContents(tag('div','jr-item-row jr-item-preview'),item);
+  }
+  function items(rows,trialMode=false,getStatus,select) {
+    if(!rows?.length)return empty('道具袋は空です',trialMode?'道具袋は物語の冒険メニューで確認できます。':'手に入れた道具の所持数と効果を、ここで確認できます。','items');
+    const node=page('jr-inventory'),list=MenuCards.group('所持道具');
+    for(const item of rows){
+      const status=getStatus(item.id),button=tag('button','jr-item-row jr-item-card');
+      button.type='button';
+      button.dataset.fieldItem=item.id;
+      button.disabled=!status.ok;
+      itemContents(button,item,status.ok?'':status.text);
+      button.onclick=()=>{if(button.isConnected && !button.disabled)select(item.id);};
+      list.append(button);
+    }
+    node.append(list);
+    return node;
+  }
+  function itemTargets(item,targets,image,select,feedback){
+    const node=page('jr-item-flow');
+    const list=rosterList(targets,'使用対象',({member,status})=>MenuCards.member(member,{
+      image,reason:status.ok?'':status.text,onSelect:(_row,button)=>{if(button.isConnected)select(member.uid);}
+    }));
+    const notice=tag('p','jr-item-prompt',feedback||'仲間を選ぶとすぐに使います。');
+    notice.setAttribute('role','status');
+    node.append(itemSummary(item),notice,list);
+    return node;
+  }
+  function record({location,difficulty,objective,savedAt,save,load,hasManual,manualLabel,transfer,goodStorage=true}) {
+    const node=page('jr-record');
+    const state=section('冒険の進行');state.append(facts([['現在地',location],['難易度',modeName(difficulty)],['現在の目的',objective]]));node.append(state);
+    const auto=section('オートセーブ');
+    auto.append(tag('p','jr-description',goodStorage?(savedAt?'最終記録　'+savedAt:'移動と物語の進行に合わせて記録します。'):'この端末ではブラウザを閉じると記録が消える場合があります。'));
+    node.append(auto);
+    const manual=section('手動セーブ');
+    manual.append(tag('p','jr-description',hasManual?(manualLabel||'手動セーブの記録があります。'):'手動セーブの記録はまだありません。'));
+    if(save)manual.append(rowButton('recordSave','現在の冒険をセーブ',null,'save',save));
+    if(hasManual&&load)manual.append(rowButton('recordLoad','手動セーブをロード',null,'load',load));
+    node.append(manual);
+    if(transfer)node.append(rowButton('recordTransfer','セーブデータの引き継ぎ','ファイルに書き出す・取り込む','save',transfer));
+    return node;
+  }
+  function settings({difficulty,audio,fxPreference,help,trial,returnTown,title}) {
+    const node=page('jr-settings');
+    if(difficulty)node.append(facts([['現在の難易度',modeName(difficulty)]]));
+    if(audio)node.append(rowButton('settingsAudio','サウンド設定',null,'sound',audio));
+    if(fxPreference)node.append(fxPreference());
+    if(help)node.append(rowButton('menuHelp','操作方法',null,'help',help));
+    if(trial)node.append(rowButton('trial','探索試作へ','星灯城跡のランダムダンジョン','steps',trial));
+    if(returnTown)node.append(rowButton('returnTown','物語に戻る',null,'home',returnTown));
+    if(title)node.append(rowButton('toTitle','タイトルへ',null,'home',title));
+    return node;
+  }
+  window.Journal=Object.freeze({home,party,starter,items,equipment,settings,record,memberPicker,itemTargets,skillRoster,skillDetail,townShortcuts});
+})();

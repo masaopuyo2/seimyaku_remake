@@ -1,0 +1,25 @@
+.quest-copy {
+  min-width: 0;
+}
+
+.story-lead:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin: 4px 0 0;
+  color: #e6c88f;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.story-lead-mark {
+  flex: none;
+  color: #f8d27d;
+  font-weight: 900;
+}
+
+@media (max-width: 720px), (max-height: 560px) and (orientation: landscape) {
+  .story-lead:not([hidden]) {
+    margin-top: 1px;
+  }
+}

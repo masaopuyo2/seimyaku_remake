@@ -1,0 +1,148 @@
+.r6-sound-page {
+  --sound-line: #506b68;
+  --sound-gold: #ebcc85;
+  display: grid;
+  gap: 12px;
+}
+
+.r6-sound-mix, .r6-sound-preview {
+  min-width: 0;
+  border: 1px solid var(--sound-line);
+  padding: 11px 12px;
+  background: #1a3337;
+}
+
+.r6-sound-page .r6-sound-section {
+  color: var(--sound-gold);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  margin: 0 0 9px;
+}
+
+.r6-sound-meter {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  padding-top: 5px;
+}
+
+.r6-sound-meter + .r6-sound-meter {
+  border-top: 1px solid #355256;
+}
+
+.r6-sound-meter label { font-weight: 650; }
+.r6-sound-meter output {
+  color: var(--sound-gold);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.r6-sound-meter input[type=range] {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.r6-sound-meter input[type=range]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 2px;
+  background: linear-gradient(to right,#ccb377 var(--level,0%), #4a6263 var(--level,0%));
+}
+
+.r6-sound-meter input[type=range]::-moz-range-track {
+  height: 6px;
+  border-radius: 2px;
+  background: linear-gradient(to right,#ccb377 var(--level,0%), #4a6263 var(--level,0%));
+}
+
+.r6-sound-meter input[type=range]::-webkit-slider-thumb {
+  width: 22px;
+  height: 25px;
+  margin-top: -9.5px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 2px solid #ead497;
+  border-radius: 4px;
+  background: #34524b;
+  box-shadow: inset 0 0 0 3px #253d3b;
+}
+
+.r6-sound-meter input[type=range]::-moz-range-thumb {
+  width: 18px;
+  height: 21px;
+  border: 2px solid #ead497;
+  border-radius: 4px;
+  background: #34524b;
+  box-shadow: inset 0 0 0 3px #253d3b;
+}
+
+.r6-sound-meter input[type=range]:focus-visible, .r6-sound-type select:focus-visible {
+  outline: 2px solid #ffdc94;
+  outline-offset: 2px;
+}
+
+.r6-sound-actions {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.r6-sound-page .r6-sound-button, .r6-sound-type select {
+  border: 1px solid #7d8e80;
+  border-radius: 3px;
+  padding: 7px 8px;
+  background: #25433f;
+  color: #f2ede0;
+  font: inherit;
+  line-height: 1.35;
+  min-height: 44px;
+}
+
+.r6-sound-page .r6-sound-button:hover { background: #30544b; }
+.r6-sound-page .r6-sound-button[aria-pressed=true] {
+  background: #ddc285;
+  border-color: #efd497;
+  color: #102728;
+  font-weight: 700;
+}
+
+.r6-sound-page .r6-sound-bgm-preview { width: 100%; }
+
+.r6-sound-type {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+
+.r6-sound-type select {
+  flex: 1 1 110px;
+  min-width: 0;
+  color-scheme: dark;
+}
+
+.r6-sound-page .r6-sound-status {
+  min-height: 19px;
+  margin-top: 6px;
+  color: #bdcdc3;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+@media (max-width: 400px) {
+  .r6-sound-page {gap: 8px;}
+  .r6-sound-mix, .r6-sound-preview {padding: 7px 9px;}
+  .r6-sound-page .r6-sound-section {margin-bottom: 5px;}
+}

@@ -1,0 +1,529 @@
+// Dungeon room dressing and its receipts. Loot is seeded independently of the map,
+// combat and encounter generators. The original item/weapon stock remains the ledger.
+window.FieldLoot = (() => {
+  'use strict';
+
+  const CAP=9999, TILE=16, GROUND_RATE=.003;
+  const UPPER_RATE=.02, VAULT_UPPER_RATE=.05;
+  const MASTER_WEAPON_RATE=.12;
+  const EARLIER_GROUND_RATES=Object.freeze({1:.02,2:.002,3:.002});
+  const FRAGMENT_RATES=Object.freeze({
+    ordinary:Object.freeze({ground:.025,chest:.08,upper:.15}),
+    fragment:Object.freeze({ground:.14,chest:.32,upper:.45})
+  });
+  const TUNING3_RATES=Object.freeze({
+    ordinary:Object.freeze({chest:.015,upper:.08}),
+    fragment:Object.freeze({chest:.07,upper:.16}),
+    ancient:.12
+  });
+  const mossMine=Object.freeze({
+    id:0, key:'moss-mine', level:1, levelSpan:2, unlock:-1, floors:5, rich:false, deep:false
+  });
+  const groundBase=[['salve',45],['tonic',30],['meat',20],['return',5]];
+  const chestBase=[['salve',13],['tonic',9],['meat',8],['return',5],['steak',28],['elixir',25],['prime',12]];
+  const vaultBase=[['salve',5],['tonic',4],['meat',4],['return',4],['steak',30],['elixir',30],['prime',23]];
+  const groundUpgrades=[
+    ['greatSalve',16,5],['steak',16,5],['groupSalve',8,8],['elixir',14,11],
+    ['panacea',10,14],['prime',16,18],['groupElixir',16,23]
+  ];
+  const chestUpgrades=[
+    ['greatSalve',3,5],['steak',7,5],['prime',12,5],['elixir',8,8],['panacea',4,14],['groupElixir',15,23]
+  ];
+  const seeds=Array.from({length:6},(_,i)=>'statSeed'+i);
+  const roomContents=new WeakMap();
+  const floorProfiles=new WeakMap();
+  const empty=Object.freeze({chests:Object.freeze([]),ground:Object.freeze([])});
+  const contents=room=>roomContents.get(room) || empty;
+
+  function rng(parts) {
+    let state=2166136261;
+    // A serialized tuple keeps string seeds with embedded separators unambiguous.
+    for (const unit of JSON.stringify(parts)) state=Math.imul(state^unit.charCodeAt(0),16777619);
+    return ()=>{
+      state=(state+0x6d2b79f5)>>>0;
+      let mixed=Math.imul(state^(state>>>15),state|1);
+      mixed^=mixed+Math.imul(mixed^(mixed>>>7),mixed|61);
+      return ((mixed^(mixed>>>14))>>>0)/4294967296;
+    };
+  }
+  const pick=(array,random)=>array[Math.floor(random()*array.length)];
+
+  function supplies(base,upgrades,level,extras=[]) {
+    return [...base,...upgrades.filter(([, ,from])=>level>=from).map(([id,weight,from])=>[id,weight*(level-from+1)/16]),
+      ...extras.filter(([id,weight])=>Object.hasOwn(BattleData.ITEMS,id) && Number.isFinite(weight) && weight>0)];
+  }
+  function weighted(table,random) {
+    let threshold=random()*table.reduce((sum,[,weight])=>sum+weight,0);
+    for(const [id,weight] of table){
+      threshold-=weight;
+      if(threshold<0)return id;
+    }
+    return table.at(-1)[0];
+  }
+  function groundReward(profile,random) {
+    const roll=profile.unlock>=BattleData.RANKS.indexOf('C') || profile.deep ? random() : 1;
+    if(roll<.05)return pick(seeds,random);
+    if(profile.unlock>=BattleData.RANKS.indexOf('B') && roll<.06)return 'royalMeat';
+    if(profile.deep && roll>=.06 && roll<.07)return 'revivalStone';
+    return weighted(supplies(groundBase,groundUpgrades,profile.level,profile.groundExtras),random);
+  }
+  function makeSite(floor,room,x,y,kind,item=null) {
+    return {id:[floor.floorNumber,room.id,x,y].join('/'),floorNumber:floor.floorNumber,roomId:room.id,x,y,kind,item};
+  }
+
+  const same=(point,x,y)=>point?.x===x && point?.y===y;
+  function upperChest(profile,seed,site,vault=false) {
+    return rng(['chest-grade',profile.key,String(seed),site.id])()<(vault ? VAULT_UPPER_RATE : UPPER_RATE);
+  }
+
+  function decorate(floor,seed,profile=mossMine,layout=4,{variant=null,upper=false,reserved=null}={}) {
+    const random=rng(['floor',profile.key,String(seed),floor.floorNumber]);
+    const positions=[];
+    const chestChoices=[];
+    for(const room of floor.rooms) {
+      roomContents.set(room,{chests:[],ground:[]});
+      const arrivals=Object.keys(room.exits).map(side=>window.Dungeon.arrival(room, opposite[side]));
+      for(let y=1;y<room.h-1;y++)for(let x=1;x<room.w-1;x++){
+        const tile=room.tiles[y][x];
+        const start=room.id===floor.startId;
+        if((tile!=='.' && tile!==',') || (start && same(floor.spawn,x,y)) ||
+          same(room.mineMark,x,y) || reserved?.(room,x,y))continue;
+        const candidate={room,x,y};
+        positions.push(candidate);
+        if(!arrivals.some(p=>same(p,x,y)) && (!start || Math.abs(floor.spawn.x-x)+Math.abs(floor.spawn.y-y)>=2)){
+          chestChoices.push(candidate);
+        }
+      }
+    }
+    // Keep the first chest's draw independent of the extra chest roll.
+    const vault=variant==='treasure', lucky=variant==='lucky', ancient=variant==='ancient';
+    let chestCount=1;
+    if(vault)chestCount=3;
+    else if(lucky)chestCount=2;
+    else if(profile.rich)chestCount=3;
+    else if(layout===1)chestCount=1+Number((profile.balanceId ?? profile.id)>=4 && random()<.2);
+    else {
+      const roll=rng(['chest-count',profile.key,String(seed),floor.floorNumber])();
+      chestCount=layout===2 ? 1+Number(roll<.5) : Number(roll>=.5)+Number(roll>=.9);
+    }
+    if(ancient)chestCount=0;
+    const groundRate=vault || ancient ? 0 : lucky ? GROUND_RATE*2 : EARLIER_GROUND_RATES[layout] ?? GROUND_RATE;
+    const used=new Set();
+    for(let i=0;i<chestCount && chestChoices.length;i++){
+      const displayIndex=vault ? chestChoices.findIndex(point=>point.room.id===floor.startId &&
+        point.y===5 && point.x===5+4*i) : -1;
+      const [point]=chestChoices.splice(displayIndex>=0 ? displayIndex : Math.floor(random()*chestChoices.length),1);
+      used.add(point);
+      const site=makeSite(floor,point.room,point.x,point.y,'chest');
+      if(vault || upper){
+        if(upperChest(profile,seed,site,vault))site.upper=true;
+        if(vault)site.vault=true;
+      }
+      contents(point.room).chests.push(Object.freeze(site));
+    }
+    for(const point of positions){
+      if(used.has(point) || random()>=groundRate)continue;
+      const item=groundReward(profile,random);
+      contents(point.room).ground.push(Object.freeze(makeSite(floor,point.room,point.x,point.y,'ground',item)));
+    }
+    for(const room of floor.rooms){
+      const {chests,ground}=contents(room);
+      Object.freeze(chests);Object.freeze(ground);Object.freeze(contents(room));
+    }
+    floorProfiles.set(floor,profile);
+    return floor;
+  }
+
+  const opposite={up:'down',right:'left',down:'up',left:'right'};
+  const offsets={up:[0,-1],right:[1,0],down:[0,1],left:[-1,0]};
+  function playerHere(game) {
+    return game?.area==='mine' && !game.motion && !game.script && Boolean(game.room && game.player);
+  }
+  function chestAt(game) {
+    if(!playerHere(game))return null;
+    const {x,y,dir}=game.player;
+    const [dx,dy]=offsets[dir] || [0,0];
+    const {chests}=contents(game.room);
+    return chests.find(site=>same(site,x+dx,y+dy)) || chests.find(site=>same(site,x,y)) || null;
+  }
+  function hasReceipt(run,site,key) {
+    return Boolean(site && run?.loot?.[key]?.includes(site.id));
+  }
+  function state(run) {
+    return run.loot ??= {version:1,opened:[],picked:[]};
+  }
+  function matchesProfile(run,profile) {
+    return profile && (profile.routeId===undefined || run.dungeonId===profile.routeId);
+  }
+
+  function awardItem(story,id) {
+    if(!Object.hasOwn(BattleData.ITEMS,id))return null;
+    const count=story.bag[id] ?? 0;
+    const amount=Number(count<CAP);
+    if(amount)story.bag[id]=count+amount;
+    const name=BattleData.ITEMS[id].name;
+    return {kind:'item',id,amount,name,capped:!amount};
+  }
+  function weaponPool(tier) {
+    return Object.keys(BattleData.WEAPONS).filter(id=>{
+      const weapon=BattleData.WEAPONS[id];
+      return weapon.perk && !weapon.rewardOnly && weapon.tier<=tier;
+    });
+  }
+  function availableWeapon(story,profile,floor,random) {
+    const level=profile.level+Math.floor((profile.levelSpan ?? 0)*(floor-1)/Math.max(1,profile.floors-1));
+    const levelTier=level>=34 ? 7 : level>=23 ? 5 : level>=11 ? 2 : 0;
+    const candidates=weaponPool(Math.max(levelTier,profile.unlock)).filter(id=>(story.weapons[id] ?? 0)<CAP);
+    return candidates.length ? pick(candidates,random) : null;
+  }
+
+  function chestSupplies(profile) {
+    return supplies(profile.rich ? vaultBase : chestBase,chestUpgrades,profile.level,profile.chestExtras);
+  }
+  function drawChest(story,profile,floor,random) {
+    const roll=random();
+    if(roll<.33){
+      return {kind:'gold',gain:Math.floor(20+15*random()+profile.level*1.7+5*floor)};
+    }
+    const lanternChance=profile.rich ? .006 : .001;
+    const mirrorChance=profile.rich ? .005 : .0015;
+    const itemRoll=roll-.33;
+    let item;
+    if(profile.unlock>=BattleData.RANKS.indexOf('B') && roll>=.50 && roll<.52)item='royalMeat';
+    else if(profile.deep && roll>=.52 && roll<.54)item='revivalStone';
+    else if(!story.bag.lantern && itemRoll<lanternChance)item='lantern';
+    else if(profile.id>=3 && itemRoll>=lanternChance && itemRoll<lanternChance+mirrorChance)item='mirror';
+    else if(roll>=(profile.rich ? .83 : .97)){
+      const id=availableWeapon(story,profile,floor,random);
+      if(id)return {kind:'weapon',id};
+    }
+    if(!item && profile.unlock>=BattleData.RANKS.indexOf('C') && roll>=.40 && roll<.50)item=pick(seeds,random);
+    if(!item)item=weighted(chestSupplies(profile),random);
+    return {kind:'item',id:item};
+  }
+  function receiveReward(story,outcome) {
+    if(outcome.kind==='gold'){
+      const amount=Math.min(outcome.gain,Number.MAX_SAFE_INTEGER-story.gold);
+      story.gold+=amount;
+      return {kind:'gold',amount,name:'G'};
+    }
+    if(outcome.kind==='weapon'){
+      const {id}=outcome, count=story.weapons[id] ?? 0;
+      if(count>=CAP)return {kind:'weapon',id,amount:0,name:BattleData.WEAPONS[id].name,capped:true};
+      story.weapons[id]=count+1;
+      return {kind:'weapon',id,amount:1,name:BattleData.WEAPONS[id].name};
+    }
+    return awardItem(story,outcome.id);
+  }
+
+  function fourthTuningRate(rank,fragment) {
+    const ranks=BattleData.RANKS;
+    const high=rank>=ranks.indexOf('S');
+    if(fragment)return high ? .05 : 0;
+    if(high)return .02;
+    return rank>=ranks.indexOf('D') ? .01 : 0;
+  }
+
+  function extraDrops(story,profile,seed,location,source) {
+    const system=window.Fragments;
+    if(profile.fragmentTutorial || !system?.unlocked(story))return [];
+    const rank=system.rewardRank(profile);
+    const fragment=Number.isInteger(profile.fragmentRank);
+    const family=fragment?'fragment':'ordinary';
+    const awards=[];
+    const fragmentRate=FRAGMENT_RATES[family][source] ?? 0;
+    if(fragmentRate){
+      const random=rng(['fragment-bonus',profile.key,String(seed),location]);
+      if(random()<fragmentRate){
+        const type=system.dropType(profile.theme ?? 'moss',random);
+        if(system.gain(story,type,rank)){
+          const material=system.TYPES.find(entry=>entry.id===type);
+          const name='星脈の断片（'+material.name+'・'+BattleData.RANKS[rank]+'級）';
+          awards.push({kind:'fragment',id:type,rank,amount:1,name,text:name+' ×1'});
+        }
+      }
+    }
+
+    const tuning3=source==='ancient'?TUNING3_RATES.ancient:TUNING3_RATES[family][source] ?? 0;
+    if(tuning3){
+      const tuning4=source==='upper'?fourthTuningRate(rank,fragment):0;
+      const chance=rng(['tuning-bonus',profile.key,String(seed),location])();
+      const id=chance<tuning4?'fragmentTuning4':chance<tuning4+tuning3?'fragmentTuning3':null;
+      const receipt=id && awardItem(story,id);
+      if(receipt?.amount)awards.push({...receipt,text:receipt.name+' ×'+receipt.amount});
+    }
+    return awards;
+  }
+
+  function withExtras(text,extras) {
+    return extras.length?text+' 追加で '+extras.map(award=>award.text).join('、')+' を獲得。':text;
+  }
+
+  const itemQuality=Object.freeze({
+    salve:1,tonic:1,meat:1,return:1.5,steak:2,greatSalve:2,groupSalve:2.5,
+    elixir:3,panacea:3,groupElixir:4,prime:4,royalMeat:5,revivalStone:6,mirror:7,lantern:8
+  });
+  function quality(outcome) {
+    if(outcome.kind==='gold')return 0;
+    if(outcome.kind==='weapon')return 4.5+BattleData.WEAPONS[outcome.id].tier/20;
+    if(seeds.includes(outcome.id))return 5.5;
+    return itemQuality[outcome.id] ?? 2;
+  }
+  function sampleChest(story,profile,floor,random,{upper=false,vault=false}={}) {
+    // Draw from the same eligible table, then rank the candidates. Only the
+    // selected receipt changes inventory. Ordinary chests retain one draw.
+    const draws=upper ? (vault ? 12 : 10) : vault ? 2 : 1;
+    let result=drawChest(story,profile,floor,random);
+    for(let i=1;i<draws;i++){
+      const candidate=drawChest(story,profile,floor,random);
+      if(quality(candidate)>quality(result))result=candidate;
+    }
+    return result;
+  }
+  function eventItem(story,profile,floor,random,includeSeeds) {
+    // Event slots grant an item, so gold and equipment do not compete for
+    // this slot. Preserve the source table's rare item gates.
+    for(let i=0;i<24;i++){
+      const reward=drawChest(story,profile,floor,random);
+      if(reward.kind==='item' && (includeSeeds || !seeds.includes(reward.id)) &&
+        (story.bag[reward.id] ?? 0)<CAP)return reward;
+    }
+    const allowed=chestSupplies(profile);
+    const remaining=allowed.filter(([id])=>(story.bag[id] ?? 0)<CAP);
+    return {kind:'item',id:weighted(remaining.length ? remaining : allowed,random)};
+  }
+  function eventRewards(story,route,floor,kind,seed,stage=0,layout=window.Mine?.LEGACY_LAYOUT ?? 4) {
+    const profile=route?.sourceId===0 ? mossMine : route?.definition ? {...route.definition,key:route.id} : null;
+    if(!story?.bag || !story.weapons || !profile || !Number.isInteger(floor) ||
+      floor<1 || floor>profile.floors || !['master','ancient'].includes(kind))return [];
+    const depth=route.engine?.contentFloor?.(floor,layout) ?? floor;
+    const random=rng(['event-payout',profile.key,String(seed),floor,kind,stage]);
+    const awards=[];
+    if(kind==='master' && random()<MASTER_WEAPON_RATE){
+      // Only weapon tiers already appropriate to the surveyed route qualify.
+      const pool=weaponPool(Math.max(0,profile.unlock));
+      const available=pool.filter(id=>(story.weapons[id] ?? 0)<CAP);
+      awards.push({kind:'weapon',id:pick(available.length ? available : pool,random)});
+    }else{
+      if(kind==='ancient'){
+        const remaining=seeds.filter(id=>(story.bag[id] ?? 0)<CAP);
+        const first=pick(remaining.length ? remaining : seeds,random);
+        const second=remaining.filter(id=>id!==first || (story.bag[id] ?? 0)<CAP-1);
+        awards.push({kind:'item',id:first},{kind:'item',id:pick(second.length ? second : seeds,random)});
+      }
+      awards.push(eventItem(story,profile,depth,random,kind!=='ancient'));
+    }
+    const receipts=awards.map(award=>{
+      const receipt=receiveReward(story,award);
+      return {...receipt,text:receipt.capped ? receipt.name+'（所持上限）' : receipt.name+' ×'+receipt.amount};
+    });
+    if(kind==='ancient')receipts.push(...extraDrops(story,profile,seed,[floor,stage],'ancient'));
+    return receipts;
+  }
+  function open(run,game,story) {
+    if(!story?.bag || !story.weapons || !run || game?.seed!==run.seed || game.paused)return null;
+    const site=chestAt(game);
+    const profile=floorProfiles.get(game.floor);
+    if(!site || !matchesProfile(run,profile) || hasReceipt(run,site,'opened'))return null;
+    const roll=rng(['chest',profile.key,String(run.seed),site.id]);
+    const depth=game.mapSystem?.contentFloor?.(site.floorNumber,game.lootLayout ?? Mine.LEGACY_LAYOUT) ?? site.floorNumber;
+    const reward=receiveReward(story,sampleChest(story,profile,depth,roll,site));
+    if(!reward)return null;
+    state(run).opened.push(site.id);
+    const label=site.upper ? '上位宝箱' : '宝箱';
+    const text=reward.kind==='gold' ? label+'から '+reward.amount.toLocaleString('ja-JP')+' G を手に入れた！'
+      : reward.capped ? '「'+reward.name+'」は所持上限で入手できなかった。'
+        : label+'から「'+reward.name+'」を手に入れた！';
+    const extras=extraDrops(story,profile,run.seed,site.id,site.upper?'upper':'chest');
+    return {...reward,site,text:withExtras(text,extras),...(extras.length?{extras}:{})};
+  }
+  function pickup(run,game,story) {
+    if(!story?.bag || !run || game?.seed!==run.seed || game.paused || !playerHere(game))return null;
+    const profile=floorProfiles.get(game.floor);
+    if(!matchesProfile(run,profile))return null;
+    const site=contents(game.room).ground.find(site=>same(site,game.player.x,game.player.y));
+    if(!site || hasReceipt(run,site,'picked'))return null;
+    const reward=awardItem(story,site.item);
+    if(!reward)return null;
+    if(!reward.amount)return {...reward,site,text:'「'+reward.name+'」は所持上限。その場に残した。'};
+    state(run).picked.push(site.id);
+    const extras=extraDrops(story,profile,run.seed,site.id,'ground');
+    return {...reward,site,text:withExtras('落とし物「'+reward.name+'」を拾った！',extras),...(extras.length?{extras}:{})};
+  }
+
+  function valid(run,world,maxFloors=mossMine.floors) {
+    if(run?.loot===undefined)return true;
+    const loot=run.loot;
+    if(!loot || loot.version!==1)return false;
+    const deepest=world?.floorNumber ?? maxFloors;
+    const validIds=(ids,limit)=>Array.isArray(ids) && ids.length<=limit && new Set(ids).size===ids.length && ids.every(id=>{
+      if(typeof id!=='string' || !/^([1-9]\d{0,2})\/(0|[1-9]\d{0,2})\/[1-9]\d{0,2}\/[1-9]\d{0,2}$/.test(id))return false;
+      const floor=Number(id.split('/',1)[0]);
+      return floor<=maxFloors && floor<=deepest;
+    });
+    return validIds(loot.opened,maxFloors*3) && validIds(loot.picked,maxFloors*4096) &&
+      (loot.guideFloor===undefined || (Number.isSafeInteger(loot.guideFloor) && loot.guideFloor>=1 &&
+        loot.guideFloor<maxFloors && loot.guideFloor<=deepest));
+  }
+
+  function guideRooms(game) {
+    const target=game.floor.stairRoomId;
+    const reached=new Map([[game.roomId,null]]);
+    const queue=[game.roomId];
+    for(let i=0;i<queue.length && !reached.has(target);i++){
+      for(const room of Object.values(game.floor.rooms[queue[i]].exits)){
+        if(reached.has(room))continue;
+        reached.set(room,queue[i]);
+        queue.push(room);
+      }
+    }
+    const route=new Set();
+    if(reached.has(target))for(let room=target;room!==null;room=reached.get(room))route.add(room);
+    return route;
+  }
+  function guide(run,game,story) {
+    if(!run || !story?.bag?.guideBranch || !playerHere(game) || game.seed!==run.seed ||
+        !matchesProfile(run,floorProfiles.get(game.floor)) ||
+        run.loot?.guideFloor===game.floorNumber || game.floor.rooms[game.floor.stairRoomId]?.mineMark?.id==='mineBoss' ||
+        !guideRooms(game).size)return false;
+    story.bag.guideBranch--;
+    state(run).guideFloor=game.floorNumber;
+    return true;
+  }
+  function hints(game,run,story) {
+    const lantern=Boolean(story?.bag?.lantern && run && game?.area==='mine');
+    const guiding=Boolean(game?.area==='mine' && run?.loot?.guideFloor===game.floorNumber);
+    const chestRooms=new Set();
+    if(lantern)for(const room of game.floor.rooms){
+      if(contents(room).chests.some(site=>!hasReceipt(run,site,'opened')))chestRooms.add(room.id);
+    }
+    const goalRoom=lantern || guiding ? game.floor.stairRoomId : null;
+    const goal=goalRoom===null ? null : game.floor.rooms[goalRoom]?.mineMark?.id==='mineBoss' ? 'boss' : 'stairs';
+    return {lantern,guideRooms:guiding ? guideRooms(game) : new Set(),chestRooms,goalRoom,goal};
+  }
+
+  const closed=[
+    '................','................','................','....dddddddd....','...daaaaaaaad...',
+    '..dahhhhhhaaad..','..dahaaaaadaa.d.','..daaaaaaaadadd.','..ddddgddddddd..','..dbbgHgddbbd...',
+    '..dbbbbbHdbbd...','..dbcbbcbbdbd...','..dcdddcddddd...','...ddddddddd....','....sssssssss...','................'
+  ];
+  const opened=[
+    '................','................','....dddddddd....','...daaaaaaadd...',
+    '..dhddaaaaaaad..','..daddddaaaad...','..dddddddddd....','..ddsssssddddd..',
+    '..ddssssssddbd..','..ddsssssddbd...','..dbbdbddbbbd...','..dbcbbcbbdbd...',
+    '..dcdddcddddd...','...ddddddddd....','....sssssssss...','................'
+  ];
+  const tones={d:'#29262b',a:'#976142',b:'#795039',c:'#b68145',h:'#d5a45e',H:'#ffdc91',g:'#eec26a',s:'#283c38'};
+  function sprite(ctx,pixels,x,y) {
+    for(let j=0;j<pixels.length;j++)for(let i=0;i<pixels[j].length;i++){
+      const color=tones[pixels[j][i]];
+      if(color){ctx.fillStyle=color;ctx.fillRect(x+i,y+j,1,1);}
+    }
+  }
+
+  const gold={d:'#261e25',g:'#c78336',G:'#f5c361',H:'#ffe4a1',W:'#fff9df'};
+  const phaseMs=250;
+  const burstMs=55;
+  const bursts=new WeakMap();
+
+  // All frames have a shared anchor. Adding a dark one-dot keyline keeps the
+  // four arms legible even against bright ice or the gold of nearby chests.
+  function outlinedStar(body) {
+    const at=(x,y)=>body[y]?.[x] ?? '.';
+    return Array.from({length:13},(_,y)=>Array.from({length:13},(_,x)=>{
+      const u=x-1,v=y-1;
+      const pixel=at(u,v);
+      if(pixel!=='.')return pixel;
+      return at(u-1,v)!=='.' || at(u+1,v)!=='.' || at(u,v-1)!=='.' || at(u,v+1)!=='.' ? 'd' : '.';
+    }).join(''));
+  }
+  const stars=[
+    [
+      '...........','.....g.....','.....G.....','.....H.....','....GHG....','.gGgHWHgGg.',
+      '....GHG....','.....G.....','.....g.....','...........','...........'
+    ],
+    [
+      '.....g.....','.....G.....','.....G.....','....GHG....','....HHH....','.gGGHWHGGg.',
+      '....GHG....','....gGg....','.....G.....','.....g.....','...........'
+    ],
+    [
+      '.....G.....','.....H.....','.....H.....','....GHG....','...GHHHG...','gGHHHWWHHGg',
+      '...GHWHG...','....GHG....','.....G.....','.....G.....','.....g.....'
+    ],
+    [
+      '...........','.....G.....','.....H.....','....GHG....','....HHH....','.gGGHWHGGg.',
+      '....GHG....','.....G.....','.....G.....','.....g.....','...........'
+    ]
+  ].map(outlinedStar);
+
+  function paintStar(ctx,pixels,x,y) {
+    for(let row=0;row<pixels.length;row++)for(let col=0;col<pixels[row].length;col++){
+      const color=gold[pixels[row][col]];
+      if(color){ctx.fillStyle=color;ctx.fillRect(x-6+col,y-6+row,1,1);}
+    }
+  }
+  const starFrame=time=>Math.floor(time/phaseMs)%stars.length;
+  const burstFrame=(burst,time)=>burst.started===null ? 0 : Math.max(0,Math.floor((time-burst.started)/burstMs));
+
+  function spark(room,site,time=null) {
+    const current=bursts.get(room) ?? [];
+    current.push({x:site.x,y:site.y,started:time});
+    bursts.set(room,current);
+  }
+
+  function animationStamp(room,run,time=performance.now()) {
+    const {ground,chests}=contents(room);
+    const glowing=ground.some(site=>!hasReceipt(run,site,'picked')) ||
+      chests.some(site=>site.upper && !hasReceipt(run,site,'opened'));
+    const glow=glowing ? starFrame(time)+1 : 0;
+    const pending=bursts.get(room);
+    if(!pending)return glow;
+    while(pending.length && burstFrame(pending[0],time)>=stars.length)pending.shift();
+    if(!pending.length){bursts.delete(room);return glow;}
+    return pending.reduce((stamp,burst)=>stamp*5+burstFrame(burst,time)+1,1)*5+glow;
+  }
+
+  function drawEffects(ctx,room,offsetX=0,offsetY=0,time=performance.now()) {
+    for(const burst of bursts.get(room) ?? []){
+      // Start when the field is visible, including a return from an encounter
+      // that began on the same step as the pickup.
+      burst.started ??= time;
+      const frame=burstFrame(burst,time);
+      if(frame>=stars.length)continue;
+      const x=offsetX+burst.x*TILE+8,y=offsetY+burst.y*TILE+9;
+      if(frame===0){paintStar(ctx,stars[2],x,y);continue;}
+      const distance=3+frame*2;
+      for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
+        const px=x+dx*distance,py=y+dy*distance;
+        ctx.fillStyle=gold.d;ctx.fillRect(px-1,py-1,3,3);
+        ctx.fillStyle=frame===1 ? gold.W : frame===2 ? gold.G : gold.g;
+        ctx.fillRect(px,py,1,1);
+        if(frame<3){
+          ctx.fillStyle=gold.H;ctx.fillRect(px-dx,py-dy,1,1);
+        }
+      }
+      if(frame===1){
+        ctx.fillStyle=gold.G;
+        ctx.fillRect(x-3,y-3,1,1);ctx.fillRect(x+3,y+3,1,1);
+      }
+    }
+  }
+
+  function draw(ctx,room,floorNumber,run,story,offsetX=0,offsetY=0,time=performance.now()) {
+    const items=contents(room);
+    for(const site of items.chests){
+      const openedAlready=site.floorNumber===floorNumber && hasReceipt(run,site,'opened');
+      const x=offsetX+site.x*TILE,y=offsetY+site.y*TILE;
+      if(site.upper && window.DungeonEventArt?.drawUpperChest)DungeonEventArt.drawUpperChest(ctx,x,y,openedAlready,time);
+      else sprite(ctx,openedAlready ? opened : closed,x,y);
+    }
+    for(const site of items.ground){
+      if(hasReceipt(run,site,'picked'))continue;
+      paintStar(ctx,stars[starFrame(time)],offsetX+site.x*TILE+8,offsetY+site.y*TILE+9);
+    }
+  }
+
+  return Object.freeze({mossMine,decorate,contents,chestAt,open,pickup,valid,guide,hints,draw,spark,animationStamp,drawEffects,
+    upperChest,sampleChest,eventRewards,
+    opened:(run,site)=>hasReceipt(run,site,'opened')});
+})();

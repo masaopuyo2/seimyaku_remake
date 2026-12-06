@@ -1,0 +1,486 @@
+(() => {
+  'use strict';
+
+  const { SPECIES: species, ELEMENTS: elements, TRAITS: traits, TACTICS: tactics, ACTIONS: actions,
+    SKILLS: skillTrees, ITEMS: items, WEAPONS: weapons, CAPS: caps, RANKS: ranks, SIZES: sizeNames } = window.BattleData;
+  const statKeys = ['hp', 'mp', 'atk', 'def', 'spd', 'wis'];
+  const statNames = ['HP', 'MP', '攻撃力', '守備力', '素早さ', '賢さ'];
+  const rankXPPercent = [85, 95, 100, 110, 125, 140, 150, 160, 180, 200];
+  const supply = Object.freeze({ meat: 4, salve: 4, tonic: 2, return: 2 });
+  const safeInt = (value, min = 0, max = Number.MAX_SAFE_INTEGER) =>
+    Number.isSafeInteger(value) && value >= min && value <= max;
+  const CAPACITY = 4;
+  const skillSlotsBySize = Object.freeze([null, 4, 5, 6, 7]);
+  const skillVersion = 1;
+  const skillCapacity = size => skillSlotsBySize[slotCost(size)] ?? null;
+
+  function slotCost(size) {
+    const slots = typeof size === 'string' ? sizeNames.indexOf(size) : size;
+    return safeInt(slots, 1, CAPACITY) ? slots : null;
+  }
+  const speciesSlots = id => slotCost(species[id]?.size);
+
+  // Preserve formation order. A legacy over-capacity save may have only one
+  // conscious member behind a full front row of fallen units. Retain that
+  // survivor so loading a settled turn cannot change the battle's outcome.
+  function fitFormation(units) {
+    const fitted = [];
+    let remaining = CAPACITY;
+    for (const unit of units) {
+      const cost = speciesSlots(unit.species);
+      if (cost !== null && cost <= remaining) {
+        fitted.push(unit);
+        remaining -= cost;
+      }
+    }
+    if (fitted.length === units.length || fitted.some(unit => unit.hp > 0)) return fitted;
+    const survivor = units.find(unit => unit.hp > 0 && speciesSlots(unit.species) !== null);
+    if (!survivor) return fitted;
+    remaining = CAPACITY - speciesSlots(survivor.species);
+    return units.filter(unit => {
+      if (unit === survivor) return true;
+      const cost = speciesSlots(unit.species);
+      if (cost === null || cost > remaining) return false;
+      remaining -= cost;
+      return true;
+    });
+  }
+
+  function activeParty(story, uids = story?.party) {
+    if (!Array.isArray(story?.roster) || !Array.isArray(uids)) return [];
+    const byUid = new Map(story.roster.map(mon => [mon.uid, mon]));
+    return fitFormation([...new Set(uids)].map(uid => byUid.get(uid)).filter(Boolean));
+  }
+  function partySlots(story) {
+    return activeParty(story).reduce((sum, mon) => sum + speciesSlots(mon.species), 0);
+  }
+  const partyLocations = new WeakMap();
+  function bindPartyLocation(story, canChangeHere) {
+    if (!story || typeof story!=='object' || typeof canChangeHere!=='function' || partyLocations.has(story)) return false;
+    partyLocations.set(story, canChangeHere);
+    return true;
+  }
+  function canArrangeParty(story) {
+    if (!Array.isArray(story?.roster)) return false;
+    // Only a live campaign has a world; detached previews and test teams do not.
+    const canChangeHere = partyLocations.get(story);
+    return !canChangeHere || canChangeHere()===true;
+  }
+  function assignParty(story, uids) {
+    if (!Array.isArray(story?.roster) || !Array.isArray(uids) || activeParty(story, uids).length !== uids.length) return false;
+    story.party = [...uids];
+    return true;
+  }
+  function setParty(story, uids) {
+    return Array.isArray(uids) && uids.length > 0 && canArrangeParty(story) && assignParty(story, uids);
+  }
+  const starters = Object.freeze([species[1], species[2], species[3]].map(def => Object.freeze({
+    id: def.id, name: def.name, label: def.name, elementId: def.element,
+    element: elements[def.element].name, description: def.desc,
+  })));
+
+  function newMonster(uid, id, lv = 1, plus = 0) {
+    if (speciesSlots(id) === null || !safeInt(uid) || !safeInt(lv, 1, 99) || !safeInt(plus)) return null;
+    const def = species[id];
+    const mon = {
+      uid, species: def.id, lv, plus, xp: 0, sp: 4 + (lv - 1) * 2, birth: null, swap: null,
+      parents: [], origin: null, weapon: null, tactic: def.tactic,
+      skills: [...new Set(def.skills)].map((skillId, index) => ({ id: skillId, points: index ? 0 : 3 })),
+    };
+    const stats = battleStats(mon);
+    mon.hp = stats.hp; mon.mp = stats.mp;
+    return mon;
+  }
+
+  function newStarter(id, uid = 1) {
+    if (!starters.some(row => row.id === id)) return null;
+    const mon = newMonster(uid, id);
+    mon.skills[1].points = 4;
+    mon.origin = 'audience';
+    return mon;
+  }
+
+  function enemyMonster(id, lv) {
+    const mon = newMonster(0, id, lv);
+    if (!mon) return null;
+    if (species[id].specialSkill) {
+      if (lv <= 7) {
+        mon.skills.shift();
+        mon.skills[0].points = 3;
+      } else {
+        mon.skills = [mon.skills[0], mon.skills.at(-1)];
+      }
+    }
+    mon.skills.forEach((row, index) => {
+      row.points = Math.min(skillTrees[row.id].legacyMax, row.points + Math.floor(mon.sp * (index === 0 ? .61 : .39)));
+      if (lv <= 7) row.points = Math.min(row.points, 8);
+    });
+    mon.sp = 0;
+    const stats = battleStats(mon);
+    mon.hp = stats.hp; mon.mp = stats.mp;
+    return mon;
+  }
+
+  function perksOf(mon) {
+    const perks = new Set(mon.skills.flatMap(row => skillTrees[row.id].tiers
+      .filter(tier => tier.points <= row.points).map(tier => tier.id)));
+    const perk = weapons[mon.weapon]?.perk;
+    if (perk) perks.add(perk);
+    return perks;
+  }
+
+  function traitsOf(mon) {
+    const result = [...species[mon.species].traits];
+    const swap = mon.swap;
+    if (swap && [0, 1].includes(swap.slot) && Object.hasOwn(traits, swap.trait) && !traits[swap.trait].size && !traits[swap.trait].owner) {
+      result[swap.slot] = swap.trait;
+      if (result[3] === swap.trait) result[3] = BattleData.summitTrait(species[mon.species].form, result);
+    }
+    return result;
+  }
+
+  function inheritedStats(mon) {
+    const def = species[mon.species], birth = mon.birth || def.base;
+    const levels = mon.lv - 1;
+    const growthSteps = levels * (.60 + .40 * levels / (levels + 16));
+    const growthBonus = mon.uid > 0 ? 1 + def.rank / 100 : 1;
+    return birth.map((value, i) => value + (mon.seedStats?.[i] ?? 0) + Math.floor(def.growth[i] * growthSteps * growthBonus));
+  }
+  function battleStats(mon, scale = 1) {
+    const values = inheritedStats(mon);
+    const perks = perksOf(mon), gear = weapons[mon.weapon]?.stats || {};
+    const bonuses = {hp:0, mp:0, atk:0, def:0, spd:0, wis:0};
+    for (const row of mon.skills) {
+      for (const tier of skillTrees[row.id].tiers) {
+        if (tier.points > row.points) break;
+        if (tier.origin === 'new' && tier.kind === 'stat') bonuses[tier.key] += tier.amount;
+      }
+    }
+    return Object.fromEntries(statKeys.map((id, i) => {
+      const passive = perks.has(id) ? [18, 12, 8, 8, 8, 8][i] : 0;
+      const extra = Math.min(BattleData.SKILL_STAT_CAPS[id], bonuses[id]);
+      return [id, Math.max(1, Math.floor((values[i] + passive + extra + (gear[id] || 0)) * scale))];
+    }));
+  }
+  function xpRequired(mon) {
+    const lv = mon.lv;
+    const base = 38 + 7 * lv + Math.floor(lv * lv * .065);
+    const growth = 1 + Math.min(.4, Math.max(0, lv - 5) * .04);
+    const late = 1 + Math.min(1.2, Math.max(0, lv - 10) * .022 + Math.max(0, lv - 20) * .017);
+    return Math.floor(Math.floor(base * growth * late) * rankXPPercent[species[mon.species].rank] / 100);
+  }
+  function levelCap(mon) {
+    let cap = 20;
+    for (const [plus, max] of caps) if (mon.plus >= plus) cap = max;
+    return Math.max(cap, mon.caughtLevel || 0);
+  }
+  function gainXP(mon, amount) {
+    if (!safeInt(amount) || !mon) return 0;
+    const oldLevel = mon.lv, old = battleStats(mon), cap = levelCap(mon);
+    mon.xp += amount;
+    while (mon.lv < cap && mon.xp >= xpRequired(mon)) {
+      mon.xp -= xpRequired(mon);
+      mon.lv++;
+      mon.sp += 2 + Number(mon.lv % 5 === 0);
+    }
+    if (mon.lv >= cap) mon.xp = 0;
+    if (mon.lv !== oldLevel) {
+      const after = battleStats(mon);
+      mon.hp = Math.min(after.hp, mon.hp + after.hp - old.hp);
+      mon.mp = Math.min(after.mp, mon.mp + after.mp - old.mp);
+    }
+    return mon.lv - oldLevel;
+  }
+
+  function spendSP(story, uid, skillId, amount = 1) {
+    const mon = story?.roster.find(row => row.uid === uid);
+    const skill = mon?.skills.find(row => row.id === skillId);
+    if (!skill || !safeInt(amount, 1) || mon.sp < amount || amount > skillTrees[skillId].max - skill.points) return false;
+    const before = battleStats(mon);
+    skill.points += amount;
+    mon.sp -= amount;
+    if (mon.hp > 0) {
+      const after = battleStats(mon);
+      mon.hp += after.hp - before.hp;
+      mon.mp += after.mp - before.mp;
+    }
+    return true;
+  }
+
+  function swapReserveSkill(story, uid, activeId, reserveId) {
+    const mon = story?.roster.find(member => member.uid === uid);
+    if (!mon || !Array.isArray(mon.reserveSkills) || activeId === reserveId) return false;
+    const ai = mon.skills.findIndex(skill => skill.id === activeId);
+    const ri = mon.reserveSkills.findIndex(skill => skill.id === reserveId);
+    if (ai < 0 || ri < 0) return false;
+    [mon.skills[ai], mon.reserveSkills[ri]] = [mon.reserveSkills[ri], mon.skills[ai]];
+    const stats = battleStats(mon);
+    // Changing schools is free; cycling HP/MP passives must not refill either gauge.
+    mon.hp = Math.min(mon.hp, stats.hp);
+    mon.mp = Math.min(mon.mp, stats.mp);
+    return true;
+  }
+
+  function moveView(id, source) {
+    const action = actions[id];
+    return {id, source, name: action.name, description: action.desc, mp: action.mp, kind: action.kind};
+  }
+
+  const specificWardDescriptions = {
+    weak:'守備低下を受けにくくなる。', poison:'毒にかかりにくくなる。',
+    stun:'ひるみにくくなる。', paralysis:'麻痺しにくくなる。', freeze:'凍結しにくくなる。'
+  };
+  function passiveView(tier, tree) {
+    const [id, key] = tier.id.split(':');
+    if (tier.kind === 'element_resist') {
+      const element = elements[key].name;
+      const stronger = id === 'elemWard' && tree.tiers.some(node => node.id === 'res:' + key);
+      return {
+        name: stronger ? element + '耐性強化' : tier.label,
+        description: element + '属性の攻撃を' + (stronger ? 'さらに' : id === 'elemWard' ? '少し' : '') + '軽減する。'
+      };
+    }
+    if (tier.kind === 'status_resist') {
+      return {name:tier.label, description:id === 'statusRes'
+        ? '毒や麻痺などの状態異常にかかりにくくなる。' : specificWardDescriptions[key]};
+    }
+    return {name:tier.label, description:tier.label};
+  }
+
+  function skillView(row) {
+    const tree = skillTrees[row.id];
+    const tiers = tree.tiers.map(tier => {
+      const action = tier.kind === 'action' ? actions[tier.id] : null;
+      const text = action ? {name:action.name, description:action.desc} : passiveView(tier,tree);
+      return {id: tier.id, kind: tier.kind, points: tier.points, learned: row.points >= tier.points,
+        ...text, mp: action?.mp ?? null, source: tree.name};
+    });
+    return {id: row.id, name: tree.name, category: tree.category, unique: tree.unique, points: row.points, max: tree.max, tiers};
+  }
+  function details(mon) {
+    if (!mon || !Object.hasOwn(species, mon.species)) return null;
+    const def = species[mon.species];
+    const stats = battleStats(mon), required = xpRequired(mon), cap = levelCap(mon);
+    const tactic = tactics[mon.tactic], skills = mon.skills.map(skillView);
+    const moves = [moveView('hit', '基本行動')];
+    for (const tree of skills) {
+      for (const tier of tree.tiers) {
+        if (tier.learned && tier.kind === 'action' && !moves.some(move => move.id === tier.id)) {
+          moves.push(moveView(tier.id, tree.name));
+        }
+      }
+    }
+    moves.push(moveView('guard', '基本行動'));
+    return {
+      uid: mon.uid, speciesId: def.id, name: mon.nickname || def.name, speciesName: def.name,
+      description: def.desc, rank: ranks[def.rank], family: def.family, size: sizeNames[def.size],
+      slots: speciesSlots(def.id), element: elements[def.element].name, elementId: def.element, level: mon.lv, levelCap: cap,
+      plus: mon.plus, xp: mon.xp, xpRequired: required, xpRemaining: mon.lv < cap ? Math.max(0, required - mon.xp) : 0,
+      hp: mon.hp, maxHp: stats.hp, mp: mon.mp, maxMp: stats.mp, stats,
+      tactic: {id: mon.tactic, name: tactic.name, description: tactic.desc},
+      traits: traitsOf(mon).map(id => ({id, name: traits[id].name, description: traits[id].desc,
+        kind: traits[id].owner ? '固有特性' : traits[id].size ? 'サイズ特性' : '通常特性'})),
+      skills, skillCapacity: skillCapacity(def.size), reserveSkills: (mon.reserveSkills || []).map(skillView), moves, sp: mon.sp, weapon: mon.weapon ? { id: mon.weapon, name: weapons[mon.weapon].name,
+        description: weapons[mon.weapon].effect || Object.entries(weapons[mon.weapon].stats).map(([key, value]) =>
+          statNames[statKeys.indexOf(key)] + ' +' + value).join(' ／ ') } : null, parents: [...mon.parents],
+      growthSpecialties: def.specialties.map(index => statNames[index]),
+    };
+  }
+
+  function preview(id) {
+    return Object.hasOwn(species, id) ? details(newStarter(id)) : null;
+  }
+  function members(story) {
+    return activeParty(story).map(details);
+  }
+  function inventory(story) {
+    return Object.entries(items).filter(([id]) => (story?.bag[id] || 0) > 0).map(([id, item]) => ({
+      id, name: item.name, description: item.desc, icon: item.icon, count: story.bag[id], kind: item.kind,
+    }));
+  }
+
+  function emptyParty() {
+    return { skillVersion, roster: [], party: [], nextUid: 1, weapons: {}, losses: [], starterLost: false,
+      starterUid: null, breedingHistory: [], observed: [], owned: [] };
+  }
+  function observe(story, speciesId, acquired = false) {
+    const observed = story.observed ??= [];
+    if (!observed.includes(speciesId)) observed.push(speciesId);
+    if (acquired) {
+      const owned = story.owned ??= [];
+      if (!owned.includes(speciesId)) owned.push(speciesId);
+    }
+  }
+  function grant(story, id) {
+    if (story.starterId !== null || story.roster.some(mon => mon.origin === 'audience')) return false;
+    const mon = newStarter(id, story.nextUid);
+    if (!mon) return false;
+    const bag = { ...story.bag };
+    for (const [item, count] of Object.entries(supply)) bag[item] = Math.min(9999, (bag[item] || 0) + count);
+    const party = activeParty(story).map(member => member.uid);
+    Object.assign(story, { starterId: id, starterUid: mon.uid, bag, nextUid: mon.uid + 1, roster: [...story.roster, mon], party });
+    observe(story, id, true);
+    assignParty(story, [...party, mon.uid]);
+    return true;
+  }
+
+  function lose(story, uid, place = '苔灯りの坑道') {
+    if (story.difficultyId !== 'iron') return false;
+    const mon = story.roster.find(member => member.uid === uid);
+    if (!mon) return false;
+    const record = { uid, species: mon.species, place, origin: mon.origin };
+    if (mon.nickname) record.nickname = mon.nickname;
+    story.roster = story.roster.filter(member => member !== mon);
+    story.party = activeParty(story).map(member => member.uid);
+    story.losses = [...(story.losses || []), record].slice(-60);
+    if (mon.origin === 'audience') story.starterLost = true;
+    return true;
+  }
+
+  function rescue(story) {
+    if (!story?.starterId || story.roster.length) return null;
+    const mon = newMonster(story.nextUid, 4, 1);
+    mon.origin = 'lighthouse';
+    story.nextUid++;
+    story.roster.push(mon);
+    observe(story, mon.species, true);
+    assignParty(story, [mon.uid]);
+    story.bag.return = Math.min(9999, (story.bag.return || 0) + 1);
+    story.bag.salve = Math.min(9999, (story.bag.salve || 0) + 2);
+    return mon;
+  }
+
+  function validMember(mon, legacy) {
+    if (!mon || !safeInt(mon.uid, 1) || !safeInt(mon.species, 1) || speciesSlots(mon.species) === null) return false;
+    if (!safeInt(mon.plus) || !safeInt(mon.lv, 1, levelCap(mon)) || !safeInt(mon.xp) || !safeInt(mon.sp)) return false;
+    if (!Object.hasOwn(tactics, mon.tactic) || !Array.isArray(mon.skills) || !mon.skills.length) return false;
+    const reserve = mon.reserveSkills ?? [];
+    const capacity = skillCapacity(species[mon.species].size);
+    if (!Array.isArray(reserve) || (legacy ? reserve.length > 0 : mon.skills.length > capacity)) return false;
+    const rows = mon.skills.concat(reserve);
+    if (new Set(rows.map(row => row?.id)).size !== rows.length || !rows.every(row =>
+      row && typeof row.id === 'string' && Object.hasOwn(skillTrees, row.id) &&
+      safeInt(row.points, 0, legacy ? skillTrees[row.id].legacyMax : skillTrees[row.id].max))) return false;
+    const sixStats = list => Array.isArray(list) && list.length === 6 && list.every(value => safeInt(value));
+    if ((mon.birth != null && !sixStats(mon.birth)) || (mon.seedStats != null && !sixStats(mon.seedStats))) return false;
+    const stats = battleStats(mon);
+    return safeInt(mon.hp, 0, stats.hp) && safeInt(mon.mp, 0, stats.mp) &&
+      Array.isArray(mon.parents) && mon.parents.every(uid => safeInt(uid, 1)) && (mon.weapon === null || Object.hasOwn(weapons, mon.weapon));
+  }
+  function restoreSkillTransfer(transfer, record) {
+    const native = transfer?.native;
+    if (transfer?.version !== 1 || !native || native.id !== species[record.child.species].skills[0] ||
+        !safeInt(native.minimum, 0, skillTrees[native.id].max) ||
+        !Array.isArray(transfer.from) || transfer.from.length !== 2) return null;
+    for (const [index, grant] of transfer.from.entries()) {
+      if (grant === null) continue;
+      if (!grant || grant.parentUid !== record.parents[index].uid || !Object.hasOwn(skillTrees, grant.id) ||
+          !skillTrees[grant.id].unique || !safeInt(grant.parentSP, 0, skillTrees[grant.id].max) ||
+          !safeInt(grant.ratePercent, 0, 100)) return null;
+    }
+    if (transfer.request !== undefined && (typeof transfer.request !== 'string' || transfer.request.length > 2048)) return null;
+    return {version: 1, ...(transfer.request !== undefined ? {request:transfer.request} : {}),
+      native: {id: native.id, minimum: native.minimum},
+      from: transfer.from.map(grant => grant && ({parentUid: grant.parentUid, id: grant.id,
+        parentSP: grant.parentSP, ratePercent: grant.ratePercent}))};
+  }
+  function restoreBreedingHistory(raw, nextUid) {
+    const valid = row => row && safeInt(row.uid, 1, nextUid - 1) && safeInt(row.species, 1) &&
+      Object.hasOwn(species, row.species) && safeInt(row.lv, 1, 99) && safeInt(row.plus);
+    const snapshot = row => ({uid: row.uid, species: row.species, lv: row.lv, plus: row.plus,
+      ...(typeof row.nickname === 'string' && row.nickname ? {nickname: row.nickname} : {})});
+    const result = [], recorded = new Set();
+    const routeTags = ['rank1', 'rank2', 'body', 'special'];
+    for (const row of Array.isArray(raw) ? raw : []) {
+      if (!valid(row?.child) || row.child.lv !== 1 || recorded.has(row.child.uid) ||
+          !Array.isArray(row.parents) || row.parents.length !== 2 || !row.parents.every(valid)) continue;
+      const [a, b] = row.parents;
+      if (a.uid === b.uid || a.uid >= row.child.uid || b.uid >= row.child.uid) continue;
+      const record = {child: snapshot(row.child), parents: row.parents.map(snapshot), special: row.special === true};
+      // Earlier saves stored only the original special flag. Preserve the
+      // actual route labels, when recorded, without inferring other routes.
+      if (Array.isArray(row.tags)) {
+        const tags = routeTags.filter(tag => row.tags.includes(tag));
+        if (tags.length) record.tags = tags;
+      }
+      if (routeTags.includes(row.source) && (!record.tags || record.tags.includes(row.source))) record.source = row.source;
+      if (row.skillTransfer !== undefined) {
+        record.skillTransfer = restoreSkillTransfer(row.skillTransfer, record);
+        if (!record.skillTransfer) return null;
+      }
+      result.push(record);
+      recorded.add(row.child.uid);
+    }
+    return result;
+  }
+  function restoreParty(story) {
+    if (story.version === 1 && !Object.hasOwn(story, 'roster')) {
+      // Phase two saved the receipt and bag but didn't have a roster. Rebuild
+      // the already received individual without paying the reward a second time.
+      const party = emptyParty();
+      if (story.starterId !== null) {
+        const starter = newStarter(story.starterId);
+        party.roster = [starter]; party.party = [starter.uid]; party.nextUid = starter.uid + 1;
+        party.starterUid = starter.uid;
+        observe(party, starter.species, true);
+      }
+      return party;
+    }
+    const legacy = story.skillVersion === undefined;
+    if (!legacy && story.skillVersion !== skillVersion) return null;
+    if (!Array.isArray(story.roster) || !story.roster.every(mon => validMember(mon, legacy)) || !Array.isArray(story.party) ||
+        !safeInt(story.nextUid, 1) || !story.weapons || typeof story.weapons !== 'object' || Array.isArray(story.weapons)) return null;
+    const ids = new Set(story.roster.map(mon => mon.uid));
+    if (ids.size !== story.roster.length || story.roster.some(mon => mon.uid >= story.nextUid) ||
+        new Set(story.party).size !== story.party.length || !story.party.every(id => ids.has(id))) return null;
+    if (!Object.entries(story.weapons).every(([id, count]) => Object.hasOwn(weapons, id) && safeInt(count, 0, 9999))) return null;
+    const losses = story.losses ?? [];
+    if (!Array.isArray(losses) || losses.length > 60 ||
+        !losses.every(row => row && safeInt(row.uid, 1, story.nextUid - 1) && !ids.has(row.uid) &&
+          Object.hasOwn(species, row.species) && typeof row.place === 'string') ||
+        (story.difficultyId !== 'iron' && losses.length)) return null;
+    const starterLost = story.starterLost ?? false;
+    if (typeof starterLost !== 'boolean' || (starterLost && (story.difficultyId !== 'iron' || !story.starterId))) return null;
+    const gifts = story.roster.filter(mon => mon.origin === 'audience');
+    const breedingHistory = restoreBreedingHistory(story.breedingHistory, story.nextUid);
+    if (!breedingHistory) return null;
+    const starterUid = story.starterUid ?? gifts[0]?.uid ?? losses.find(row => row.origin === 'audience')?.uid ??
+      (story.starterId === null ? null : 1);
+    if (story.starterId === null ? starterUid !== null : !safeInt(starterUid, 1, story.nextUid - 1)) return null;
+    const starterBred = breedingHistory.some(row => row.parents.some(parent =>
+      parent.uid === starterUid && parent.species === story.starterId));
+    if (story.starterId === null || starterLost || starterBred) {
+      if (gifts.length) return null;
+    } else if (gifts.length !== 1 || gifts[0].species !== story.starterId || gifts[0].uid !== starterUid) return null;
+    // Older saves recorded individuals and iron-mode losses, but no discovery lists.
+    // Recover documented ownership only, including parents no longer in the roster.
+    const validIds = ids => Array.isArray(ids) ? ids.filter(id => safeInt(id, 1) && Object.hasOwn(species, id)) : [];
+    const owned = new Set(validIds(story.owned));
+    if (story.starterId !== null) owned.add(story.starterId);
+    for (const mon of [...story.roster, ...losses]) owned.add(mon.species);
+    for (const row of breedingHistory) {
+      for (const parent of row.parents) owned.add(parent.species);
+      owned.add(row.child.species);
+    }
+    const roster = JSON.parse(JSON.stringify(story.roster));
+    if (legacy) {
+      for (const mon of roster) {
+        const capacity = skillCapacity(species[mon.species].size);
+        if (mon.skills.length <= capacity) continue;
+        mon.reserveSkills = mon.skills.splice(capacity);
+        const stats = battleStats(mon);
+        mon.hp = Math.min(mon.hp, stats.hp);
+        mon.mp = Math.min(mon.mp, stats.mp);
+      }
+    }
+    return { skillVersion, roster, party: activeParty(story).map(mon => mon.uid), nextUid: story.nextUid,
+      weapons: { ...story.weapons }, losses: losses.map(row => ({...row})), starterLost, starterUid, breedingHistory,
+      owned: [...owned], observed: [...new Set([...validIds(story.observed), ...owned])] };
+  }
+
+  window.Companions = Object.freeze({ CAPACITY, slotCost, speciesSlots, skillCapacity, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
+    bindPartyLocation, canArrangeParty,
+    starters, starterBag: supply, preview, details, members, inventory,
+    emptyParty, restoreParty, observe, grant, newMonster, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,
+    perksOf, traitsOf, xpRequired, levelCap, gainXP, spendSP, lose, rescue });
+})();
