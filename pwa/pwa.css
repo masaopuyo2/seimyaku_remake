@@ -1,0 +1,15 @@
+#pwaPanel { margin:12px 0; }
+#pwaPanel:not([hidden]) {
+  display:grid;
+  gap:8px;
+  padding:10px 12px;
+  border:1px solid #56675d;
+  background:#15292e;
+  color:#e1e3ce;
+  font-size:.875rem;
+}
+#pwaPanel p { margin:0; }
+#pwaPanel progress { width:100%;accent-color:#e3c690; }
+#pwaPanel .pwa-actions { display:flex;gap:7px;flex-wrap:wrap; }
+#pwaPanel .pwa-actions button { min-height:44px; }
+#pwaUpdate { color:#f2d197; }

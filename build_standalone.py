@@ -37,6 +37,7 @@ def attribute(tag, name):
 
 def build(folder):
     html = (folder / 'index.html').read_text(encoding='utf-8')
+    html = re.sub(r'<!-- pwa:start -->.*?<!-- pwa:end -->\n?', '', html, flags=FLAGS)
 
     def style(match):
         tag = match.group(0)
