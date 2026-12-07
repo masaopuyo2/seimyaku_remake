@@ -35,7 +35,43 @@ window.NpcMarkers = (() => {
     ' kaaaaaaaaaak',
     '  kkkkkkkkkk '
   ];
-  const shapes = {event,reward};
+  const journal = [
+    '      g      ',
+    '     ghg     ',
+    '      g      ',
+    '             ',
+    ' kkk     kkk ',
+    'khhhkk kkccck',
+    'khehhkkkhhhck',
+    'khhhhkkkhhehk',
+    'khehhkkkhhhhk',
+    'khhhhkkkhhehk',
+    ' kkkhkkkhkkk ',
+    '    kkkk     '
+  ];
+  const sign = [
+    ' kkkkkkk ',
+    'ktttttttk',
+    'kthhhettk',
+    'ktttttttk',
+    'kthhetttk',
+    ' kkkkkkk ',
+    '    k    ',
+    '    k    '
+  ];
+  const guide = [
+    '    k    ',
+    '   khk   ',
+    '  khthk  ',
+    ' khtcthk ',
+    'khtcccthk',
+    ' khtcthk ',
+    '  khthk  ',
+    '   khk   ',
+    '    k    '
+  ];
+  Object.assign(palette,{t:'#416f6d',c:'#a4d4bf',e:'#8e865e'});
+  const shapes = {event,reward,journal,sign,guide};
   const clamp = (value, low, high) => Math.max(low,Math.min(value,high));
 
   // A wide furnishing can remain visible with its center outside the camera.

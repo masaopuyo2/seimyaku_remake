@@ -1,7 +1,7 @@
 // The recipe book and the workshop share the existing special-route permissions.
 window.BreedingGuide = (() => {
   'use strict';
-  const {SPECIES, RANKS, RECIPES} = BattleData;
+  const {SPECIES, RANKS, SIZES, RECIPES} = BattleData;
   const unknown = '？？？？';
   const specialParents = new Map();
   for (const [a,b,child] of RECIPES) {
@@ -98,11 +98,7 @@ window.BreedingGuide = (() => {
 
   function knowsSpecial(story,a,b,child,earnedHint=clues.parts) {
     if(!specialParents.get(a)?.some(entry=>entry.partner===b && entry.child===child))return false;
-    const recorded=story.breedingHistory?.some(record=>{
-      if(record.special!==true || record.child?.species!==child || record.parents?.length!==2)return false;
-      const [first,second]=record.parents;
-      return (first.species===a && second.species===b) || (first.species===b && second.species===a);
-    });
+    const recorded=SpecialBreedingRecipes.completedRecipes(story).has(a<=b?a+':'+b+':'+child:b+':'+a+':'+child);
     return Boolean(recorded || earnedHint(story,a,b,child)?.child===true ||
       (a!==b && earnedHint(story,b,a,child)?.child===true));
   }
@@ -115,7 +111,7 @@ window.BreedingGuide = (() => {
   }
 
   const title='特殊配合の手引き';
-  const stateLabels={paired:'素材がそろった',lead:'手がかり',hint:'手がかり',completed:'作成済み'};
+  const stateLabels={paired:'素材がそろった',hint:'手がかり',completed:'作成済み'};
   const priority=recipe=>recipe.state==='completed'?2:recipe.ready?0:1;
   const displayName=id=>id===null?unknown:SPECIES[id].name;
 
@@ -131,6 +127,7 @@ window.BreedingGuide = (() => {
     const orderedNames=new Intl.Collator('ja');
     let selectedTab=null;
     let focusedRecipe=null;
+    let selectedMaterial='';
 
     function portrait(id) {
       const frame=element('span','br-guide-portrait');
@@ -199,7 +196,8 @@ window.BreedingGuide = (() => {
       const copy=element('div');
       const name=element('h3','',displayName(entry.child));
       if(entry.child!==null)name.dataset.guideChild=entry.child;
-      const caption=entry.child===null ? '完成先は未公開' : '完成モンスター · '+RANKS[entry.rank]+'ランク';
+      const caption=entry.child===null ? '完成先は未公開' :
+        RANKS[entry.rank]+'ランク · '+SIZES[SPECIES[entry.child].size]+'サイズ';
       copy.append(element('span','br-guide-label',caption),name);
       result.append(portrait(entry.child),copy);
       body.append(result,element('h3','br-guide-material-title','必要な素材'));
@@ -251,44 +249,86 @@ window.BreedingGuide = (() => {
       }
     }
 
+    function materialInquiry() {
+      const held=[...new Set((story.roster ?? []).map(member=>member?.species))].filter(id=>SPECIES[id]);
+      if(!held.length)return null;
+      held.sort((a,b)=>orderedNames.compare(displayName(a),displayName(b)));
+      const details=element('details','br-guide-route');
+      const heading=element('summary','br-guide-material-title','所持素材から手がかりを探す');
+      const label=element('label','br-label','所持している魔物');
+      const picker=element('select','br-select');
+      picker.id='guide-material';
+      const placeholder=element('option','','素材を選ぶ');
+      placeholder.value='';
+      picker.append(placeholder);
+      for(const id of held){
+        const option=element('option','',displayName(id));
+        option.value=String(id);
+        picker.append(option);
+      }
+      const answer=element('p','br-guide-empty');
+      answer.setAttribute('role','status');
+      function update(){
+        selectedMaterial=picker.value;
+        answer.hidden=!selectedMaterial;
+        if(!selectedMaterial){answer.textContent='';return;}
+        answer.textContent=SpecialBreedingRecipes.hasMaterialLead(story,Number(selectedMaterial),earnedHint) ?
+          'この魔物を素材に使う特殊配合があります。もう一方の素材はまだ記録されていません。' :
+          'この魔物で新たに調べられる手がかりはありません。';
+      }
+      picker.value=selectedMaterial;
+      picker.onchange=update;
+      details.open=Boolean(picker.value);
+      update();
+      label.append(picker);
+      details.append(heading,label,answer);
+      return details;
+    }
+
     function renderList() {
       const body=element('div','jr-page br-page br-guide-page');
+      const recipes=SpecialBreedingRecipes.rows(story,earnedHint);
+      const ranks=new Set(recipes.map(recipe=>recipe.rank));
+      const groups=RANKS.flatMap((name,rank)=>ranks.has(rank)?[{name,rank}]:[]);
+      if(ranks.has(null))groups.push({name:'手がかり',rank:null});
+      if(groups.length)renderTabs(body,recipes,groups);
+      else body.append(element('p','br-guide-empty','記録済みの特殊配合はありません。'));
+      const inquiry=materialInquiry();
+      if(inquiry)body.append(inquiry);
+      const footer=back?{id:'guide-back',label:'戻る',stay:true,run:back}:{label:'閉じる'};
+      show('breed-guide',title,body,[footer],back);
+      if(focusedRecipe!==null)body.querySelector('[data-guide-recipe="'+focusedRecipe+'"]')?.focus();
+    }
+
+    function renderTabs(body,recipes,groups) {
       const bar=element('div','br-guide-tabs');
       bar.setAttribute('role','tablist');
-      bar.setAttribute('aria-label','特殊配合の表示分類');
+      bar.setAttribute('aria-label','記録済みの特殊配合の分類');
       const panel=element('div','br-guide-results');
       panel.id='br-guide-results';
       panel.setAttribute('role','tabpanel');
       panel.tabIndex=0;
-      const recipes=SpecialBreedingRecipes.rows(story,earnedHint);
-      const sections=[...RANKS,'手がかり'];
-      const leadsIndex=RANKS.length;
-      const tabs=sections.map((name,index)=>{
+      const tabs=groups.map(({name,rank},index)=>{
         const tab=element('button','br-guide-tab',name);
         tab.type='button';
         tab.id='br-guide-tab-'+index;
-        if(index===leadsIndex)tab.dataset.guideClues='';
+        if(rank===null)tab.dataset.guideClues='';
         else tab.dataset.guideRank=name;
         tab.setAttribute('role','tab');
-        tab.setAttribute('aria-label',index===leadsIndex ? name : name+'ランク');
+        tab.setAttribute('aria-label',rank===null ? name : name+'ランク');
         tab.setAttribute('aria-controls',panel.id);
-        tab.onclick=()=>{
-          focusedRecipe=null;
-          selectTab(index);
-        };
+        tab.onclick=()=>{focusedRecipe=null;selectTab(index);};
         return tab;
       });
-      function selectTab(index) {
-        selectedTab=index;
+      function selectTab(index){
+        const {rank}=groups[index];
+        selectedTab=rank===null ? 'clues' : rank;
         tabs.forEach((tab,i)=>{
-          const active=i===index;
-          tab.setAttribute('aria-selected',String(active));
-          tab.tabIndex=active?0:-1;
+          tab.setAttribute('aria-selected',String(i===index));
+          tab.tabIndex=i===index?0:-1;
         });
         panel.setAttribute('aria-labelledby',tabs[index].id);
-        const shown=index===leadsIndex ? recipes.filter(recipe=>recipe.child===null) :
-          recipes.filter(recipe=>recipe.child!==null && recipe.rank===index);
-        renderRank(panel,shown);
+        renderRank(panel,recipes.filter(recipe=>recipe.rank===rank));
         if(body.parentElement)body.parentElement.scrollTop=0;
       }
       bar.onkeydown=event=>{
@@ -306,10 +346,9 @@ window.BreedingGuide = (() => {
       };
       bar.append(...tabs);
       body.append(bar,panel);
-      selectTab(selectedTab ?? (recipes.some(recipe=>recipe.child===null) ? leadsIndex : 0));
-      const footer=back?{id:'guide-back',label:'戻る',stay:true,run:back}:{label:'閉じる'};
-      show('breed-guide',title,body,[footer],back);
-      if(focusedRecipe!==null)body.querySelector('[data-guide-recipe="'+focusedRecipe+'"]')?.focus();
+      const selected=groups.findIndex(({rank})=>selectedTab===(rank===null?'clues':rank));
+      const defaultTab=groups.findIndex(({rank})=>rank===null);
+      selectTab(selected>=0 ? selected : Math.max(0,defaultTab));
     }
 
     renderList();

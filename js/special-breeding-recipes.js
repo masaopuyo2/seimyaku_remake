@@ -26,6 +26,16 @@ window.SpecialBreedingRecipes = (() => {
     return completed;
   }
 
+  function hasMaterialLead(story,species,earnedHint=()=>null) {
+    if(!asArray(story?.roster).some(member=>member?.species===species))return false;
+    const completed=completedRecipes(story);
+    for(const [recipe,[a,b,child]] of canonical){
+      if((a!==species && b!==species) || completed.has(recipe))continue;
+      if(!earnedHint(story,a,b,child) && (a===b || !earnedHint(story,b,a,child)))return true;
+    }
+    return false;
+  }
+
   function rows(story, earnedHint=()=>null) {
     if(!story)return [];
     const completed=completedRecipes(story);
@@ -87,11 +97,7 @@ window.SpecialBreedingRecipes = (() => {
       const showA=fromB?.partner===true;
       const showB=fromA?.partner===true;
       const showChild=fromA?.child===true || fromB?.child===true;
-      if(!showA && !showB && !showChild){
-        if(heldPair)addAvailable('paired',null,a,b,canCraft(a,b,child));
-        else if(heldA || heldB)addAvailable('lead',null,heldA ? a : b,null);
-        continue;
-      }
+      if(!showA && !showB && !showChild)continue;
 
       const visibleA=heldA || (known.has(a) && (showA || fromA?.partner===true));
       const visibleB=heldPair || (b!==a && heldB) || (known.has(b) && (showB || fromB?.partner===true));
@@ -102,5 +108,5 @@ window.SpecialBreedingRecipes = (() => {
     return [...learned,...available.values()];
   }
 
-  return Object.freeze({rows,completedRecipes});
+  return Object.freeze({rows,completedRecipes,hasMaterialLead});
 })();

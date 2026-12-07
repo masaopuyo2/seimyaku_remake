@@ -139,6 +139,8 @@
     });
     const battle = {version:1, kind, ...(dungeonId === undefined ? {} : {dungeonId}),
       ...(dungeonEvent ? {dungeonEvent,observationHidden:true} : {}),
+      ...(encounter.varyAttackChoices===true && kind==='wild' && !dungeonEvent && fragmentForBattle(story,dungeonId)
+        ? {varyAttackChoices:true} : {}),
       ...(phase ? {campaignPhase} : {}),
       ...(campaignPhase===duelPhase ? {amaterasuPhase2:false} : {}),
       name:encounter.name || (kind === 'boss'?'坑道の主':'野生の魔物'),
@@ -313,7 +315,7 @@
     return Math.floor(amount);
   }
 
-  function chooseAction(unit, friends, foes, turn, usedAttacks, difficulty) {
+  function chooseAction(unit, friends, foes, turn, usedAttacks, difficulty, randomAttack=null) {
     const allies = alive(friends);
     const enemies = alive(foes);
     const attacks = [];
@@ -352,6 +354,7 @@
       return isColossal(unit) ? {action:'hit',target:enemies[0].key} : {action:'guard',target:unit.key};
     }
     let best = { action: 'hit', target: enemies[0].key, score: -Infinity };
+    const scoredAttacks = randomAttack ? [] : null;
     const compareLethalHits = attacks.some(([,move]) => move.hits === 2);
     for (const [id, action] of attacks) {
       for (const target of action.all ? [enemies[0]] : enemies) {
@@ -378,8 +381,17 @@
         }
         score -= action.mp * ({ assault: .32, trick: .85, support: 1.6, balanced: 1.0, conserve: 3.9 })[tactic];
         if (tactic === 'conserve' && action.mp) score -= unit.stats.atk * .27;
-        if (score > best.score) best = { action: id, target: target.key, score };
+        const choice = { action: id, target: target.key, score };
+        if (score > best.score) best = choice;
+        if (scoredAttacks) scoredAttacks.push(choice);
       }
+    }
+    if (scoredAttacks) {
+      // Only near-equivalent attacks compete. Support, feasibility, and clear
+      // tactical advantages continue to use the original decision rules.
+      const cutoff = best.score - Math.max(1, Math.abs(best.score) * .05);
+      const suitable = scoredAttacks.filter(choice=>choice.score >= cutoff);
+      if (suitable.length > 1) return suitable[Math.floor(randomAttack()*suitable.length)];
     }
     return best;
   }
@@ -601,7 +613,8 @@
       const order = foxAttendant ? supportForFox(unit,fox,battle.turn) :
         scheduled ? {action:directive.move,target:alive(opponents)[0]?.key} :
         knownRequest && (unit.mp >= ACTIONS[request.action].mp || ACTIONS[request.action].kind === 'revive') ?
-        request : chooseAction(unit, friends, opponents, battle.turn, usedAttacks.get(unit), difficulty);
+        request : chooseAction(unit, friends, opponents, battle.turn, usedAttacks.get(unit), difficulty,
+          side && battle.varyAttackChoices===true ? random : null);
       if(!order)continue;
       const action = ACTIONS[order.action];
       skillId = order.action;
@@ -1178,6 +1191,8 @@
         !Array.isArray(raw.reward) || !raw.reward.every(text=>typeof text==='string') ||
         ![null,'win','lose','escape','enemy-fled'].includes(raw.outcome)) return null;
     const dungeonEvent = raw.dungeonEvent === undefined ? null : window.DungeonEventCombat?.readMeta(raw.dungeonEvent);
+    if (raw.varyAttackChoices!==undefined && (raw.varyAttackChoices!==true || raw.kind!=='wild' ||
+        raw.dungeonEvent!==undefined || !fragmentForBattle(story,raw.dungeonId))) return null;
     if (raw.dungeonEvent !== undefined && (!dungeonEvent || !(story?.arenaWins>=1) ||
         !window.DungeonEventCombat.validBattle(dungeonEvent,raw) ||
         fitFormation(raw.enemies).length!==raw.enemies.length)) return null;

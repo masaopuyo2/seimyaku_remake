@@ -559,7 +559,8 @@
             if (!kind) continue;
             const prop=layer.room.props?.find(item=>item.x===point.x && item.y===point.y);
             const anchorRadius=prop ? prop.w*TILE/2 : 0;
-            markers.draw(ctx,layer.x+(point.x+.5)*TILE,layer.y+(point.y+1)*TILE-1,kind,{anchorHeight:30,anchorRadius});
+            const anchorHeight=prop?.kind==='sign' ? 14 : 30;
+            markers.draw(ctx,layer.x+(point.x+.5)*TILE,layer.y+(point.y+1)*TILE-1,kind,{anchorHeight,anchorRadius});
           }
         }
       }

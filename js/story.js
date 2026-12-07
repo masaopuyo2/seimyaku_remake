@@ -177,7 +177,6 @@ window.CampaignStory = (() => {
   });
   const places=Object.freeze({lord:'謁見の間',scribe:'東回廊',nagi:'謁見の間',harborKeeper:'波止場'});
   const deepNames=Object.freeze(['古葉の地下樹','鳴海の空殻','暮翼の天井','黒壇の座','赫潮の滝壺','熔陽の空炉','巡晶眼の星庭']);
-  const entranceText='道標に刻まれた星路へ向かう';
   const present=(story,id)=>Boolean(story?.dungeonClears?.includes(id));
   const read=(story,event)=>Boolean(story?.campaignRead?.includes(event));
   const viewed=(story,id)=>(story?.endingViews?.[id] ?? 0)>0;
@@ -357,27 +356,30 @@ window.CampaignStory = (() => {
     return true;
   }
 
-  function objective(story) {
+  function objectiveStep(story) {
     if(!atObservatoryEnd(story))return null;
-    if(!hasReport(story))return '謁見の間でリーヴェに天測台の踏破を報告する';
-    if(!surfaceOpen(story))return '東回廊のトアに古図の調査について聞く';
-    if(!present(story,20))return '星路の分岐点から星脈の果てへ向かう';
-    if(!read(story,'surface-return'))return '星灯城でリーヴェに祭壇の決戦を報告する';
-    if(!viewed(story,'surface'))return '灯台街の帰還を見届ける';
-    if(!reverseStarted(story))return '東回廊のトアから新しい潮の異変を聞く';
+    const goal=(text,room,point)=>({text,room,point});
+    const dungeon=name=>goal(name+'へ向かう','trail','dungeonGate');
+    if(!hasReport(story))return goal('謁見の間でリーヴェに天測台の踏破を報告する','throne','lord');
+    if(!surfaceOpen(story))return goal('東回廊のトアに古図の調査について聞く','corridor','scribe');
+    if(!present(story,20))return dungeon('星脈の果て');
+    if(!read(story,'surface-return'))return goal('謁見の間でリーヴェに祭壇の決戦を報告する','throne','lord');
+    if(!viewed(story,'surface'))return goal('灯台街の帰還を見届ける');
+    if(!reverseStarted(story))return goal('東回廊のトアから新しい潮の異変を聞く','corridor','scribe');
     if(present(story,28)) {
-      if(!read(story,'reverse-return'))return '星灯城で最終決戦を報告する';
-      if(!viewed(story,'reverse'))return '七つの観測灯が戻った朝を見届ける';
-      if(!read(story,'distant-dawn'))return '裏の物語を踏破した。波止場の灯台守が遠い光を見たようだ';
+      if(!read(story,'reverse-return'))return goal('謁見の間で最終決戦を報告する','throne','lord');
+      if(!viewed(story,'reverse'))return goal('七つの観測灯が戻った朝を見届ける');
+      if(!read(story,'distant-dawn'))return goal('裏の物語を踏破した。波止場の灯台守が遠い光を見たようだ','harbor','harborKeeper');
       if(story.starCaveCleared)return read(story,'star-cave-afterglow') ?
-        '星明の洞穴を踏破した。星路の探索を続けられる' : '波止場の灯台守に星明の洞穴からの帰還を伝える';
-      return '星路の分岐点の道標から星明の洞穴へ向かう';
+        goal('星明の洞穴を踏破した。星路の探索を続けられる') : goal('波止場の灯台守に星明の洞穴からの帰還を伝える','harbor','harborKeeper');
+      return dungeon('星明の洞穴');
     }
     const n=deepCount(story);
-    if(n>0 && !read(story,'deep-report-'+n))return '東回廊でトアに'+deepNames[n-1]+'の手掛かりを報告する（'+n+'/7）';
-    if(n<deepNames.length)return entranceText+' · '+deepNames[n]+'（'+n+'/7）';
-    return entranceText+' · 終焉の星脈（7/7）';
+    if(n>0 && !read(story,'deep-report-'+n))return goal('東回廊でトアに'+deepNames[n-1]+'の手掛かりを報告する（'+n+'/7）','corridor','scribe');
+    if(n<deepNames.length)return goal(deepNames[n]+'へ向かう（'+n+'/7）','trail','dungeonGate');
+    return goal('終焉の星脈へ向かう（7/7）','trail','dungeonGate');
   }
+  const objective=story=>objectiveStep(story)?.text ?? null;
 
   // Restore progression in dependency order while leaving pre-R27 records as they arrived.
   function restore(raw,story) {
@@ -472,7 +474,7 @@ window.CampaignStory = (() => {
     return null;
   }
 
-  return Object.freeze({prefix,places,deepNames,pending,get,complete,surfaceOpen,deepOpen,finalOpen,win,objective,restore,
+  return Object.freeze({prefix,places,deepNames,pending,get,complete,surfaceOpen,deepOpen,finalOpen,win,objective,objectiveStep,restore,
     endings,availableEndings,pendingEnding,finishEnding,beginReturn,fieldScene});
 })();
 
@@ -554,17 +556,21 @@ window.CampaignStory = (() => {
     child: [line('child', 'ぼく、灯台から帰ってくる船を数えてるんだ。広場の西が波止場だよ！')],
     harborKeeper: [line('harborKeeper', '夜が明けるまでが、灯台守の仕事さ。波止場の灯が消えても、この灯だけは船に見えるようにね。')],
     sailor: [line('sailor', '今朝、船の綱を取りに倉へ行ったら、中から足音がしてな。波止場まで魔物が出るなんて。')],
-    townSign: [note('広場の道標', '北　星灯城　／　西　波止場　／　東　職人通り')],
-    harborSign: [note('波止場の立札', '灯台街ルノ・波止場　　東へ戻ると灯台広場。')],
-    castleSign: [note('星灯城の石標', '星灯城　　謁見の方は城門の門衛にお声がけください。')],
+    townSign: [note('灯台広場の道標', state => state.flags.audienceComplete ?
+      '北に星灯城、西に波止場、東に職人通り。星路へ行くには、職人通りに入って北へ。' :
+      '北に星灯城、西に波止場、東に職人通り。まずは北の出口から城門へ進み、門衛ミラに話しかけよう。')],
+    harborSign: [note('波止場の立札', '灯台守は桟橋の町側にいる。灯台広場へは東の出口から。')],
+    castleSign: [note('星灯城の石標', state => state.flags.guardCleared ?
+      '北の門から正面広間へ。広間の東出口を抜け、東回廊の北に進むと謁見の間。' :
+      'まずは城門前の門衛ミラへ。話を最後まで聞くと、北の門から城に入れる。')],
     shop: [line('shop', '旅支度かい？　野草薬は仲間の傷に、星灯露は尽きた魔力に。袋を開けたとき、すぐ取り出せる所にな。')],
     armory: [line('armory', '同じ武器でも、持ち手が変わると働きが変わる。仲間が決まったら、そいつの得意なことを見てやりな。')],
     ranch: [line('ranch', 'ここは仲間の預かり所。旅に連れていく子も、ここで休む子も、大事な仲間だよ。')],
     synthesis: [line('synthesis', '配合の工房だ。城主の許しが下りるのは、格闘場のGランクで優勝してからさ。')],
     arena: [note('格闘場の案内板', '初めての挑戦はGランクから。近郊の星路で仲間を鍛えてお越しください。')],
-    arenaSign: [note('格闘場への道標', '職人通りの東に格闘場の前庭があります。前庭の北から建物に入り、受付へお進みください。')],
+    arenaSign: [note('職人通りの道標', '北は星路の入口。中央の金色の星から探索先を選べる。東は格闘場の前庭。前庭の北から受付へ。')],
     record: [note('観測帖', '星路で出会った魔物を記す帳面。机の端に、書記官の名で「トア」とある。')],
-    guard: [line('guard', 'この先は東回廊だ。謁見の間に入ったら、絨毯の上をまっすぐに。')],
+    guard: [line('guard', '広間の東出口から東回廊へ。回廊の北に進むと謁見の間だ。')],
     scribe: [line('scribe', '書記官のトアです。今朝、波止場の倉から届いた報告を書き写していました。城主は謁見の間でお待ちです。')],
     scribeAfter: [line('scribe', 'リーヴェ様からの任を記録しました。まずは苔灯りの坑道で仲間を鍛えるのですね。')],
     harborRescue: [
@@ -716,18 +722,34 @@ window.CampaignStory = (() => {
     return current(state);
   }
 
-  function objective(state) {
-    if (state.flags.audienceComplete && !state.roster.length) return '波止場の灯台守に会いに行く';
-    const campaignGoal=CampaignStory.objective(state);
+  function objectiveStep(state) {
+    const goal=(text,room,point)=>({text,room,point});
+    if (state.flags.audienceComplete && !state.roster.length) return goal('波止場の灯台守に会いに行く','harbor','harborKeeper');
+    const campaignGoal=CampaignStory.objectiveStep(state);
     if(campaignGoal)return campaignGoal;
-    if (state.arenaWins === 1 && !state.breedingHistory?.length) return '職人通りの継晶の工房を訪ねよう';
-    if (state.mineCleared && !state.arenaWins) return '職人通りの東にある格闘場でGランクに挑もう';
-    if (state.arenaWins>0 && state.arenaWins<=7) return '格闘場で'+BattleData.RANKS[state.arenaWins]+'ランクに挑もう';
-    if (state.arenaWins===8) return state.dungeonClears?.includes(19) ? '星脈の天測台を踏破した' : '星路の分岐点から星脈の天測台へ向かう';
-    if (state.flags.audienceComplete) return '星路の分岐点から苔灯りの坑道へ向かう';
-    if (!state.flags.guardCleared) return '星灯城の城門で門衛ミラと話す';
-    if (state.dialogue?.scene === 'audience' && state.dialogue.page === pickIndex) return 'ナギから最初の仲間を迎える';
-    return '星灯城の謁見の間で城主リーヴェに会う';
+    if (state.arenaWins === 1 && !state.breedingHistory?.length) return goal('職人通りの継晶の工房を訪ねよう','shops','synthesis');
+    if (state.mineCleared && !state.arenaWins) return goal('格闘場でGランクに挑もう','arenaInterior','arena');
+    if (state.arenaWins>0 && state.arenaWins<=7) return goal('格闘場で'+BattleData.RANKS[state.arenaWins]+'ランクに挑もう','arenaInterior','arena');
+    if (state.arenaWins===8) return goal('星脈の天測台へ向かう','trail','dungeonGate');
+    if (state.flags.audienceComplete) return goal('苔灯りの坑道へ向かう','trail','dungeonGate');
+    if (!state.flags.guardCleared) return goal('星灯城の城門で門衛ミラと話す','gate','gateGuard');
+    if (state.dialogue?.scene === 'audience' && state.dialogue.page === pickIndex) return goal('ナギから最初の仲間を迎える','throne','nagi');
+    return goal('星灯城の謁見の間で城主リーヴェに会う','throne','lord');
+  }
+
+  const objective=state=>objectiveStep(state).text;
+  const compass={up:'北',right:'東',down:'南',left:'西'};
+  function guidance(state, floor, room, step=objectiveStep(state)) {
+    if (!step.room || state.dialogue) return '';
+    if (room.key!==step.room) {
+      const exit=FixedMaps.nextExit(floor,room.id,step.room);
+      return exit ? compass[exit.direction]+'の出口 → '+exit.room.name : '';
+    }
+    if (step.point==='dungeonGate') return Fragments.unlocked(state) ?
+      '中央の星を調べて「通常のダンジョンへ」' : '中央の金色の星を向いて「調べる」';
+    if (step.point==='synthesis') return '南東の継晶の工房を向いて「調べる」';
+    if (step.point==='arena') return '受付の係員を向いて「話す」';
+    return '';
   }
 
   function canExit(state, gate) {
@@ -805,7 +827,7 @@ window.CampaignStory = (() => {
   }
 
   window.Story = Object.freeze({ difficulties: Object.freeze(difficulties), starters: Object.freeze(starters),
-    arrivalText, starterBag, initialState, restore, current, advance, choose, objective, enter, interact, marker, canExit, getDifficulty });
+    arrivalText, starterBag, initialState, restore, current, advance, choose, objective, objectiveStep, guidance, enter, interact, marker, canExit, getDifficulty });
 })();
 
 

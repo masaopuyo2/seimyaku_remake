@@ -12,6 +12,7 @@
   const CAPACITY = 4;
   const skillSlotsBySize = Object.freeze([null, 4, 5, 6, 7]);
   const skillVersion = 1;
+  const spGrowthVersion = 1;
   const skillCapacity = size => skillSlotsBySize[slotCost(size)] ?? null;
 
   function slotCost(size) {
@@ -83,10 +84,14 @@
     if (speciesSlots(id) === null || !safeInt(uid) || !safeInt(lv, 1, 99) || !safeInt(plus)) return null;
     const def = species[id];
     const mon = {
-      uid, species: def.id, lv, plus, xp: 0, sp: 4 + (lv - 1) * 2, birth: null, swap: null,
+      uid, species: def.id, lv, plus, xp: 0, sp: 4, birth: null, swap: null,
       parents: [], origin: null, weapon: null, tactic: def.tactic,
       skills: [...new Set(def.skills)].map((skillId, index) => ({ id: skillId, points: index ? 0 : 3 })),
     };
+    if (uid > 0) {
+      mon.sp = cumulativeSP(mon);
+      mon.spGrowthVersion = spGrowthVersion;
+    }
     const stats = battleStats(mon);
     mon.hp = stats.hp; mon.mp = stats.mp;
     return mon;
@@ -111,8 +116,9 @@
         mon.skills = [mon.skills[0], mon.skills.at(-1)];
       }
     }
+    const enemySP = 4 + (lv - 1) * 2;
     mon.skills.forEach((row, index) => {
-      row.points = Math.min(skillTrees[row.id].legacyMax, row.points + Math.floor(mon.sp * (index === 0 ? .61 : .39)));
+      row.points = Math.min(skillTrees[row.id].legacyMax, row.points + Math.floor(enemySP * (index === 0 ? .61 : .39)));
       if (lv <= 7) row.points = Math.min(row.points, 8);
     });
     mon.sp = 0;
@@ -174,14 +180,42 @@
     for (const [plus, max] of caps) if (mon.plus >= plus) cap = max;
     return Math.max(cap, mon.caughtLevel || 0);
   }
+  function cumulativeSP(mon, level = mon.lv) {
+    const steps = Math.min(level,caps.at(-1)[1]) - 1;
+    const decades = Math.floor(steps / 10);
+    // The sum of 3 + floor((level - 1) / 10) over levels 2 through level.
+    const growth = 3 * steps + 5 * decades * (decades - 1) + decades * (steps % 10 + 1);
+    const schools = Math.min(skillSlotsBySize.at(-1),mon.skills.length + (mon.reserveSkills?.length ?? 0));
+    const rank = species[mon.species].rank;
+    const plus = Math.min(mon.plus,caps.at(-1)[0]);
+    return 4 + growth + Math.trunc(steps * (schools - 4) / 4) +
+      Math.floor(steps * rank / 100) + Math.floor(steps * plus / 230);
+  }
+  function migrateGrowthSP(mon) {
+    if (mon.spGrowthVersion === spGrowthVersion) return;
+    const assigned = [...mon.skills, ...(mon.reserveSkills ?? [])].reduce((sum, row) => sum + row.points,0);
+    const recorded = mon.sp + assigned;
+    // A bred child starts at level one with 4 base SP and separate parental
+    // grants. Its previous training can be reconstructed without treating those
+    // grants as training. For recruits, the actual ledger accounts for joins at
+    // higher levels, including the missed five-level bonuses before recruitment.
+    const oldTrainingBudget = 4 + 2 * (mon.lv - 1) + Math.floor(mon.lv / 5);
+    const innate = mon.origin === 'audience' ? 7 : 3;
+    const earned = mon.origin === 'breed' || mon.parents.length
+      ? Math.min(recorded,oldTrainingBudget) : Math.max(0,recorded - innate);
+    const extra = Math.max(0,cumulativeSP(mon) - earned);
+    mon.sp += Math.min(extra, Number.MAX_SAFE_INTEGER - mon.sp);
+    mon.spGrowthVersion = spGrowthVersion;
+  }
   function gainXP(mon, amount) {
     if (!safeInt(amount) || !mon) return 0;
     const oldLevel = mon.lv, old = battleStats(mon), cap = levelCap(mon);
     mon.xp += amount;
     while (mon.lv < cap && mon.xp >= xpRequired(mon)) {
       mon.xp -= xpRequired(mon);
+      const previousLevel = mon.lv;
       mon.lv++;
-      mon.sp += 2 + Number(mon.lv % 5 === 0);
+      mon.sp += Math.min(cumulativeSP(mon) - cumulativeSP(mon,previousLevel), Number.MAX_SAFE_INTEGER - mon.sp);
     }
     if (mon.lv >= cap) mon.xp = 0;
     if (mon.lv !== oldLevel) {
@@ -353,6 +387,7 @@
   function validMember(mon, legacy) {
     if (!mon || !safeInt(mon.uid, 1) || !safeInt(mon.species, 1) || speciesSlots(mon.species) === null) return false;
     if (!safeInt(mon.plus) || !safeInt(mon.lv, 1, levelCap(mon)) || !safeInt(mon.xp) || !safeInt(mon.sp)) return false;
+    if (mon.spGrowthVersion !== undefined && mon.spGrowthVersion !== spGrowthVersion) return false;
     if (!Object.hasOwn(tactics, mon.tactic) || !Array.isArray(mon.skills) || !mon.skills.length) return false;
     const reserve = mon.reserveSkills ?? [];
     const capacity = skillCapacity(species[mon.species].size);
@@ -473,6 +508,7 @@
         mon.mp = Math.min(mon.mp, stats.mp);
       }
     }
+    for (const mon of roster) migrateGrowthSP(mon);
     return { skillVersion, roster, party: activeParty(story).map(mon => mon.uid), nextUid: story.nextUid,
       weapons: { ...story.weapons }, losses: losses.map(row => ({...row})), starterLost, starterUid, breedingHistory,
       owned: [...owned], observed: [...new Set([...validIds(story.observed), ...owned])] };
@@ -482,5 +518,5 @@
     bindPartyLocation, canArrangeParty,
     starters, starterBag: supply, preview, details, members, inventory,
     emptyParty, restoreParty, observe, grant, newMonster, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,
-    perksOf, traitsOf, xpRequired, levelCap, gainXP, spendSP, lose, rescue });
+    perksOf, traitsOf, xpRequired, levelCap, cumulativeSP, gainXP, spendSP, lose, rescue });
 })();

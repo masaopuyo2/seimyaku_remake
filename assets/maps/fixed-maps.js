@@ -49,8 +49,8 @@
     for (let row=y; row<y+h; row++)
       for (let col=x; col<x+w; col++) room.tiles[row][col] = tile;
   }
-  function interact(room, id, x, y, mode='face') {
-    room.interactions.push({id, eventId:id, x, y, mode});
+  function interact(room, id, x, y, mode='face', kind) {
+    room.interactions.push({id, eventId:id, x, y, mode, kind});
   }
   function actor(room, id, role, x, y, dir='down') {
     room.npcs.push({id, eventId:id, role, x, y, dir});
@@ -58,7 +58,7 @@
   }
   function sign(room, id, x, y, variant='wood') {
     prop(room,'sign',x,y,1,1,variant);
-    interact(room,id,x,y);
+    interact(room,id,x,y,'face','sign');
   }
 
   function square(r) {
@@ -255,5 +255,21 @@
     }
     return {fixed:true, kind:'town',rooms,byKey,startId:0,spawn:{x:9,y:9,dir:'up'},floorNumber:1,seed:183823};
   }
-  window.FixedMaps = Object.freeze({create,isWalkable,arrival});
+  function nextExit(floor, current, destination) {
+    const target=floor.byKey[destination];
+    if (target===undefined || current===target) return null;
+    const seen=new Set([current]);
+    const search=[[current,null]];
+    for (const [id,first] of search) {
+      for (const [direction,next] of Object.entries(floor.rooms[id].exits)) {
+        if (seen.has(next)) continue;
+        const exit=first ?? direction;
+        if (next===target) return {direction:exit,room:floor.rooms[floor.rooms[current].exits[exit]]};
+        seen.add(next);
+        search.push([next,exit]);
+      }
+    }
+    return null;
+  }
+  window.FixedMaps = Object.freeze({create,isWalkable,arrival,nextExit});
 })();

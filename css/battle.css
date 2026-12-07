@@ -279,3 +279,7 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
  .bf-roster-cards:has(>.bf-hud:nth-child(4)) .bf-track{min-width:0}
  .bf-roster-cards:has(>.bf-hud:nth-child(4)) .bf-meter{gap:2px}
 }
+.bf-tactic-row { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px; }
+.bf-tactic-row strong { overflow-wrap:anywhere; }
+.bf-tactic-choice { min-height:44px;flex:none;padding:5px 8px;color:#f2e7c9;background:#1e393b;border:1px solid #687e74; }
+.bf-tactics-status:not(:empty) { padding:4px 8px;color:#efcd8a;font-size:.82rem; }

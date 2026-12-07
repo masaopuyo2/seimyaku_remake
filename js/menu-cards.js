@@ -16,6 +16,39 @@ window.MenuCards = (() => {
     return list;
   }
 
+  // Initial Seimyaku's six names and ordering. Recipe clues extend its breeding group.
+  const itemGroups = [
+    ['heal','回復',['heal','mp','mix','revive']],
+    ['cure','治療',['cure']],
+    ['growth','育成',['seed','levelMax']],
+    ['travel','探索・戦闘',['return','guide','purify','blast']],
+    ['recruit','勧誘・配合',['meat','rare','recipeClue']],
+    ['key','重要品',['key']]
+  ];
+  const itemCategory = kind => itemGroups.find(([, ,kinds])=>kinds.includes(kind))?.[0] ?? 'key';
+
+  function itemCategories(items) {
+    return itemGroups.map(([id,label])=>({id,label,items:items.filter(item=>itemCategory(item.kind)===id)}))
+      .filter(category=>category.items.length);
+  }
+
+  function itemTabs(categories, selected, onSelect) {
+    const tabs=group('道具の種類');
+    tabs.className='mc-item-tabs';
+    for(const {id,label} of [{id:'all',label:'すべて'},...categories]){
+      const tab=element('button','mc-item-tab',label);
+      tab.type='button';
+      tab.dataset.itemCategory=id;
+      tab.setAttribute('aria-pressed',String(id===selected));
+      tab.addEventListener('click',()=>{
+        for(const button of tabs.children)button.setAttribute('aria-pressed',String(button===tab));
+        onSelect(id);
+      });
+      tabs.append(tab);
+    }
+    return tabs;
+  }
+
   function companion(mon) {
     const species = BattleData.SPECIES[mon.species];
     const stats = Companions.battleStats(mon);
@@ -83,5 +116,5 @@ window.MenuCards = (() => {
     const index = controls.indexOf(event.target);
     controls[index<0 ? (step>0?0:controls.length-1) : (index+step+controls.length)%controls.length].focus();
   }
-  return Object.freeze({group,member,companion,navigate});
+  return Object.freeze({group,member,companion,navigate,itemCategory,itemCategories,itemTabs});
 })();

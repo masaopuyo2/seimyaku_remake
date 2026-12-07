@@ -155,6 +155,7 @@ window.FieldLoot = (() => {
   function matchesProfile(run,profile) {
     return profile && (profile.routeId===undefined || run.dungeonId===profile.routeId);
   }
+  const lootSeed=(run,profile)=>Number.isInteger(profile.fragmentRank) ? run.expeditionSeed ?? run.seed : run.seed;
 
   function awardItem(story,id) {
     if(!Object.hasOwn(BattleData.ITEMS,id))return null;
@@ -325,7 +326,8 @@ window.FieldLoot = (() => {
     const site=chestAt(game);
     const profile=floorProfiles.get(game.floor);
     if(!site || !matchesProfile(run,profile) || hasReceipt(run,site,'opened'))return null;
-    const roll=rng(['chest',profile.key,String(run.seed),site.id]);
+    const seed=lootSeed(run,profile);
+    const roll=rng(['chest',profile.key,String(seed),site.id]);
     const depth=game.mapSystem?.contentFloor?.(site.floorNumber,game.lootLayout ?? Mine.LEGACY_LAYOUT) ?? site.floorNumber;
     const reward=receiveReward(story,sampleChest(story,profile,depth,roll,site));
     if(!reward)return null;
@@ -334,7 +336,7 @@ window.FieldLoot = (() => {
     const text=reward.kind==='gold' ? label+'から '+reward.amount.toLocaleString('ja-JP')+' G を手に入れた！'
       : reward.capped ? '「'+reward.name+'」は所持上限で入手できなかった。'
         : label+'から「'+reward.name+'」を手に入れた！';
-    const extras=extraDrops(story,profile,run.seed,site.id,site.upper?'upper':'chest');
+    const extras=extraDrops(story,profile,seed,site.id,site.upper?'upper':'chest');
     return {...reward,site,text:withExtras(text,extras),...(extras.length?{extras}:{})};
   }
   function pickup(run,game,story) {
@@ -347,7 +349,7 @@ window.FieldLoot = (() => {
     if(!reward)return null;
     if(!reward.amount)return {...reward,site,text:'「'+reward.name+'」は所持上限。その場に残した。'};
     state(run).picked.push(site.id);
-    const extras=extraDrops(story,profile,run.seed,site.id,'ground');
+    const extras=extraDrops(story,profile,lootSeed(run,profile),site.id,'ground');
     return {...reward,site,text:withExtras('落とし物「'+reward.name+'」を拾った！',extras),...(extras.length?{extras}:{})};
   }
 

@@ -52,7 +52,7 @@ window.ObservationBook = (() => {
     return record.held?'加入済み・現在所持':record.owned?'加入済み・現在未所持':'遭遇済み・未加入';
   }
 
-  function open(story,{show,image,save,canCommit,canClaim,guide,back}={}) {
+  function open(story,{show,image,save,canCommit,canClaim,guide,back,startAtRewards=false}={}) {
     if(!story || typeof show!=='function')return;
     const state={query:'',rank:'',family:'',size:'',sort:'record',page:0,selected:null};
     const focus = target => target?.focus({preventScroll:true});
@@ -329,7 +329,8 @@ window.ObservationBook = (() => {
       focus(body.querySelector('.observation-claim') || document.getElementById('observationBack'));
     }
 
-    roster();
+    if(startAtRewards)showRewards();
+    else roster();
   }
 
   return Object.freeze({open});

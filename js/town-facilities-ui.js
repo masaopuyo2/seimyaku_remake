@@ -54,6 +54,7 @@ window.TownFacilities = (() => {
     const id='town-'+kind, title=titles[kind];
     const group=kind==='armory'?'weapon':'item';
     let mode=kind==='equipment'?'gear':'buy',selected=null,memberUid=ui.uid ?? null,ranchPage=0,gearPage=null;
+    let shopCategory='all';
     let ranchQuery='',ranchRank='',ranchSort='acquired',ranchSelected=null,ranchScroll=0;
     const pageSize = 18;
     const memberSelector = uid => '[data-town-member="'+uid+'"]';
@@ -191,6 +192,15 @@ window.TownFacilities = (() => {
       body.append(summary('所持金',coins(story.gold)));
       showMode(body);
       const rows=listing();
+      const categories=kind==='shop'?MenuCards.itemCategories(rows):[];
+      if(!categories.some(category=>category.id===shopCategory))shopCategory='all';
+      if(categories.length>1)body.append(MenuCards.itemTabs(categories,shopCategory,id=>{
+        shopCategory=id;
+        selected=null;
+        store('','[data-item-category="'+id+'"]');
+      }));
+      const visible=kind==='shop'?categories.flatMap(category=>
+        shopCategory==='all' || shopCategory===category.id?category.items:[]):rows;
       const order=rows.find(row=>row.id===selected);
       if(!order)selected=null;
       const cart=element('div');
@@ -199,8 +209,17 @@ window.TownFacilities = (() => {
       body.append(cart,list);
       if(!rows.length)list.append(element('li',mode==='sell'?'売却できる品はありません。':'入荷した商品はありません。','town-muted'));
       const controls=[];
-      let tier;
-      for(const product of rows){
+      let tier,previousCategory;
+      for(const product of visible){
+        if(kind==='shop'){
+          const category=MenuCards.itemCategory(product.kind);
+          if(category!==previousCategory){
+            previousCategory=category;
+            const division=element('li',null,'town-shop-grade');
+            division.append(element('h3',categories.find(row=>row.id===category).label,'town-subheading'));
+            list.append(division);
+          }
+        }
         if(group==='weapon'&&mode==='buy'&&tier!==product.tier){
           tier=product.tier;
           const division=element('li',null,'town-shop-grade');

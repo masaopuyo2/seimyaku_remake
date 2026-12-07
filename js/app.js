@@ -220,7 +220,7 @@
       return true;
     }
     if(g.area==='town' && event.id==='record'){
-      openObservation();
+      openObservation(null,observationRewardReady(g,g.room));
       return true;
     }
     if(g.area==='town' && ['shop','armory','ranch','inn'].includes(event.id)){
@@ -467,23 +467,28 @@
     const observationHall=inObservationHall();
     el('observationDoorMenu').hidden=!observationHall;
     const campaignPhase=route?.campaign ? route.engine.phase(mine,game.floorNumber) : null;
-    el('objective').textContent=town?Story.objective(story):
+    const objective=town ? Story.objectiveStep(story) : null;
+    el('objective').textContent=town?objective.text:
       campaignPhase && !mine?.campaignWins?.includes(campaignPhase.phaseId) ?
         campaignPhase.title+'へ進み、目印を調べよう':observationHall?'9つの扉から探したい種族を選ぼう':site?.kind==='treasure'?'宝箱を調べ、奥の出口から次の階へ':
       site?.kind==='ancient'?'古戦場に挑戦するか、奥の出口から次の階へ':
       atFinalFloor(game,route)?'最奥の守護獣に近づこう':canDescend?'「降りる」で次のフロアへ':'下り階段を探して、次のフロアへ';
     const lead=town && !CampaignStory.objective(story)?FrontStory.next(story):null;
-    el('storyLead').hidden=!lead;
-    if(lead)el('storyLeadText').textContent=eventContact(lead)+'に話す';
+    const direction=town ? Story.guidance(story,game.floor,r,objective) : '';
+    const leadText=[direction,lead ? eventContact(lead)+'に話す' : ''].filter(Boolean).join(' ／ ');
+    el('storyLead').hidden=!leadText;
+    el('storyLeadText').textContent=leadText;
     el('mapName').textContent=town?'周辺地図':`${!route || route.id==='moss-mine'?'B':''}${game.floorNumber}F${mine?.purifySteps ? ' · 浄化 '+mine.purifySteps+'歩' : ''}`;
     const sig=[game.area,game.seed,game.floorNumber,game.roomId,game.visited.size].join('/');
     if(sig!==mapSignature){mapSignature=sig;el('miniMap').replaceChildren(Atlas.render(game,false,lootHints()));}
     el('actionLabel').textContent=view?(view.choices?'選ぶ':'決定'):interaction?.id==='mineExit'?'戻る':
       canDescend?'降りる':interaction?.id==='observationDoor'?'扉を選ぶ':
       interaction?.id==='dungeonGate'&&Fragments.unlocked(story)?'調律台':
-      interaction?.id==='dungeonChest'?'宝箱':interaction?.id==='record'&&observationRewardReady(game,r)?'報酬':
+      interaction?.id==='dungeonChest'?'宝箱':interaction?.id==='record'&&observationRewardReady(game,r)?'観測報酬':
+      interaction?.kind==='sign'?'読む':
       interaction?.role?'話す':'調べる';
-    el('action').setAttribute('aria-label',canDescend?'下の階へ降りる':'調べる・話す・決定');
+    el('action').setAttribute('aria-label',canDescend?'下の階へ降りる':
+      !view && interaction?.kind==='sign'?'看板を読む':'調べる・話す・決定');
     el('action').classList.toggle('ready',Boolean(view || interaction));
     redraw=true;
   }
@@ -971,6 +976,16 @@
         }
         return result;
       },
+      onTactic:(ally,tactic)=>{
+        if(battle!==owner || owner.outcome || !owner.allies.includes(ally) ||
+          !Object.hasOwn(BattleData.TACTICS,tactic))return false;
+        if(staleDisk(campaignKey))return '別の画面で記録が更新されています。';
+        const member=story.roster.find(mon=>mon.uid===ally.uid);
+        if(!member)return false;
+        ally.tactic=member.tactic=tactic;
+        persist();
+        return true;
+      },
       onOutcome:()=>{if(battle===owner)syncMusic();},
       onRecruitAcknowledged:()=>{if(battle===owner)persist();},
       onPhaseAcknowledged:()=>{
@@ -1019,9 +1034,15 @@
   }
   const game=new Exploration(el('gameCanvas'),{
     canExit:(g,dir,gate)=>Story.canExit(story,gate),npcList:people,onInteract:onInteraction,
-    npcMarker:(g,npc)=>g.area==='town'?Story.marker(story,npc.id):null,
-    pointMarker:(g,point,room)=>point.id==='record' && observationRewardReady(g,room)?'reward':
-      point.id==='observationGate' && ObservationRoutes.get('observation-100').unlocked(story)?'event':null,
+    npcMarker:(g,npc)=>g.area==='town' && story ?
+      Story.marker(story,npc.id) ?? (Story.objectiveStep(story).point===npc.id?'guide':null) : null,
+    pointMarker:(g,point,room)=>{
+      if(point.kind==='sign')return 'sign';
+      if(point.id==='record' && observationRewardReady(g,room))return 'journal';
+      if(point.id==='observationGate' && ObservationRoutes.get('observation-100').unlocked(story))return 'event';
+      if(story && ['dungeonGate','synthesis'].includes(point.id) && Story.objectiveStep(story).point===point.id)return 'guide';
+      return null;
+    },
     onRoom:g=>{showHeld(g.held);say('room');},onStairs:dungeonStairs,
     dungeonNpc:(g,room)=>{
       const actor=DungeonEvents.masterActor(room,mine,g.floorNumber,patrolTick(),g.player);
@@ -1365,18 +1386,58 @@
       body.push(textNode('p','出撃中の仲間がいません。','jr-party-guide'));
     }else{
       const member=selected?Companions.details(selected):null;
+      if(party && member){
+        const tactics=textNode('button','','jr-current-tactic');
+        tactics.type='button';
+        tactics.id='partyTactics';
+        tactics.append(textNode('strong','作戦を変える'),textNode('span','現在　'+member.tactic.name));
+        tactics.onclick=()=>openPartyTactics(selected.uid);
+        body.push(tactics);
+      }
       body.push(party ? Journal.party(member,starterImage,!town) : Journal.equipment(member,starterImage,!town,story?.weapons));
     }
     sheet(route,party?'仲間':'装備',party?'COMPANION':'EQUIPMENT',body,[backButton(back)],back);
     const first=el('dialogBody').querySelector('[data-member-uid]:not(:disabled)');
     if(first)first.focus({preventScroll:true});
   }
-  function openObservation(back=null) {
+  function openPartyTactics(uid) {
+    const owner=story;
+    const find=()=>owner && Companions.activeParty(owner).find(mon=>mon.uid===uid);
+    const member=find();
+    const back=()=>{
+      openJournal('party',uid);
+      el('partyTactics')?.focus({preventScroll:true});
+    };
+    if(!member)return back();
+    const page=textNode('div','','jr-page jr-tactics');
+    page.append(textNode('p','おまかせで戦うときの作戦を選びます。','jr-party-guide'));
+    for(const [id,tactic] of Object.entries(BattleData.TACTICS)){
+      const option=textNode('button','','jr-tactic-option');
+      option.type='button';
+      option.dataset.tactic=id;
+      option.setAttribute('aria-pressed',String(id===member.tactic));
+      option.append(textNode('strong',tactic.name),textNode('small',tactic.desc));
+      option.onclick=()=>{
+        if(owner!==story || !page.isConnected || !canCommitJournal('party-tactics'))return;
+        const current=find();
+        if(!current)return back();
+        if(current.tactic!==id){
+          current.tactic=id;
+          persist();
+        }
+        back();
+      };
+      page.append(option);
+    }
+    sheet('party-tactics',Companions.details(member).name+'の作戦','COMPANION',[page],[backButton(back)],back);
+    page.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  }
+  function openObservation(back=null,startAtRewards=false) {
     const owner=story;
     if(!owner || !isPlaying() || battle || cinematic || current())return;
     const show=(id,title,body,buttons,goBack)=>sheet(id,title,'OBSERVATION',[body],buttons,goBack);
     ObservationBook.open(owner,{
-      show,image:starterImage,save:persist,back,
+      show,image:starterImage,save:persist,back,startAtRewards,
       canCommit:()=>story===owner && canCommitJournal('observation-rewards'),
       canClaim:()=>canClaimObservation(owner),
       guide:goBack=>window.BreedingGuide?.open(owner,{show,image:starterImage,back:goBack})
@@ -1464,14 +1525,16 @@
     el('dialogBody').prepend(notice);
   }
 
+  let inventoryCategory='all';
   function openInventory(exit=null,focusId=null){
     const owner=story;
+    if(focusId===null)inventoryCategory='all';
     const list=Journal.items(owner?Companions.inventory(owner):[],!owner,itemStatus,id=>{
       if(owner===story && list.isConnected && modal.open && modal.dataset.panel==='items')selectFieldItem(id,exit);
-    });
+    },{category:inventoryCategory,selectCategory:id=>{inventoryCategory=id;}});
     sheet('items','道具','INVENTORY',[list],
       exit?[backButton(exit)]:[{id:'journalBack',label:'閉じる',primary:true}],exit);
-    const buttons=[...list.querySelectorAll('[data-field-item]:not(:disabled)')];
+    const buttons=[...list.querySelectorAll('[data-field-item]:not(:disabled)')].filter(button=>!button.closest('[hidden]'));
     const last=buttons.find(button=>button.dataset.fieldItem===focusId);
     if(last)last.focus();
     else (buttons[0]||el('journalBack')).focus({preventScroll:true});
@@ -1704,7 +1767,7 @@
     sheet('transfer','セーブデータの引き継ぎ','SAVE',[box],[backButton(back)],back);
   }
   el('titleSaveTransfer').onclick=openSaveTransfer;
-  function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話','相手や看板を向いて中央の「調べる」、Enter、Space。会話はウィンドウのタップでも送れます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「つづきから」を選ぶと再開できます。']];
+  function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話・看板','相手や看板の隣でそちらを向き、中央の操作ボタン、Enter、Space。看板の前では「読む」と表示されます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。「現在の目的」の下に、次に通る出口が表示されます。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「つづきから」を選ぶと再開できます。']];
     const nodes=rows.map(([name,value])=>{const r=document.createElement('div');r.className='help-line';r.append(textNode('b',name),textNode('span',value));return r;});
     const back=fromSettings?settingsPage:null;
     sheet('help','操作方法','FIELD GUIDE',nodes,back?[backButton(back)]:[{label:'閉じる',primary:true}],back);}

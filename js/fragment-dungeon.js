@@ -1,10 +1,11 @@
-// Generated records carry the permanent seed and ecology. The expedition
-// carries only the player's progress through one visit to that record.
+// The chart seed fixes the terrain and ecology. Each expedition stores its
+// own seed for loot and the advancing state for encounter and battle draws.
 window.FragmentDungeon = (() => {
   'use strict';
   const layout = 6;
   const firstSourceId = 1000;
   const uintRange = 4294967296;
+  const isUint32 = value => Number.isInteger(value) && value >= 0 && value < uintRange;
   const routes = new WeakMap();
   const {SPECIES, RANKS, FIRST_R23_SPECIES} = BattleData;
   const scenery = {
@@ -93,7 +94,7 @@ window.FragmentDungeon = (() => {
     const floorLimit=()=>record.floors;
     let guardian;
 
-    function generate(seed,number) {
+    function generate(seed,number,_layout,context) {
       const finalFloor=number===record.floors;
       const floor=Dungeon.generate(id+'/'+seed,number,{variable:true,environment,finalFloor});
       floor.kind='mine';
@@ -103,7 +104,9 @@ window.FragmentDungeon = (() => {
         room.tiles[y][x]='.';
         room.mineMark={id:'mineBoss',x,y};
       } else Dungeon.placeNearbyStairs(floor);
-      return FieldLoot.decorate(floor,seed,definition,layout,{upper:true});
+      // Older in-progress expeditions must retain the sites they already visited.
+      const lootSeed=context?.run?.expeditionSeed ?? seed;
+      return FieldLoot.decorate(floor,lootSeed,definition,layout,{upper:true});
     }
 
     function prepareArt(onReady) {
@@ -127,10 +130,15 @@ window.FragmentDungeon = (() => {
       }
     }
 
-    function enter(game,story) {
+    function enter(game,story,expeditionSeed) {
       if(!canEnter(story) || !DungeonRoutes.atFragmentGate(game))return null;
+      if(!isUint32(expeditionSeed)){
+        expeditionSeed=globalThis.crypto?.getRandomValues?.(new Uint32Array(1))[0] ??
+          Math.floor(Math.random()*uintRange);
+      }
       const seed=record.seed;
-      const run={version:1,dungeonId:id,seed,rng:seedState(id,seed),steps:0,fights:0,lastStep:null,
+      const run={version:1,dungeonId:id,seed,expeditionSeed,rng:seedState(id+'/encounters',expeditionSeed),
+        steps:0,fights:0,lastStep:null,
         returnWorld:game.snapshot()};
       heal(story);
       game.startCampaignDungeon(seed,engine,{run,story});
@@ -154,6 +162,7 @@ window.FragmentDungeon = (() => {
       if(!enemies.length)return null;
       run.fights++;
       return {kind:'wild',name:'野生の魔物',dungeonId:numericId,floorNumber:game.floorNumber,enemies,
+        ...(run.expeditionSeed===undefined ? {} : {varyAttackChoices:true}),
         seed:Math.floor(random()*uintRange)};
     }
 
@@ -189,6 +198,7 @@ window.FragmentDungeon = (() => {
 
     function valid(run,world) {
       return Boolean(run?.dungeonId===id && run.seed===record.seed && run.floorEvents===undefined &&
+        (run.expeditionSeed===undefined || isUint32(run.expeditionSeed)) &&
         Mine.valid({...run,loot:undefined}) && FieldLoot.valid(run,world,record.floors) &&
         (!world || (matches(run,world) && world.gender===run.returnWorld.gender && world.lootLayout===layout &&
           Number.isInteger(world.floorNumber) && world.floorNumber>=1 && world.floorNumber<=record.floors)));

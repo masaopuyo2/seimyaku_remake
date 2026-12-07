@@ -180,6 +180,8 @@ window.FragmentUI = (() => {
       if(!Fragments.tutorialDone(story)){home();return;}
       const body=page();
       const stock=new Map(Fragments.stock(story).map(row=>[row.key,row]));
+      const available=[...stock.values()].reduce((count,row)=>count+row.count,0);
+      if(available<2)body.append(hint('断片が'+available+'個あります。通常のダンジョンや断片ダンジョンで宝箱・落とし物を探し、2個そろえましょう。'));
       const slots=node('div',null,'fr-slots');
       for(const [index,key] of picked.entries()){
         const stockRow=stock.get(key);
@@ -194,7 +196,8 @@ window.FragmentUI = (() => {
       const tune=action(null,tuningOptions,'fr-button fr-tune');
       const tuneName=node('span',null,'fr-route-copy');
       tuneName.append(node('strong',tuner?.name ?? '調律なし'));
-      if(tuner)tuneName.append(node('small','所持 '+(story.bag?.[tuning] ?? 0)+'個・生成時に1個消費'));
+      tuneName.append(node('small',tuner ? '所持 '+(story.bag?.[tuning] ?? 0)+'個・生成時に1個消費' :
+        '調律アイテムは任意。使うと難易度の抽選率が変わります。'));
       tune.append(tuneName,node('span','変更 ›','fr-chevron'));
       tune.dataset.fragmentTuner='';
       const oddsBox=node('dl',null,'fr-odds');
@@ -260,11 +263,14 @@ window.FragmentUI = (() => {
       const routes=story.fragments?.routes ?? [];
       const tasks=node('div',null,'fr-desk-actions');
       if(Fragments.tutorialDone(story)){
-        const create=deskButton('断片を組み合わせる','断片2個から新しい探索先を作る',createPage,'primary fr-button fr-desk-button');
+        const count=Fragments.stock(story).reduce((sum,row)=>sum+row.count,0);
+        const create=deskButton('断片を組み合わせる','所持 '+count+'個・生成に2個必要',createPage,'primary fr-button fr-desk-button');
         create.dataset.fragmentNew='';
         tasks.append(create);
       }else{
-        const first=deskButton('はじめての調律','用意された断片で探索し、最奥のヌシを倒す',()=>{
+        const trial=routes.find(route=>route.tutorial);
+        const first=deskButton(trial ? 'はじめての調律を続ける' : 'はじめての調律',
+          trial ? trial.name+'の最奥でヌシを倒す' : '用意された断片で星脈を開いて探索する',()=>{
           if(!mayChange())return;
           const route=Fragments.tutorial(story);
           if(!route)return;

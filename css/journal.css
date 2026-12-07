@@ -201,6 +201,9 @@ dialog:has(.jr-page) #journalBack {
 .jr-item-head .jr-count { flex:none;font-variant-numeric:tabular-nums; }
 .jr-item-preview { background:#172e34; }
 .jr-item-preview .jr-item-effect { margin-top:3px;color:var(--jr-muted); }
+.jr-item-category { margin-bottom:10px; }
+.jr-item-category-title { margin:6px 0;color:var(--jr-gold);font-size:.85rem; }
+.jr-item-icon[data-kind="seed"] { color:#b8dc9d; }
 .jr-item-flow .jr-item-prompt { min-height:1.5em;margin:10px 0;font-size:.85rem;color:var(--jr-gold); }
 .jr-roster-pages { display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0 0;color:var(--jr-muted);font-size:.81rem; }
 .jr-skill-options { margin:9px 0 12px; }
@@ -213,3 +216,20 @@ dialog:has(.jr-page) #journalBack {
 .jr-skill-option[aria-pressed="true"],.jr-fx-option[aria-pressed="true"] { border-color:var(--jr-gold);background:#2e463d; }
 .jr-fx-options { display:grid;gap:7px;margin:12px 0; }
 .jr-fx-options legend { color:var(--jr-gold); }
+.jr-current-tactic {
+  width:100%;min-height:46px;padding:8px 10px;display:flex;justify-content:space-between;
+  align-items:center;gap:8px;text-align:left;border:1px solid #8c8264;background:#233e3d;color:#efe3bd;
+}
+.jr-current-tactic span { color:#c4d4c8;font-size:.83rem; }
+.jr-tactics { display:grid;gap:7px; }
+.jr-tactic-option {
+  min-height:49px;padding:8px 10px;display:grid;gap:2px;text-align:left;
+  border:1px solid #55716c;background:#203a3d;color:#eee7d4;
+}
+.jr-tactic-option small { color:#c4d4c8;font-size:.79rem; }
+.jr-tactic-option[aria-pressed="true"] { border-color:#d7b779;background:#394c41; }
+.jr-level-max { color:#f2d198; }
+.jr-companion-picker .mc-list { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px; }
+@media(max-width:480px) {
+  .jr-companion-picker .mc-list { grid-template-columns:1fr; }
+}

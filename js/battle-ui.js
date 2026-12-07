@@ -468,7 +468,18 @@ window.BattleUI = (() => {
       if(back)h.append(button('back','戻る','back','bf-top-btn'));h.append(banner);panel.append(h);return h;
     }
     function noticeLine(){if(notice){const n=node('p','bf-notice',notice);n.setAttribute('role','status');panel.append(n);}}
-    let itemTab='tools';
+    let itemTab='tools',toolCategory='all';
+    function renderItemList(list, groups, category, meat){
+      list.replaceChildren();
+      for(const group of groups){
+        if(category!=='all' && category!==group.id)continue;
+        if(!meat && category==='all' && groups.length>1)list.append(node('h3','bf-item-group',group.label));
+        for(const item of group.items)
+          list.append(actionButton('bfItem',item.id,item.name+' ×'+item.count,item.reason||item.description,item.usable));
+      }
+      if(!list.childElementCount)list.append(node('p','bf-empty',meat?'勧誘用の肉を持っていません。':'戦闘で使える道具を持っていません。'));
+      list.scrollTop=0;
+    }
     function updateItemTab(category){
       const list=panel.querySelector('.bf-item-list');
       if(view!=='items'||!list)return;
@@ -478,18 +489,23 @@ window.BattleUI = (() => {
         tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;
         if(active)list.setAttribute('aria-labelledby',tab.id);
       }
-      list.replaceChildren();
       const meat=category==='meat';
-      for(const item of core.items(story,battle)){
-        if((item.kind==='meat')!==meat)continue;
-        list.append(actionButton('bfItem',item.id,item.name+' ×'+item.count,item.reason||item.description,item.usable));
-      }
-      if(!list.childElementCount)list.append(node('p','bf-empty',meat?'勧誘用の肉を持っていません。':'戦闘で使える道具を持っていません。'));
-      list.scrollTop=0;
+      const items=core.items(story,battle).filter(item=>(item.kind==='meat')===meat);
+      const groups=window.MenuCards.itemCategories(items);
+      if(!meat && !groups.some(group=>group.id===toolCategory))toolCategory='all';
+      const filters=panel.querySelector('.bf-item-filters');
+      filters.replaceChildren();
+      filters.hidden=meat || groups.length<2;
+      if(!filters.hidden)filters.append(window.MenuCards.itemTabs(groups,toolCategory,id=>{
+        toolCategory=id;
+        renderItemList(list,groups,id,false);
+      }));
+      renderItemList(list,groups,meat?'all':toolCategory,meat);
     }
     function showItems(){
       deckHead('使用予約','道具・肉あわせて1ターンに1個',true);
       const tabs=node('div','bf-item-tabs'),list=node('div','bf-options bf-item-list');
+      const filters=node('div','bf-item-filters');
       tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','持ち物の種類');
       list.id=(host.id||'bf')+'-item-list';list.setAttribute('role','tabpanel');
       for(const [value,label] of [['tools','道具'],['meat','肉']]){
@@ -506,7 +522,7 @@ window.BattleUI = (() => {
         const tab=tabs.querySelector('[data-bf-item-tab="'+target+'"]');
         tab.focus({preventScroll:true});if(target!==itemTab)tab.click();
       };
-      panel.append(tabs,list);updateItemTab(itemTab);
+      panel.append(tabs,filters,list);updateItemTab(itemTab);
     }
     function reservationLine(){
       const item=battle.pendingItem;if(!item)return;
@@ -561,6 +577,31 @@ window.BattleUI = (() => {
       panel.append(list);
       if(!keys.length)panel.append(node('p','bf-empty','選べる対象がいません。'));
     }
+    function showTactics(){
+      deckHead('作戦を変える','おまかせや追加行動に反映',true);
+      const list=node('div','bf-options bf-tactics');
+      const status=node('p','bf-tactics-status');
+      status.setAttribute('role','status');
+      for(const ally of battle.allies){
+        const row=node('label','bf-tactic-row');
+        const select=node('select','bf-tactic-choice');
+        for(const [id,tactic] of Object.entries(BattleData.TACTICS)){
+          const option=node('option','',tactic.name);
+          option.value=id;
+          select.append(option);
+        }
+        select.value=ally.tactic;
+        select.dataset.bfTactic=ally.uid;
+        select.onchange=()=>{
+          const result=options.onTactic?.(ally,select.value);
+          select.value=ally.tactic;
+          status.textContent=result===true?ally.name+'の作戦を保存しました。':result||'作戦を変更できません。';
+        };
+        row.append(node('strong','',ally.name),select);
+        list.append(row);
+      }
+      panel.append(list,status);
+    }
     function focusCommand(){
       if(dead||drawer||recruitPanel||growthPanel||cue)return;
       const action=panel.querySelector('[data-bf-action]:not(:disabled),[data-bf-target]:not(:disabled),[data-bf-item]:not(:disabled),[data-bf="start"],[data-bf="finish"]:not(:disabled),[data-bf="skip"]');
@@ -611,6 +652,7 @@ window.BattleUI = (() => {
         case 'target':showTargets();break;
         case 'items':showItems();break;
         case 'item-target':showItemTargets();break;
+        case 'tactics':showTactics();break;
         default:{
           const manual=Object.keys(orders).length>0;
           const heading=deckHead('行動を選ぶ',auto?'連続オート中':plan==='auto'?'連続オート':plan==='escape'?'逃走':manual?'':'おまかせ');
@@ -639,6 +681,7 @@ window.BattleUI = (() => {
             itemButton.title='格闘場では道具と肉を使えません。';
           }
           group.append(button('start','行動開始','check','bf-primary'),ordersButton,autoButton,itemButton,escapeButton);
+          if(options.onTactic)group.append(button('tactics','作戦','command'));
           if(options.onSuspend)group.append(button('suspend','中断','back'));
           panel.append(group);
         }
@@ -1025,12 +1068,15 @@ window.BattleUI = (() => {
         case 'ai':autoStop();plan='party';orders={};view='home';renderDeck();break;
         case 'auto':plan=plan==='auto'?'party':'auto';renderDeck();break;
         case 'orders':autoStop();plan='party';groupIndex=0;view='actions';renderDeck();break;
+        case 'tactics':autoStop();plan='party';view='tactics';renderDeck();break;
         case 'order-ai':ordered(null,null);break;
         case 'cancel-item':changeItem({type:'cancel-item'});break;
         case 'change-item':
         case 'items':{
           if(b.dataset.bf==='change-item'&&battle.pendingItem){
-            itemTab=window.BattleData.ITEMS[battle.pendingItem.id]?.kind==='meat'?'meat':'tools';
+            const kind=window.BattleData.ITEMS[battle.pendingItem.id]?.kind;
+            itemTab=kind==='meat'?'meat':'tools';
+            if(itemTab==='tools')toolCategory=window.MenuCards.itemCategory(kind);
           }
           autoStop();view='items';renderDeck();
           panel.querySelector('[role="tab"][aria-selected="true"]')?.focus({preventScroll:true});

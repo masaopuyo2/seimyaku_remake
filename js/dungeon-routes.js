@@ -645,7 +645,7 @@ window.DungeonRoutes = (() => {
     const route = get(id,story);
     if(!route || !status(route,story).canEnter)return null;
     if(route.observation)return ObservationRoutes.atEntrance(game) ? route.engine.enter(game,story,seed) : null;
-    if(route.fragment)return atFragmentGate(game) ? route.engine.enter(game,story) : null;
+    if(route.fragment)return atFragmentGate(game) ? route.engine.enter(game,story,seed) : null;
     if((typeof seed!=='string' && !Number.isFinite(seed)) || !atGate(game))return null;
     const run = route.engine.enter(game,story,seed,startFloor);
     if (!run) return null;
@@ -692,6 +692,8 @@ window.DungeonRoutes = (() => {
     if(route.campaign)return CampaignDungeons.validBattle(run,world,battle,story);
     const layout=world.lootLayout ?? 1;
     const event=battle.dungeonEvent;
+    if(battle.varyAttackChoices!==undefined && (!route.fragment || battle.kind!=='wild' ||
+        run.expeditionSeed===undefined || battle.varyAttackChoices!==true))return false;
     if(route.fragment) {
       if(event || battle.dungeonId!==route.sourceId || battle.floorNumber!==world.floorNumber ||
           !Array.isArray(battle.enemies) || !battle.enemies.length)return false;

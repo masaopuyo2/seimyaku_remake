@@ -56,6 +56,28 @@
 .mc-reason { color:#efc3a2;overflow-wrap:anywhere; }
 .mc-compact { grid-template-columns:44px minmax(0,1fr);min-height:58px; }
 .mc-compact .mc-portrait { width:44px; }
+
+.mc-item-tabs {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(74px,100%),1fr));
+  gap:4px;
+  margin-bottom:8px;
+}
+.mc-item-tab {
+  min-height:44px;
+  padding:5px 4px;
+  border:1px solid #526b65;
+  background:#203a3d;
+  color:#eee7d4;
+  line-height:1.25;
+  font-size:.82rem;
+}
+.mc-item-tab[aria-pressed="true"] {
+  background:#e7c688;
+  color:#213132;
+  border-color:#f2d59c;
+}
+.mc-item-tab:focus-visible { outline:2px solid #f2d59c;outline-offset:2px; }
 @media(max-width:360px) {
   .mc-member { gap:8px;padding:7px 8px; }
   .mc-vitals { column-gap:8px; }

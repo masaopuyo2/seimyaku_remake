@@ -139,7 +139,7 @@ window.LevelUpPanel = (() => {
       dialog.dataset.levelUpUid=row.uid;
       name.textContent=row.name;
       from.textContent='Lv.'+row.from;
-      to.textContent='Lv.'+row.to;
+      to.textContent='Lv.'+row.to+(row.atCap?' MAX':'');
       picture.replaceChildren(particles,image(row,portrait));
       particles.classList.remove('lu-spark');
       if (!quiet) {
@@ -153,6 +153,7 @@ window.LevelUpPanel = (() => {
       skillList.replaceChildren(...skills.map(skill=>el('li',null,skill)));
       next.textContent=index===rows.length-1?'結果へ戻る':'次へ';
       announce.textContent=row.name+'、レベル'+row.from+'から'+row.to+'。'+
+        (row.atCap?'現在のレベル上限に到達しました。':'')+
         (rows.length>1 ? rows.length+'体中の'+(index+1)+'体目。' : '');
 
       const started=performance.now();

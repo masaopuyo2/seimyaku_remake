@@ -29,7 +29,7 @@ window.BattleGrowth = (() => {
         .map(id => BattleData.ACTIONS[id].name);
       rows.push({
         uid:mon.uid, species:mon.species, name:mon.nickname || BattleData.SPECIES[mon.species].name,
-        from:previous.lv, to:mon.lv,
+        from:previous.lv, to:mon.lv, atCap:mon.lv>=Companions.levelCap(mon),
         stats:Object.fromEntries(statKeys.map(key => [key,endingStats[key] - startingStats[key]])),
         sp:mon.sp - previous.sp, skills
       });
@@ -101,7 +101,7 @@ window.BattleGrowth = (() => {
           !Array.isArray(row.skills) || !row.skills.every(name => typeof name === 'string')) return null;
       ids.add(row.uid);
     }
-    return {rows,viewed:entry.viewed === true};
+    return {rows:rows.map(row=>({...row,atCap:row.to>=Companions.levelCap(members.get(row.uid))})),viewed:entry.viewed === true};
   }
 
   function acknowledge(battle, story, scope) {

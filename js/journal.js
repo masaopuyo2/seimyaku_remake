@@ -10,6 +10,7 @@
     record: 'M3 4h8l2 2 2-2h6v15h-6l-2 2-2-2H3V4Zm10 2v15M6 8h3m-3 4h3m7-4h2m-2 4h2',
     settings: 'M3 6h5m5 0h8M8 3h5v6H8zM3 17h10m5 0h3m-8-3h5v6h-5z',
     salve: 'M4 17C4 9 9 5 19 3c0 9-4 14-12 14m-3 4 12-14m-5 6v-3m0 3h3',
+    seed: 'M12 18c-3 4-7 2-7-1 0-2 2-4 5-4m2 5V9m0 3c0-5-2-8-7-8 0 5 2 8 7 8Zm0 1c0-5 2-8 7-8 0 5-2 8-7 8Z',
     tonic: 'M9 3h6m-5 1v5l-5 8c-1 2 0 4 2 4h10c2 0 3-2 2-4l-5-8V4m-6 10h8',
     meat: 'M6 16c-2-2-2-5 1-8 3-3 6-4 9-3s4 3 3 6-4 5-7 6c-3 1-5 0-6-1Zm2-4c1-2 3-4 5-4m-8 9-2 2 2 2 3-3',
     return: 'm12 2 8 8-4 10-8 1-4-8 8-11Zm-1 4 2 5 4 1-4 2-1 4-1-5-4-1 4-2Z',
@@ -150,7 +151,9 @@
     const vital=tag('div','jr-gauges');
     vital.append(gauge('HP',member.hp,member.maxHp,'hp'),gauge('MP',member.mp,member.maxMp,'mp'));
     const level=tag('div','jr-level');
-    level.append(tag('b','','Lv. '+member.level),tag('span','jr-level-exp',`経験値 ${member.xp} / ${member.xpRequired}`),tag('small','','次のLv.まで '+member.xpRemaining));
+    level.append(tag('b','','Lv. '+member.level));
+    if(member.level>=member.levelCap)level.append(tag('span','jr-level-max','現在のレベル上限に到達'));
+    else level.append(tag('span','jr-level-exp',`経験値 ${member.xp} / ${member.xpRequired}`),tag('small','','次のLv.まで '+member.xpRemaining));
     node.append(vital,level);
     const stats=tag('dl','jr-stats');
     for(const [name,key] of [['攻撃力','atk'],['守備力','def'],['素早さ','spd'],['賢さ','wis']]) stats.append(pair(name,member.stats[key]));
@@ -302,7 +305,7 @@
       };
       prev.onclick=()=>move(-1);next.onclick=()=>move(1);
       controls.append(prev,current,next);
-      node.append(list,controls);
+      node.append(controls,list);
       move(0);
     }else {node.append(list);render();}
     function render(){
@@ -314,9 +317,16 @@
 
   function memberPicker(roster,activeUids,image,select){
     const active=new Set(activeUids);
-    return rosterList(roster,'仲間を選ぶ',mon=>MenuCards.member(MenuCards.companion(mon),{
-      image,onSelect:()=>select(mon.uid),detail:active.has(mon.uid)?'出撃':'控え'
-    }));
+    const node=rosterList(roster,'仲間を選ぶ',mon=>{
+      const location=active.has(mon.uid)?'出撃':'控え';
+      const tactic=BattleData.TACTICS[mon.tactic].name;
+      const cap=mon.lv>=Companions.levelCap(mon)?' ・ Lv.MAX':'';
+      return MenuCards.member(MenuCards.companion(mon),{
+        image,onSelect:()=>select(mon.uid),detail:location+' ・ '+tactic+cap
+      });
+    });
+    node.classList.add('jr-companion-picker');
+    return node;
   }
   function skillRoster(roster,image,select,focusUid=null){
     if(!roster.length)return empty('出撃中の仲間がいません','仲間を編成すると、ここでスキルを育てられます。','skills');
@@ -372,10 +382,11 @@
     return node;
   }
   const itemIcons={heal:'salve',mp:'tonic',mix:'tonic',revive:'return',cure:'salve',
-    seed:'steps',levelMax:'steps',purify:'tonic',guide:'map',meat:'meat',return:'return'};
+    seed:'seed',levelMax:'steps',purify:'tonic',guide:'map',meat:'meat',return:'return'};
   function itemContents(row,item,reason){
     const mark=tag('span','jr-item-icon');
     mark.dataset.item=item.id;
+    mark.dataset.kind=item.kind;
     const art=itemIcons[item.kind];
     mark.append(art?icon(art):tag('span','jr-item-glyph',item.icon||'◇'));
     const copy=tag('span','jr-item-copy'), heading=tag('span','jr-item-head');
@@ -388,19 +399,31 @@
   function itemSummary(item){
     return itemContents(tag('div','jr-item-row jr-item-preview'),item);
   }
-  function items(rows,trialMode=false,getStatus,select) {
+  function items(rows,trialMode=false,getStatus,select,{category='all',selectCategory}={}) {
     if(!rows?.length)return empty('道具袋は空です',trialMode?'道具袋は物語の冒険メニューで確認できます。':'手に入れた道具の所持数と効果を、ここで確認できます。','items');
-    const node=page('jr-inventory'),list=MenuCards.group('所持道具');
-    for(const item of rows){
-      const status=getStatus(item.id),button=tag('button','jr-item-row jr-item-card');
-      button.type='button';
-      button.dataset.fieldItem=item.id;
-      button.disabled=!status.ok;
-      itemContents(button,item,status.ok?'':status.text);
-      button.onclick=()=>{if(button.isConnected && !button.disabled)select(item.id);};
-      list.append(button);
+    const node=page('jr-inventory'),categories=MenuCards.itemCategories(rows);
+    if(!categories.some(group=>group.id===category))category='all';
+    const sections=new Map();
+    if(categories.length>1)node.append(MenuCards.itemTabs(categories,category,id=>{
+      selectCategory?.(id);
+      for(const [key,group] of sections)group.hidden=id!=='all' && key!==id;
+    }));
+    for(const {id,label,items:groupItems} of categories){
+      const group=tag('section','jr-item-category'),list=MenuCards.group(label);
+      group.hidden=category!=='all' && id!==category;
+      group.append(tag('h3','jr-item-category-title',label),list);
+      sections.set(id,group);
+      for(const item of groupItems){
+        const status=getStatus(item.id),button=tag('button','jr-item-row jr-item-card');
+        button.type='button';
+        button.dataset.fieldItem=item.id;
+        button.disabled=!status.ok;
+        itemContents(button,item,status.ok?'':status.text);
+        button.onclick=()=>{if(button.isConnected && !button.disabled)select(item.id);};
+        list.append(button);
+      }
+      node.append(group);
     }
-    node.append(list);
     return node;
   }
   function itemTargets(item,targets,image,select,feedback){
