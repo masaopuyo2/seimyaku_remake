@@ -40,7 +40,6 @@ window.HealingSound = (() => {
   };
 
   const labels = Object.freeze({hp:'HP回復',group:'全体回復',revive:'蘇生',regen:'継続回復',cleanse:'状態異常回復'});
-  const oldSamples = {hp:'healPlus',group:'healAll',revive:'nx_root_return',cleanse:'fin_signature839'};
   const samples = new WeakMap();
   const noop = () => {};
   let currentStop;
@@ -197,21 +196,5 @@ window.HealingSound = (() => {
     return null;
   }
 
-  function preview(version='r6',key='hp'){
-    if(version==='r6')return play(key);
-    if(version!=='r5')return noop;
-    stop();
-    const id=oldSamples[key];
-    if(!id||!window.BattleFX||!window.MaterialFoley) return noop;
-    const desc=window.BattleFX.describe(id);
-    const results=[{type:'heal',amount:48,target:'a1'}];
-    if(key==='group')results.push({type:'heal',amount:36,target:'a2'});
-    if(key==='revive')results[0].revived=true;
-    if(key==='cleanse')results.push({type:'state',cleared:true,target:'a1'});
-    const close=window.MaterialFoley.start(desc,desc.duration,results);
-    currentStop=close;
-    return close;
-  }
-
-  return Object.freeze({labels,kind,play,preview,stop});
+  return Object.freeze({labels,kind,play,stop});
 })();

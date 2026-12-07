@@ -626,7 +626,8 @@ window.BattleUI = (() => {
           if(!shown.has(text))reward.append(node('p','',text));
         }
         if(reward.childNodes.length)panel.append(reward);
-        const finishLabel=battle.kind==='arena' ? (outcome==='win'&&battle.arena.wave<3?'次の試合へ':'受付へ戻る') :
+        const ironArenaDefeat=battle.kind==='arena' && outcome==='lose' && story.difficultyId==='iron';
+        const finishLabel=battle.kind==='arena' && !ironArenaDefeat ? (outcome==='win'&&battle.arena.wave<3?'次の試合へ':'受付へ戻る') :
           outcome==='lose'||(outcome==='win'&&battle.kind==='boss')?'街に戻る':'探索へ戻る';
         const next=button('finish',finishLabel,'check','bf-primary bf-finish');
         next.disabled=!finishReady;panel.append(next);return;

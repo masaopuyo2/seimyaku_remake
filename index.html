@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b161c">
-<title>星脈の継ぎ手 Ⅱ ─ 星明の洞穴 R34</title>
+<title>星脈の継ぎ手 Ⅱ ─ 星明の洞穴 R35</title>
 <!-- pwa:start -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="pwa/icon-192.png" type="image/png">
@@ -27,7 +27,6 @@
 <link rel="stylesheet" href="css/dungeon-intro.css">
 <link rel="stylesheet" href="css/dungeon-finale.css">
 <link rel="stylesheet" href="css/dungeon-chooser.css">
-<link rel="stylesheet" href="css/battle-lab.css">
 <link rel="stylesheet" href="css/recruit-panel.css">
 <link rel="stylesheet" href="css/breeding.css">
 <link rel="stylesheet" href="css/monster-status.css">
@@ -173,10 +172,10 @@
 <symbol id="i-talk" viewBox="0 0 24 24"><path d="M3 4h18v13H10l-5 4v-4H3zM7 9h10M7 12h6"/></symbol>
 <symbol id="i-items" viewBox="0 0 24 24"><path d="M7 3h10l-2 5 4 4c2 3 2 5 1 7-2 3-14 3-16 0-1-2-1-4 1-7l4-4-2-5Zm1 5h8m-5 4v5m3-4-5 3"/></symbol>
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-6 0-9 2zm0 0v14"/></symbol></defs></svg>
-<header class="top"><div class="top-inner"><div class="brand" id="devCrest"><svg aria-hidden="true"><use href="#i-crest"/></svg><span>星脈の継ぎ手 <b>Ⅱ</b></span></div><nav aria-label="ゲーム設定"><button id="sound" class="navbtn" aria-pressed="true"><svg class="icon"><use href="#i-sound"/></svg><span>効果音</span></button><button id="help" class="navbtn"><svg class="icon"><use href="#i-help"/></svg><span>操作方法</span></button></nav></div></header>
+<header class="top"><div class="top-inner"><div class="brand"><svg aria-hidden="true"><use href="#i-crest"/></svg><span>星脈の継ぎ手 <b>Ⅱ</b></span></div><nav aria-label="ゲーム設定"><button id="sound" class="navbtn" aria-pressed="true"><svg class="icon"><use href="#i-sound"/></svg><span>効果音</span></button><button id="help" class="navbtn"><svg class="icon"><use href="#i-help"/></svg><span>操作方法</span></button></nav></div></header>
 <main class="wrap">
 <section id="startScreen" aria-label="タイトル画面">
-<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R34</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">夜明け前、灯台街に城の鐘が響いた。</p><div class="title-actions"><button id="newGame" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>はじめから<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="resume" class="secondary"><svg class="icon"><use href="#i-book"/></svg>つづきから</button></div><div class="title-tools"><button id="battleLabOpen" class="lab-entry" hidden>戦闘演出テスト</button><button type="button" id="titleSaveTransfer" class="lab-entry">セーブ引き継ぎ</button><button type="button" id="titleSoundSettings" class="lab-entry">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
+<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R35</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">夜明け前、灯台街に城の鐘が響いた。</p><div class="title-actions"><button id="newGame" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>はじめから<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="resume" class="secondary"><svg class="icon"><use href="#i-book"/></svg>つづきから</button></div><div class="title-tools"><button type="button" id="titleSaveTransfer">セーブ引き継ぎ</button><button type="button" id="titleSoundSettings">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
 <!-- pwa:start -->
 <section id="pwaPanel" aria-label="アプリとオフライン設定" hidden>
   <p id="pwaStatus" role="status">オフライン機能を準備中…</p>
@@ -228,8 +227,6 @@
 <img data-dungeon-art="route-19" src="assets/maps/routes/19.webp" alt="" width="480" height="320" decoding="async">
 </template>
 <dialog id="dungeonIntro" aria-labelledby="dungeonIntroName"><div class="dungeon-landscape"><img data-dungeon-art="moss-mine" src="assets/maps/moss-mine.webp" alt="" width="480" height="320" decoding="async" hidden><strong id="dungeonIntroName"></strong><button type="button" class="dungeon-intro-skip">スキップ</button></div></dialog>
-<dialog id="battleLab" aria-label="戦闘演出テスト"></dialog>
-<dialog id="formationTrial" aria-label="編成の模擬戦"><div id="formationHost"></div></dialog>
 <div id="signatureArt" hidden aria-hidden="true"><img data-atlas="moonveil" src="assets/effects/moonveil.webp" alt="" decoding="async"><img data-atlas="starforge" src="assets/effects/starforge.webp" alt="" decoding="async"></div>
 <template id="battleImages">
 <img data-species="1" src="assets/monsters/1.png" alt="">
@@ -1406,7 +1403,6 @@
 <script src="js/battle-growth.js"></script>
 <script src="js/battle-backgrounds.js"></script>
 <script src="js/battle-ui.js"></script>
-<script src="js/battle-lab.js"></script>
 <script src="js/journal.js"></script>
 <script src="js/economy-data.js"></script>
 <script src="js/economy.js"></script>

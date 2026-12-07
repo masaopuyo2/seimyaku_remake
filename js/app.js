@@ -233,11 +233,17 @@
     }
     if(g.area==='town' && event.id==='synthesis' && Breeding.unlocked(story)){
       const owner=story;
+      const isHere=()=>story===owner && isPlaying() && game.area==='town' && game.room?.key==='shops';
       say('talk');
       BreedingWorkshop.open(owner,{
         show:(id,title,body,buttons,back)=>sheet(id,title,'SYNTHESIS',[body],buttons,back),
         image:starterImage,save:persist,canCommit:()=>!staleDisk(campaignKey),
-        isHere:()=>story===owner && isPlaying() && game.area==='town' && game.room?.key==='shops'
+        isHere,
+        trainParent:(uid,back)=>{
+          if(typeof back!=='function' || !isHere() || !canCommitJournal('breed'))return;
+          if(!owner.roster.some(mon=>mon.uid===uid && mon.lv>=10))return;
+          skillTraining(uid,null,{back,isHere});
+        }
       });
       return true;
     }
@@ -554,7 +560,9 @@
     const fee=contest.fee===0?'参加費は無料です。':'参加費は'+contest.fee.toLocaleString('ja-JP')+' Gです。';
     const body=[
       textNode('p',contest.title+'は3連戦。'+fee),
-      textNode('p','試合の間はHP・MPを引き継ぎ、道具は使えません。','kbd-note')
+      textNode('p','試合の間はHP・MPを引き継ぎ、道具は使えません。','kbd-note'),
+      textNode('p',owner.difficultyId==='iron'?'倒れた仲間は永久に失われ、全滅時は所持金の半分と重要品以外の道具を失います。':
+        '敗北時に失うのは入場時の参加費のみです。','kbd-note')
     ];
     if(rank===0 && !owner.arenaWins)body.push(textNode('p','初優勝で配合の工房と新しい星路が開きます。','kbd-note'));
     const buttons=[];
@@ -1004,6 +1012,10 @@
         if(owner.kind==='arena'){
           battle=Arena.next(story,owner);
           if(battle){mountCombat();return;}
+          if(Arena.returnAfterDefeat(story,owner,game)){
+            returnToField('灯台広場に帰還した');
+            return;
+          }
           const won=owner.outcome==='win';
           const rank=owner.arena.rank,name=BattleData.RANKS[rank];
           const first=won && owner.reward.includes('初優勝');
@@ -1454,22 +1466,26 @@
     const card=page.querySelector('[data-member-uid="'+focusUid+'"]') || page.querySelector('[data-member-uid]');
     (card || el('journalBack')).focus({preventScroll:focusUid===null});
   }
-  function skillTraining(uid,exitRoster) {
+  function skillTraining(uid,exitRoster,workshop=null) {
     const owner=story;
-    const member=Companions.details(Companions.activeParty(owner).find(mon=>mon.uid===uid));
-    if(!member)return skillRoster(exitRoster);
-    const back=()=>skillRoster(exitRoster,uid);
+    const panel=workshop?'breed-training':'skillTraining';
+    const findMember=()=> (workshop?owner.roster:Companions.activeParty(owner)).find(mon=>mon.uid===uid);
+    const member=Companions.details(findMember());
+    const back=workshop?.back ?? (()=>skillRoster(exitRoster,uid));
+    if(!member)return back();
+    const refresh=()=>skillTraining(uid,exitRoster,workshop);
     const canCommit=()=>owner===story && page.isConnected &&
-      Companions.activeParty(owner).some(mon=>mon.uid===uid) && canCommitJournal('skillTraining');
+      Boolean(findMember()) && (!workshop || workshop.isHere()) && canCommitJournal(panel);
     const page=Journal.skillDetail(member,starterImage,(skillId,amount)=>{
       if(!canCommit() || !Companions.spendSP(owner,uid,skillId,amount))return false;
-      persist();skillTraining(uid,exitRoster);return true;
+      persist();refresh();return true;
     },(outgoing,incoming)=>{
       if(!canCommit() || !Companions.swapReserveSkill(owner,uid,outgoing,incoming))return;
-      persist();skillTraining(uid,exitRoster);showToast('活動中の系統を入れ替えました');
+      persist();refresh();showToast('活動中の系統を入れ替えました');
       el('reserveSkillIn')?.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
     },owner);
-    sheet('skillTraining','スキル育成','SKILLS',[page],[backButton(back)],back);
+    const action=workshop?{...backButton(back),label:'配合へ戻る'}:backButton(back);
+    sheet(panel,workshop?'親のスキル振り分け':'スキル育成','SKILLS',[page],[action],back);
     (page.querySelector('details[data-skill] > summary') || el('journalBack')).focus({preventScroll:true});
   }
   const fieldRecovery=new Set(['heal','mp','mix','revive']);
@@ -1628,7 +1644,6 @@
     const page=Journal.settings({difficulty:difficultyName(),fxPreference:BattleSettings.selector,
       audio:()=>soundPage(settingsPage),
       help:()=>help(true),
-      trial:town?()=>{persist();gender=game.gender;closeThen(()=>play('trial',trial));}:null,
       returnTown:!town&&campaign?()=>{persist();closeThen(()=>play('resume',campaign));}:null,
       title:()=>closeThen(leave)});
     sheet('settings','設定','SETTINGS',[page],[backButton(menu)],menu);
@@ -1783,7 +1798,12 @@
     }
     MenuCards.navigate(e);
   });
-  el('modalX').onclick=()=>{modalConfirm=null;modal.close();};modal.addEventListener('cancel',e=>{
+  el('modalX').onclick=()=>{
+    modalConfirm=null;
+    if(modal.dataset.panel==='breed-training' && modalBack)modalBack();
+    else modal.close();
+  };
+  modal.addEventListener('cancel',e=>{
     modalConfirm=null;if(modalBack && e.cancelable){e.preventDefault();modalBack();}
   });
   modal.addEventListener('close',()=>{

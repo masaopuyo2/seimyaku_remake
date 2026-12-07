@@ -10,6 +10,7 @@ window.BattleGrowth = (() => {
     if (!Array.isArray(story?.roster)) return [];
     return Companions.activeParty(story).map(mon => ({
       uid:mon.uid, species:mon.species, lv:mon.lv, sp:mon.sp, weapon:mon.weapon,
+      plus:mon.plus, plusGrowthFrom:mon.plusGrowthFrom,
       birth:mon.birth?.slice() ?? null, seedStats:mon.seedStats?.slice(),
       skills:mon.skills.map(({id,points}) => ({id,points}))
     }));
@@ -52,7 +53,8 @@ window.BattleGrowth = (() => {
       battle.dungeonEvent, battle.arena, battle.allies.map(unit), battle.enemies.map(unit), battle.reward, battle.log,
       story.roster.map(mon => [
         mon.uid,mon.species,mon.nickname ?? '',mon.lv,mon.xp,mon.sp,mon.weapon,mon.birth,mon.seedStats,
-        mon.skills.map(({id,points}) => [id,points])
+        mon.skills.map(({id,points}) => [id,points]),
+        ...(mon.plusGrowthFrom === undefined ? [] : [mon.plus,mon.plusGrowthFrom])
       ])
     ]);
   }

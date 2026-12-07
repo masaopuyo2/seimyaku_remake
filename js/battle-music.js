@@ -1,4 +1,4 @@
-// One music voice follows the game scene or the current audition.
+// One music voice follows the game scene.
 window.AdventureMusic = (() => {
   'use strict';
 
@@ -14,11 +14,11 @@ window.AdventureMusic = (() => {
   const fadeIn = .09, fadeOut = .13;
   const choices = new Map();
   const saved = new Map();
-  let scene = null, audition = false, pageHidden = false;
+  let scene = null, pageHidden = false;
   let recorded, retiring, classic, classicContext, classicId, ticket, cacheContext;
   let assets;
 
-  function target() { return audition ? 'battle' : scene; }
+  function target() { return scene; }
   function visible() { return !pageHidden && !document.hidden; }
   function catalog(id,edition) {
     if (id==='fragment') return fragmentAssets[edition];
@@ -226,12 +226,6 @@ window.AdventureMusic = (() => {
     update(before);
   }
 
-  function preview(enabled) {
-    const before=target();
-    audition=Boolean(enabled);
-    update(before);
-  }
-
   window.addEventListener('seimyaku-audio-settings',()=>{
     const next=mode();
     if (selectedMode===next) return;
@@ -248,13 +242,13 @@ window.AdventureMusic = (() => {
   window.addEventListener('pageshow',()=>{ pageHidden=false; sync(); });
 
   return Object.freeze({
-    setScene,preview,
+    setScene,
     get status() {
       const current=recorded?.id ?? classicId ?? ticket?.id ?? null;
       const specification=catalog(target(),selectedMode) ?? catalog(target(),'remaster');
       return {
         mode:selectedMode, scene, track:current, edition:recorded?.edition ?? (classicId?'classic':null),
-        battle:scene==='battle', audition, playing:Boolean(recorded || classicId),loading:Boolean(ticket),
+        battle:scene==='battle', playing:Boolean(recorded || classicId),loading:Boolean(ticket),
         failed:Boolean(failedId), position:recorded?position(recorded):classicId?classic.status.position:saved.get(target()) ?? 0,
         loopStart:recorded?.loopStart ?? specification?.loopStart,
         loopEnd:recorded?.loopEnd ?? specification?.loopEnd
@@ -262,5 +256,3 @@ window.AdventureMusic = (() => {
     }
   });
 })();
-// Battle Lab also uses the ordinary battle song audition.
-window.BattleMusic = window.AdventureMusic;

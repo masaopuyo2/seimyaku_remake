@@ -26,21 +26,12 @@ window.SpecialBreedingRecipes = (() => {
     return completed;
   }
 
-  function hasMaterialLead(story,species,earnedHint=()=>null) {
-    if(!asArray(story?.roster).some(member=>member?.species===species))return false;
-    const completed=completedRecipes(story);
-    for(const [recipe,[a,b,child]] of canonical){
-      if((a!==species && b!==species) || completed.has(recipe))continue;
-      if(!earnedHint(story,a,b,child) && (a===b || !earnedHint(story,b,a,child)))return true;
-    }
-    return false;
-  }
-
   function rows(story, earnedHint=()=>null) {
     if(!story)return [];
     const completed=completedRecipes(story);
-    const known=new Set(Observation.entries(story).filter(record=>
-      record.owned || SPECIES[record.id].rank!==star).map(record=>record.id));
+    const records=Observation.entries(story);
+    const owned=new Set(records.filter(record=>record.owned).map(record=>record.id));
+    const named=new Set(records.filter(record=>record.owned || SPECIES[record.id].rank!==star).map(record=>record.id));
     const breeding=window.Breeding;
     const minLevel=breeding?.unlocked?.(story) ? breeding.SP_RULES.byLevel.at(-1)[0] : Infinity;
     const roster=new Map(), eligible=new Map(), counted=new Set();
@@ -71,42 +62,41 @@ window.SpecialBreedingRecipes = (() => {
       return {state,rank,ready,child,materials:[material(a,required),material(b,required)]};
     }
 
-    const learned=[], available=new Map();
-    function addAvailable(state,child,a,b,ready=false) {
-      if(child===null) {
-        // Project and deduplicate hidden routes using their visible materials only.
-        if(a===null || (b!==null && a>b))[a,b]=[b,a];
-        if(a===null)return;
-      }
-      const visibleKey=key(a ?? 0,b ?? 0,child ?? 0);
+    const available=new Map();
+    const statePriority={hint:0,paired:1,completed:2};
+    function addAvailable(state,rank,child,a,b,ready=false) {
+      // Route identity, sorting and deduplication use the projected record.
+      if(a===null || (b!==null && a>b))[a,b]=[b,a];
+      if(a===null && child===null)return;
+      const visibleKey=key(a ?? 0,b ?? 0,child ?? 0)+':'+(rank ?? '');
       const previous=available.get(visibleKey);
-      const rank=child===null ? null : SPECIES[child].rank;
-      if(state==='hint' || !previous)available.set(visibleKey,view(state,rank,child,a,b,ready || previous?.ready===true));
-      else if(ready)previous.ready=true;
+      if(!previous || statePriority[state]>statePriority[previous.state]){
+        available.set(visibleKey,view(state,rank,child,a,b,ready || previous?.ready===true));
+      }else if(ready)previous.ready=true;
     }
 
     for(const [recipe,[a,b,child]] of canonical) {
       if(completed.has(recipe)) {
-        learned.push(view('completed',SPECIES[child].rank,child,a,b));
+        addAvailable('completed',SPECIES[child].rank,child,a,b,canCraft(a,b,child));
         continue;
       }
       const heldA=roster.has(a),heldB=roster.has(b);
       const heldPair=a===b ? roster.get(a)>=2 : heldA && heldB;
       const fromA=earnedHint(story,a,b,child);
       const fromB=a===b ? null : earnedHint(story,b,a,child);
-      const showA=fromB?.partner===true;
-      const showB=fromA?.partner===true;
-      const showChild=fromA?.child===true || fromB?.child===true;
-      if(!showA && !showB && !showChild)continue;
-
-      const visibleA=heldA || (known.has(a) && (showA || fromA?.partner===true));
-      const visibleB=heldPair || (b!==a && heldB) || (known.has(b) && (showB || fromB?.partner===true));
-      const result=showChild && known.has(child) ? child : null;
-      addAvailable(heldPair && result===null ? 'paired' : 'hint',
-        result,visibleA ? a : null,visibleB ? b : null,heldPair && canCraft(a,b,child));
+      // Like v152, a parent registered through acquisition opens a lead. A
+      // mere sighting is enough for a name, but not to open the recipe itself.
+      if(!owned.has(a) && !owned.has(b) && !fromA && !fromB)continue;
+      const rank=owned.has(child) ? SPECIES[child].rank : null;
+      // A clue item identifies the unowned side using a sighting already in
+      // the journal. Otherwise a material must have joined before it fills in.
+      const visibleA=owned.has(a) || (fromB?.partner===true && named.has(a));
+      const visibleB=owned.has(b) || (fromA?.partner===true && named.has(b));
+      addAvailable(heldPair ? 'paired' : 'hint',rank,named.has(child) ? child : null,
+        visibleA ? a : null,visibleB ? b : null,heldPair && canCraft(a,b,child));
     }
-    return [...learned,...available.values()];
+    return [...available.values()];
   }
 
-  return Object.freeze({rows,completedRecipes,hasMaterialLead});
+  return Object.freeze({rows,completedRecipes});
 })();

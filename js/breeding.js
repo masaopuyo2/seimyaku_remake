@@ -22,7 +22,9 @@
   }
 
   const SP_RULES = Object.freeze({
-    byLevel: Object.freeze([[85,35],[60,30],[30,25],[10,20]].map(Object.freeze)),
+    byLevel: Object.freeze([Object.freeze([10,50])]),
+    // Free points and points invested in unselected schools retain their
+    // existing separate refunds and caps.
     initial: 4, freeDivisor: 10, freeCap: 30, unselectedDivisor: 10, unselectedCap: 12,
     native: 3, specialHeir: 6, specialSignature: 8,
   });

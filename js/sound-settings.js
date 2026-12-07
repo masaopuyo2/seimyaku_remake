@@ -1,4 +1,29 @@
-/* Settings and audition controls shared by the title and exploration menus. */
+// Combat presentation preferences are independent of a particular adventure.
+(() => {
+  'use strict';
+  const key='seimyaku2.battle-effects.v1';
+  const modes={all:'通常演出',boss:'ボス戦のみ',off:'演出OFF'};
+  let mode='all';
+  try{const saved=localStorage.getItem(key);if(Object.hasOwn(modes,saved))mode=saved;}catch{}
+  function selector(){
+    const field=document.createElement('fieldset');field.className='jr-fx-options';field.id='battleFxMode';
+    const legend=document.createElement('legend');legend.textContent='戦闘演出';field.append(legend);
+    const buttons=Object.entries(modes).map(([id,name])=>{
+      const button=document.createElement('button');button.type='button';button.className='jr-fx-option';
+      button.textContent=name;button.setAttribute('aria-pressed',String(id===mode));
+      button.onclick=()=>{
+        mode=id;try{localStorage.setItem(key,mode);}catch{}
+        for(const choice of buttons)choice.setAttribute('aria-pressed',String(choice===button));
+      };
+      field.append(button);
+      return button;
+    });
+    return field;
+  }
+  window.BattleSettings=Object.freeze({get mode(){return mode;},selector});
+})();
+
+/* Audio controls shared by the title and exploration menus. */
 window.SoundSettings = (() => {
   'use strict';
 
@@ -7,14 +32,6 @@ window.SoundSettings = (() => {
     ['bgm', 'BGM音量'],
     ['se', 'SE音量']
   ];
-  const healing = [
-    ['hp', 'HP回復'],
-    ['group', '全体回復'],
-    ['revive', '蘇生'],
-    ['regen', '継続回復'],
-    ['cleanse', '状態異常回復']
-  ];
-
   let dispose = null;
   let serial = 0;
 
@@ -97,69 +114,6 @@ window.SoundSettings = (() => {
     part.append(mixActions);
     page.append(part);
 
-    const audition = element('section', '', 'r6-sound-preview');
-    const previewHeading = element('h3', '戦闘曲と回復SEの試聴', 'r6-sound-section');
-    previewHeading.id = 'soundPreviewTitle' + unique;
-    audition.setAttribute('aria-labelledby', previewHeading.id);
-    const bgm = button('戦闘曲を試聴', () => {
-      const newPreview = !bgmOn;
-      if (newPreview) GameSound.channel();
-      BattleMusic.preview(newPreview);
-      bgmOn = newPreview;
-      syncPreview();
-    });
-    bgm.dataset.soundBgmPreview = '';
-    bgm.classList.add('r6-sound-bgm-preview');
-    const row = element('div', '', 'r6-sound-type');
-    const choice = element('select');
-    choice.id = 'soundPreviewHealing' + unique;
-    choice.dataset.soundHealing = '';
-    for (const [value,label] of healing) choice.add(new Option(label,value));
-    const label = element('label','回復SEの種類');
-    label.htmlFor = choice.id;
-    row.append(label,choice);
-    const examples = element('div', '', 'r6-sound-actions');
-    const notice = element('p', '', 'r6-sound-status');
-    notice.setAttribute('role','status');
-    let bgmOn = false;
-    let stopPreview;
-    let sampleMessage = '';
-
-    for (const [version, text] of [['r5','改修前 R5'], ['r6','改修後 R6']]) {
-      const sample = button(text, () => {
-        stopPreview?.();
-        stopPreview = undefined;
-        GameSound.channel();
-        const oldRegen = version==='r5' && choice.value==='regen';
-        if (oldRegen) sampleMessage = 'R5の継続回復には専用SEがありません。';
-        else {
-          stopPreview = HealingSound.preview(version,choice.value);
-          sampleMessage = choice.selectedOptions[0].textContent + '・' + text;
-        }
-        syncPreview();
-      });
-      sample.dataset.soundHealingPreview = version;
-      examples.append(sample);
-    }
-    choice.addEventListener('change', () => {
-      stopPreview?.();
-      stopPreview = undefined;
-      sampleMessage = '';
-      syncPreview();
-    });
-    audition.append(previewHeading,bgm,row,examples,notice);
-    page.append(audition);
-
-    function syncPreview() {
-      const settings = GameSound.settings;
-      bgm.setAttribute('aria-pressed',String(bgmOn));
-      bgm.textContent = bgmOn ? '戦闘曲の試聴を停止' : '戦闘曲を試聴';
-      if (settings.muted || !settings.master) notice.textContent = '消音中。ミュートとマスター音量を確認してください。';
-      else if (!settings.se) notice.textContent = 'SE音量が0%です。';
-      else if (bgmOn && !settings.bgm) notice.textContent = 'BGM音量が0%です。';
-      else notice.textContent = sampleMessage;
-    }
-
     function sync() {
       const settings = GameSound.settings;
       for (const {key,choice} of modeButtons)choice.setAttribute('aria-pressed',String(settings.musicMode===key));
@@ -173,16 +127,11 @@ window.SoundSettings = (() => {
       }
       mute.setAttribute('aria-pressed',String(settings.muted));
       mute.textContent = settings.muted ? 'ミュートを解除' : '全体をミュート';
-      syncPreview();
     }
 
     // Keep settings synchronized with the header shortcut and other open tabs.
     window.addEventListener('seimyaku-audio-settings',sync);
-    dispose = () => {
-      window.removeEventListener('seimyaku-audio-settings',sync);
-      stopPreview?.();
-      if (bgmOn) BattleMusic.preview(false);
-    };
+    dispose = () => window.removeEventListener('seimyaku-audio-settings',sync);
     sync();
     return page;
   }

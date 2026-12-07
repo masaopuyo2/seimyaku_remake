@@ -487,12 +487,12 @@ window.CampaignStory = (() => {
   const difficulties = [
     {
       id: 'normal', name: 'ノーマル', label: '所持金が半分に',
-      desc: '全滅すると所持金が半分になる。',
+      desc: '探索で全滅すると所持金が半分になる。',
       loseNonKeyItems: false, permanentKnockout: false, rewardTier: 0,
     },
     {
       id: 'hard', name: 'ハード', label: '所持金半減 ＋ 道具喪失',
-      desc: '全滅すると所持金が半分になり、重要品以外の道具を失う。',
+      desc: '探索で全滅すると所持金が半分になり、重要品以外の道具を失う。',
       loseNonKeyItems: true, permanentKnockout: false, rewardTier: 1,
     },
     {
@@ -504,7 +504,7 @@ window.CampaignStory = (() => {
     ...mode, summary: mode.desc,
     modifiers: Object.freeze({
       goldKeptOnWipe: 0.5, goldRounding: 'floor',
-      loseNonKeyItemsInDungeon: loseNonKeyItems, loseItemsInArena: false,
+      loseNonKeyItemsInDungeon: loseNonKeyItems, loseItemsInArena: permanentKnockout,
       permanentKnockout, canRevive: !permanentKnockout, checkpointIronBattles: permanentKnockout,
       arenaRematchSeedBonus: 0.03 * rewardTier,
       streakSeedBonus: 0.04 * rewardTier, streakElixirBonus: 0.003 * rewardTier,

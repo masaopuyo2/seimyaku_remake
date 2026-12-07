@@ -942,10 +942,14 @@
   function settle(story,battle,random) {
     if (battle.kind !== 'arena') syncMembers(story,battle);
     if (battle.outcome==='lose') {
+      if (battle.kind==='arena' && story.difficultyId!=='iron') {
+        battle.reward.push('参加費以外の損失はありません。');
+        return;
+      }
       const before=story.gold;
       story.gold=Math.floor(before/2);
       battle.reward.push('所持金 −'+(before-story.gold).toLocaleString('ja')+' G');
-      if (story.difficultyId!=='normal' && battle.kind!=='arena') {
+      if (story.difficultyId!=='normal') {
         for (const id of Object.keys(story.bag)) if (ITEMS[id]?.kind!=='key') delete story.bag[id];
         battle.reward.push('重要品以外の道具を喪失');
       }

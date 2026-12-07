@@ -13,6 +13,7 @@
   const skillSlotsBySize = Object.freeze([null, 4, 5, 6, 7]);
   const skillVersion = 1;
   const spGrowthVersion = 1;
+  const maxGrowthPlus = 99;
   const skillCapacity = size => skillSlotsBySize[slotCost(size)] ?? null;
 
   function slotCost(size) {
@@ -145,8 +146,34 @@
     return result;
   }
 
+  function growthRatio(level) {
+    const steps = level - 1;
+    // The existing steps * (.60 + .40 * steps / (steps + 16)).
+    return [steps * (5 * steps + 48), 5 * (steps + 16)];
+  }
+
+  function plusGrowthCurve(mon) {
+    if (mon.uid <= 0 || mon.plusGrowthFrom === undefined) return null;
+    const plus = Math.min(mon.plus,maxGrowthPlus);
+    const [current, currentDenominator] = growthRatio(mon.lv);
+    const [start, startDenominator] = growthRatio(mon.plusGrowthFrom);
+    const normal = current * startDenominator;
+    const earned = normal - start * currentDenominator;
+    // 0.002 = 1/500. Only the curve traversed after the saved start level
+    // receives the multiplier. Floor once, keeping fractions between levels.
+    return [normal * 500 + earned * plus, currentDenominator * startDenominator * 500];
+  }
+
   function inheritedStats(mon) {
     const def = species[mon.species], birth = mon.birth || def.base;
+    const adjusted = plusGrowthCurve(mon);
+    if (adjusted) {
+      const [curveNumerator, curveDenominator] = adjusted;
+      // The monster growth coefficients use hundredths, as does the rank factor.
+      return birth.map((value, i) => value + (mon.seedStats?.[i] ?? 0) +
+        Math.floor(Math.round(def.growth[i] * 100) * (100 + def.rank) * curveNumerator /
+          (10000 * curveDenominator)));
+    }
     const levels = mon.lv - 1;
     const growthSteps = levels * (.60 + .40 * levels / (levels + 16));
     const growthBonus = mon.uid > 0 ? 1 + def.rank / 100 : 1;
@@ -219,6 +246,7 @@
     }
     if (mon.lv >= cap) mon.xp = 0;
     if (mon.lv !== oldLevel) {
+      if (mon.uid > 0 && mon.plus > 0) mon.plusGrowthFrom ??= oldLevel;
       const after = battleStats(mon);
       mon.hp = Math.min(after.hp, mon.hp + after.hp - old.hp);
       mon.mp = Math.min(after.mp, mon.mp + after.mp - old.mp);
@@ -388,6 +416,7 @@
     if (!mon || !safeInt(mon.uid, 1) || !safeInt(mon.species, 1) || speciesSlots(mon.species) === null) return false;
     if (!safeInt(mon.plus) || !safeInt(mon.lv, 1, levelCap(mon)) || !safeInt(mon.xp) || !safeInt(mon.sp)) return false;
     if (mon.spGrowthVersion !== undefined && mon.spGrowthVersion !== spGrowthVersion) return false;
+    if (mon.plusGrowthFrom !== undefined && (mon.plus === 0 || !safeInt(mon.plusGrowthFrom, 1, mon.lv - 1))) return false;
     if (!Object.hasOwn(tactics, mon.tactic) || !Array.isArray(mon.skills) || !mon.skills.length) return false;
     const reserve = mon.reserveSkills ?? [];
     const capacity = skillCapacity(species[mon.species].size);

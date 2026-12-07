@@ -47,6 +47,18 @@
     return wave(story, rank, attempt, stage + 1, battle.rng, battle.allies);
   }
 
+  function returnAfterDefeat(story, battle, game) {
+    if (battle.kind!=='arena' || battle.outcome!=='lose' || story.difficultyId!=='iron') return false;
+    if (!game.restore(Mine.safeTown(game.snapshot()))) return false;
+    // As on a dungeon wipe, only the surviving members can recover in town.
+    for (const mon of story.roster) {
+      const stats = Companions.battleStats(mon);
+      mon.hp = stats.hp;
+      mon.mp = stats.mp;
+    }
+    return true;
+  }
+
   function payRepeatItem(story, battle, id, count) {
     const owned = story.bag[id] || 0;
     const received = Math.max(0, Math.min(count, 9999 - owned));
@@ -84,5 +96,5 @@
   }
 
   window.Arena = Object.freeze({get title(){return window.OriginalRoutesData.arena[0].title;},
-    get contests(){return window.OriginalRoutesData.arena;}, canStart, start, next, valid, win});
+    get contests(){return window.OriginalRoutesData.arena;}, canStart, start, next, returnAfterDefeat, valid, win});
 })();

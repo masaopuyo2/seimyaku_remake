@@ -450,13 +450,12 @@
     if(transfer)node.append(rowButton('recordTransfer','セーブデータの引き継ぎ','ファイルに書き出す・取り込む','save',transfer));
     return node;
   }
-  function settings({difficulty,audio,fxPreference,help,trial,returnTown,title}) {
+  function settings({difficulty,audio,fxPreference,help,returnTown,title}) {
     const node=page('jr-settings');
     if(difficulty)node.append(facts([['現在の難易度',modeName(difficulty)]]));
     if(audio)node.append(rowButton('settingsAudio','サウンド設定',null,'sound',audio));
     if(fxPreference)node.append(fxPreference());
     if(help)node.append(rowButton('menuHelp','操作方法',null,'help',help));
-    if(trial)node.append(rowButton('trial','探索試作へ','星灯城跡のランダムダンジョン','steps',trial));
     if(returnTown)node.append(rowButton('returnTown','物語に戻る',null,'home',returnTown));
     if(title)node.append(rowButton('toTitle','タイトルへ',null,'home',title));
     return node;

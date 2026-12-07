@@ -184,7 +184,8 @@ dialog:has(.jr-page) #journalBack {
 .jr-school-tiers .jr-note-head small { flex:none; }
 .jr-fold summary { min-height:44px; }
 .title-tools { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
-.title-tools .lab-entry { min-height:36px; }
+.title-tools > button { min-height:36px;margin-top:.6rem;padding:.45rem .9rem;color:#e7eadd;border:1px solid #52625a;background:#162b2f;font:inherit;font-size:.9rem;border-radius:2px; }
+.title-tools > button:focus-visible { outline:2px solid #e9d18f;outline-offset:1px; }
 .jr-transfer { margin-bottom:10px; }
 .jr-transfer .jr-row-button { margin-block:8px; }
 .jr-transfer input[type=file] { width:100%; font:inherit; }
