@@ -638,7 +638,7 @@ window.DungeonRoutes = (() => {
 
   function atFragmentGate(game) {
     return game?.area==='town' && game.room?.key==='trail' &&
-      ['dungeonGate','fragmentKeeper'].includes(game.interaction()?.id);
+      game.interaction()?.id==='fragmentAltar';
   }
 
   function enter(id,game,story,seed,startFloor=1) {

@@ -60,6 +60,25 @@ window.Fragments = (() => {
   const find = (story,id)=>story?.fragments?.routes.find(record=>record.id===id) ?? null;
   const tutorialDone = story=>find(story,TUTORIAL_ID)?.claimed===true;
 
+  // Management data is separate from the chart and its generation seed.
+  const chartIndex = record=>record.tutorial ? 0 : Number(record.id.slice('fragment-'.length));
+  const chartNumber = record=>'#'+String(chartIndex(record)).padStart(3,'0');
+  const isFavorite = (story,id)=>story?.fragments?.management?.favorites[id]===true;
+  const entryCount = (story,id)=>story?.fragments?.management?.entries[id] ?? null;
+  const management = story=>story.fragments.management ??= {favorites:{},entries:{}};
+  function toggleFavorite(story,id){
+    if(!unlocked(story) || !find(story,id))return false;
+    const {favorites}=management(story);
+    if(favorites[id])delete favorites[id];
+    else favorites[id]=true;
+    return true;
+  }
+  function recordEntry(story,id){
+    if(!unlocked(story) || !find(story,id))return;
+    const {entries}=management(story), count=entries[id] ?? 0;
+    if(count<Number.MAX_SAFE_INTEGER)entries[id]=count+1;
+  }
+
   for(const tuning of TUNING){
     ITEMS[tuning.id]=Object.freeze({
       name:tuning.name,icon:'⌁',kind:'rare',
@@ -258,6 +277,14 @@ window.Fragments = (() => {
     if(reward.kind==='fragment')return '星脈の断片（'+byType.get(reward.type).name+'・'+RANKS[reward.rank]+'級）'+count;
     return (reward.kind==='item'?ITEMS:WEAPONS)[reward.id].name+count;
   }
+  function rewardStatus(story,record) {
+    if(!record.claimed)return '未受取';
+    // Legacy pending rewards do not carry their source chart's ID.
+    const key=reward=>JSON.stringify([reward.kind,reward.id,reward.count,reward.type,reward.rank,
+      reward.result?.type,reward.result?.species,reward.result?.skill]);
+    const expected=new Set(record.rewards.map(key));
+    return story.fragments?.pending.some(reward=>expected.has(key(reward))) ? '付与処理済' : '受取済';
+  }
 
   function receive(story,reward) {
     if(reward.kind==='egg')return Boolean(Eggs.add(story,reward.result));
@@ -337,10 +364,19 @@ window.Fragments = (() => {
     if(!unlocked(rawStory) && (Object.keys(data.stock).length || data.routes.length || data.pending.length))return null;
     if(data.routes.some(record=>!record.tutorial) &&
       !data.routes.some(record=>record.id===TUTORIAL_ID && record.claimed))return null;
-    return {fragments:JSON.parse(JSON.stringify(data))};
+    const fragments=JSON.parse(JSON.stringify(data));
+    if(Object.hasOwn(fragments,'management')){
+      const ids=new Set(fragments.routes.map(record=>record.id));
+      const clean=(raw,valid)=>Object.fromEntries(Object.entries(raw ?? {}).filter(([id,value])=>ids.has(id) && valid(value)));
+      const favorites=clean(fragments.management?.favorites,value=>value===true);
+      const entries=clean(fragments.management?.entries,value=>range(value,1));
+      fragments.management={favorites,entries};
+    }
+    return {fragments};
   }
 
   return Object.freeze({TYPES,TUNING,TUTORIAL_ID,eggRates:Object.freeze(eggRates),rareRates:Object.freeze(rareRates),
     unlocked,state,find,tutorialDone,stock,gain,key,odds,baseRank,rollRank,rewardRank,dropType,
-    eligibleSpecies,tutorial,create,rewardName,claim,collect,restore});
+    eligibleSpecies,tutorial,create,rewardName,claim,collect,restore,
+    chartIndex,chartNumber,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});
 })();

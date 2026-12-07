@@ -359,10 +359,10 @@ window.CampaignStory = (() => {
   function objectiveStep(story) {
     if(!atObservatoryEnd(story))return null;
     const goal=(text,room,point)=>({text,room,point});
-    const dungeon=name=>goal(name+'へ向かう','trail','dungeonGate');
+    const dungeon=(route,progress='')=>({...goal(route.name+'へ向かう'+progress,'trail','dungeonGate'),routeId:route.id});
     if(!hasReport(story))return goal('謁見の間でリーヴェに天測台の踏破を報告する','throne','lord');
     if(!surfaceOpen(story))return goal('東回廊のトアに古図の調査について聞く','corridor','scribe');
-    if(!present(story,20))return dungeon('星脈の果て');
+    if(!present(story,20))return dungeon(EndgameData.routes[0]);
     if(!read(story,'surface-return'))return goal('謁見の間でリーヴェに祭壇の決戦を報告する','throne','lord');
     if(!viewed(story,'surface'))return goal('灯台街の帰還を見届ける');
     if(!reverseStarted(story))return goal('東回廊のトアから新しい潮の異変を聞く','corridor','scribe');
@@ -372,12 +372,11 @@ window.CampaignStory = (() => {
       if(!read(story,'distant-dawn'))return goal('裏の物語を踏破した。波止場の灯台守が遠い光を見たようだ','harbor','harborKeeper');
       if(story.starCaveCleared)return read(story,'star-cave-afterglow') ?
         goal('星明の洞穴を踏破した。星路の探索を続けられる') : goal('波止場の灯台守に星明の洞穴からの帰還を伝える','harbor','harborKeeper');
-      return dungeon('星明の洞穴');
+      return dungeon({name:'星明の洞穴',id:'star-cave'});
     }
     const n=deepCount(story);
     if(n>0 && !read(story,'deep-report-'+n))return goal('東回廊でトアに'+deepNames[n-1]+'の手掛かりを報告する（'+n+'/7）','corridor','scribe');
-    if(n<deepNames.length)return goal(deepNames[n]+'へ向かう（'+n+'/7）','trail','dungeonGate');
-    return goal('終焉の星脈へ向かう（7/7）','trail','dungeonGate');
+    return dungeon(EndgameData.routes[n+1],'（'+n+'/7）');
   }
   const objective=story=>objectiveStep(story)?.text ?? null;
 
@@ -568,7 +567,7 @@ window.CampaignStory = (() => {
     ranch: [line('ranch', 'ここは仲間の預かり所。旅に連れていく子も、ここで休む子も、大事な仲間だよ。')],
     synthesis: [line('synthesis', '配合の工房だ。城主の許しが下りるのは、格闘場のGランクで優勝してからさ。')],
     arena: [note('格闘場の案内板', '初めての挑戦はGランクから。近郊の星路で仲間を鍛えてお越しください。')],
-    arenaSign: [note('職人通りの道標', '北は星路の入口。中央の金色の星から探索先を選べる。東は格闘場の前庭。前庭の北から受付へ。')],
+    arenaSign: [note('職人通りの道標', '北は星路の入口。中央の星は通常の星路、右の調律台は断片の星脈へ。東は格闘場の前庭。前庭の北から受付へ。')],
     record: [note('観測帖', '星路で出会った魔物を記す帳面。机の端に、書記官の名で「トア」とある。')],
     guard: [line('guard', '広間の東出口から東回廊へ。回廊の北に進むと謁見の間だ。')],
     scribe: [line('scribe', '書記官のトアです。今朝、波止場の倉から届いた報告を書き写していました。城主は謁見の間でお待ちです。')],
@@ -730,8 +729,8 @@ window.CampaignStory = (() => {
     if (state.arenaWins === 1 && !state.breedingHistory?.length) return goal('職人通りの継晶の工房を訪ねよう','shops','synthesis');
     if (state.mineCleared && !state.arenaWins) return goal('格闘場でGランクに挑もう','arenaInterior','arena');
     if (state.arenaWins>0 && state.arenaWins<=7) return goal('格闘場で'+BattleData.RANKS[state.arenaWins]+'ランクに挑もう','arenaInterior','arena');
-    if (state.arenaWins===8) return goal('星脈の天測台へ向かう','trail','dungeonGate');
-    if (state.flags.audienceComplete) return goal('苔灯りの坑道へ向かう','trail','dungeonGate');
+    if (state.arenaWins===8) return {...goal('星脈の天測台へ向かう','trail','dungeonGate'),routeId:'route-19'};
+    if (state.flags.audienceComplete) return {...goal('苔灯りの坑道へ向かう','trail','dungeonGate'),routeId:'moss-mine'};
     if (!state.flags.guardCleared) return goal('星灯城の城門で門衛ミラと話す','gate','gateGuard');
     if (state.dialogue?.scene === 'audience' && state.dialogue.page === pickIndex) return goal('ナギから最初の仲間を迎える','throne','nagi');
     return goal('星灯城の謁見の間で城主リーヴェに会う','throne','lord');
@@ -745,8 +744,7 @@ window.CampaignStory = (() => {
       const exit=FixedMaps.nextExit(floor,room.id,step.room);
       return exit ? compass[exit.direction]+'の出口 → '+exit.room.name : '';
     }
-    if (step.point==='dungeonGate') return Fragments.unlocked(state) ?
-      '中央の星を調べて「通常のダンジョンへ」' : '中央の金色の星を向いて「調べる」';
+    if (step.point==='dungeonGate') return '中央の金色の星を向いて「星路」を開く';
     if (step.point==='synthesis') return '南東の継晶の工房を向いて「調べる」';
     if (step.point==='arena') return '受付の係員を向いて「話す」';
     return '';

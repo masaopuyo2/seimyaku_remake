@@ -100,26 +100,48 @@ dialog:is([data-panel="dungeonRoutes"],[data-panel="arenaRanks"]) #modalBtns { m
 .arena-rank-status { font-size:.77rem;white-space:nowrap;text-align:right; }
 @media(max-width:360px) {.arena-rank { gap:7px;padding-inline:7px; }}
 
-.dungeon-compact .dungeon-destinations { gap:5px; }
-.dungeon-filters {
-  position:sticky;top:0;z-index:1;display:flex;gap:4px;background:#17282d;padding:0 0 7px;
+.dungeon-directory-tools {
+  position:sticky;top:0;z-index:1;display:grid;gap:4px;padding-bottom:6px;background:#17282d;
 }
-.dungeon-filters button {
-  flex:1;min-width:0;min-height:44px;padding:4px 2px;
-  background:#203a3d;color:#eee7d4;border:1px solid #536b67;font-size:.8rem;
+.dungeon-directory-filters,
+.dungeon-directory-pager { display:flex;gap:4px;min-width:0; }
+.dungeon-directory-pager[hidden] { display:none; }
+.dungeon-directory-filters button,
+.dungeon-directory-pager button {
+  flex:1;min-width:0;min-height:44px;padding:4px;
+  border:1px solid #55716c;border-radius:3px;background:#1c383b;color:#efe9d8;font-size:.8rem;
 }
-.dungeon-filters button[aria-pressed="true"] { background:#e7c688;color:#213132;border-color:#f2d59c; }
-.dungeon-row-summary {
-  min-height:52px;display:flex;align-items:center;gap:6px;padding:6px 78px 6px 8px;cursor:pointer;
+.dungeon-directory-filters button[aria-pressed="true"] { background:#e7c688;color:#213132;border-color:#f2d59c; }
+.dungeon-directory-pager { align-items:center; }
+.dungeon-directory-pager span { min-width:5em;text-align:center;color:#c1cfc6;font-size:.76rem; }
+.dungeon-directory-list {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;list-style:none;margin:0;padding:0;
 }
-.dungeon-row-summary::before { content:"▸";color:#e7c688;flex:none; }
-.dungeon-row-details[open] > .dungeon-row-summary::before { content:"▾"; }
-.dungeon-row-name { font-weight:650;overflow-wrap:anywhere;line-height:1.3; }
-.dungeon-row-summary .dungeon-destination-status { white-space:nowrap;font-size:.7rem;padding:1px 4px; }
-.dungeon-compact [data-status="locked"] .dungeon-row-summary { padding-right:8px; }
-.dungeon-compact .dungeon-enter {
-  position:absolute;top:4px;right:5px;min-width:64px;width:auto;margin:0;padding:5px 7px;
+.dungeon-directory-card {
+  display:flex;align-items:center;gap:4px;min-width:0;min-height:50px;
+  border:1px solid #536b67;border-radius:5px;background:#1d3438;
 }
-.dungeon-compact .dungeon-destination-text { padding:8px 10px 10px;border-top:1px solid #536b67; }
-.dungeon-compact .dungeon-destination-art { height:clamp(58px,12dvh,100px); }
-.dungeon-compact :is(summary,button):focus-visible { outline:2px solid #fff0bc;outline-offset:-3px; }
+.dungeon-directory-card[data-objective="true"] { border-color:#d4b277;background:#354035; }
+.dungeon-directory-card[data-status="locked"] { background:#1a2c30; }
+.dungeon-directory-detail {
+  display:grid;flex:1 1 auto;align-content:center;gap:2px;min-width:0;min-height:48px;
+  padding:4px 7px;border:0;background:transparent;text-align:left;color:#f2edda;
+}
+.dungeon-directory-name { font-size:.86rem;line-height:1.25;overflow-wrap:anywhere; }
+.dungeon-directory-meta { display:flex;flex-wrap:wrap;gap:1px 6px;line-height:1.3;font-size:.68rem; }
+.dungeon-directory-status { color:#c4d3c9; }
+.dungeon-directory-card[data-status="cleared"] .dungeon-directory-status { color:#a5d2b2; }
+.dungeon-directory-card[data-status="locked"] .dungeon-directory-status { color:#bca98d; }
+.dungeon-directory-goal { color:#ffda92; }
+.dungeon-directory-depart {
+  flex:0 0 auto;min-width:55px;min-height:44px;margin:2px 3px 2px 0;padding:4px 6px;
+  border:1px solid #829184;border-radius:3px;font-size:.76rem;
+  width:auto;background:#284647;color:#f2e6cb;
+}
+.dungeon-directory-card[data-objective="true"] .dungeon-directory-depart { background:#e7c688;color:#213132;border-color:#f2d59c; }
+.dungeon-directory button:disabled { opacity:.5; }
+.dungeon-directory button:focus-visible { outline:2px solid #fff0bc;outline-offset:-3px; }
+.dungeon-directory-empty { grid-column:1/-1;padding:8px;color:#c4d3c9; }
+@media(max-width:520px) {
+  .dungeon-directory-list { grid-template-columns:1fr; }
+}

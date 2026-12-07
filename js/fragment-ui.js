@@ -2,6 +2,11 @@ window.FragmentUI = (() => {
   'use strict';
 
   const title='星脈の調律台';
+  const pageSize=6;
+  const orderNames={newest:'新しい順',created:'生成順',rank:'ランク順',name:'名前順',favorite:'お気に入り優先'};
+  const collator=new Intl.Collator('ja',{numeric:true});
+  const searchText=text=>text.normalize('NFKC').toLocaleLowerCase('ja')
+    .replace(/[ぁ-ゖ]/g,letter=>String.fromCharCode(letter.charCodeAt(0)+0x60));
   const node=(tag,text,style)=>{
     const element=document.createElement(tag);
     if(text!=null)element.textContent=text;
@@ -11,7 +16,6 @@ window.FragmentUI = (() => {
   const page=()=>node('div',null,'jr-page fr-page');
   const rankName=rank=>BattleData.RANKS[rank] ?? '―';
   const footer=(goBack,label='戻る')=>({id:'fragmentBack',label,stay:true,run:goBack});
-  const typeName=type=>Fragments.TYPES.find(row=>row.id===type)?.name ?? type;
   const hint=text=>node('p',text,'fr-hint');
   const action=(text,run,style='fr-button')=>{
     const button=node('button',text,style);
@@ -28,29 +32,13 @@ window.FragmentUI = (() => {
     return glyph;
   }
 
-  function mix(record) {
-    const box=node('div',null,'fr-mix');
-    for(const [index,type] of record.types.entries()){
-      if(index)box.append(node('span','＋','fr-plus'));
-      const mark=node('span',null,'fr-mix-piece');
-      mark.append(stone(type),node('span',typeName(type)));
-      box.append(mark);
-    }
-    return box;
-  }
-
-  function rewards(names) {
-    const list=node('ul',null,'fr-rewards');
-    for(const name of names)list.append(node('li',name));
-    return list;
-  }
-
-  function open(story,{show,back,save,launch,eggs,normalRoutes,routeStatus,canCommit=()=>true}) {
+  function open(story,{show,back,save,launch,eggs,image,routeStatus,canCommit=()=>true}) {
     if(!story || typeof show!=='function')return;
     const picked=[null,null];
     let tuning=null;
     let notice='';
     let busy=false;
+    const collection={query:'',rank:'',clear:'',favorite:false,sort:'newest',page:0,offset:0,focus:null,filters:false};
     const mayChange=()=>!busy&&canCommit()&&Fragments.unlocked(story);
 
     function go(id,title,body,previous){
@@ -72,57 +60,174 @@ window.FragmentUI = (() => {
       finally {busy=false;}
     }
 
-    function status(route) {
-      return route.claimed ? '踏破済み' : '初回クリア報酬 2枠';
-    }
-
     function enterButton(route,label,style) {
       const button=action(label,()=>launchRoute(route),style);
       const availability=routeStatus?.(route);
       button.dataset.fragmentEnter=route.id;
-      button.setAttribute('aria-label',route.name+'へ'+label);
+      button.setAttribute('aria-label',Fragments.chartNumber(route)+' '+route.name+'へ'+label);
       button.disabled=availability?.canEnter===false;
       return button;
     }
 
     function routeDetails(route,previous,intro=false) {
-      const body=page();
-      const summary=node('section',null,'fr-card fr-route-summary');
-      const head=node('div',null,'fr-card-head');
-      head.append(node('strong',rankName(route.rank)+'級','fr-rank'),node('span','全'+route.floors+'階'));
-      summary.append(head,mix(route),hint(status(route)));
-      if(intro){
-        summary.append(hint('煌めく断片と森の断片で開く固定の星脈。調律は使わず、最奥のヌシを討伐すると自分の断片で探索先を作れるようになる。'));
-      }
-      if(route.claimed && route.rewards?.length){
-        summary.append(node('h3','初回クリア報酬'),rewards(route.rewards.map(Fragments.rewardName)));
-      }
-      body.append(summary);
-      body.append(enterButton(route,route.claimed?'もう一度探索する':'探索に出る','primary fr-button'));
       const availability=routeStatus?.(route);
-      if(availability?.reason)body.append(hint(availability.reason));
-      go('fragment-route',route.name,body,previous);
+      DungeonDetail.open(story,{record:route,show,image,back:previous,enter:()=>launchRoute(route),
+        canEnter:availability?.canEnter!==false,reason:availability?.reason,
+        section:intro?'煌めく断片と森の断片で開く練習用の星脈。最奥のヌシを討伐すると自分の断片で探索先を作れるようになる。':''});
     }
 
-    function saved() {
-      if(!Fragments.unlocked(story)){home();return;}
+    function collectionRoutes(routes){
+      const terms=searchText(collection.query).trim().split(/\s+/).filter(Boolean);
+      const matches=routes.filter(route=>{
+        const title=searchText(route.name+' '+Fragments.chartNumber(route));
+        return terms.every(term=>title.includes(term)) &&
+          (!collection.rank || String(route.rank)===collection.rank) &&
+          (!collection.clear || route.claimed===(collection.clear==='cleared')) &&
+          (!collection.favorite || Fragments.isFavorite(story,route.id));
+      });
+      const newest=(a,b)=>Fragments.chartIndex(b)-Fragments.chartIndex(a);
+      const sorter={
+        newest,created:(a,b)=>-newest(a,b),
+        rank:(a,b)=>b.rank-a.rank,
+        name:(a,b)=>collator.compare(a.name,b.name),
+        favorite:(a,b)=>Number(Fragments.isFavorite(story,b.id))-Number(Fragments.isFavorite(story,a.id)),
+      }[collection.sort];
+      return matches.sort((a,b)=>sorter(a,b) || newest(a,b));
+    }
+
+    function selectField(label,key,options,change){
+      const field=node('label',null,'fr-filter-field');
+      const input=node('select');
+      input.dataset.fragmentFilter=key;
+      for(const [value,text] of options){
+        const option=node('option',text);
+        option.value=value;
+        input.append(option);
+      }
+      input.value=collection[key];
+      input.onchange=()=>change(key,input.value);
+      field.append(node('span',label),input);
+      return field;
+    }
+
+    function saved(restore=false) {
+      if(!Fragments.unlocked(story))return home();
       const body=page();
-      const routes=Fragments.state(story).routes;
-      if(!routes.length)body.append(hint('探索先はまだない。調律台で断片を組み合わせよう。'));
-      for(const route of [...routes].reverse()){
-        const openRoute=action(null,()=>routeDetails(route,saved,route.tutorial),'fr-button fr-route');
+      body.classList.add('fr-collection');
+      const routes=story.fragments?.routes ?? [];
+      const toolbar=node('div',null,'fr-collection-tools');
+      const search=node('input',null,'fr-collection-search');
+      search.type='search';search.placeholder='名前・番号で探す';
+      search.setAttribute('aria-label','星脈の名前・番号');
+      search.dataset.fragmentSearch='';
+      search.value=collection.query;
+      search.addEventListener('input',event=>{if(!event.isComposing)change('query',search.value);});
+      search.addEventListener('compositionend',()=>change('query',search.value));
+      const filters=node('details',null,'fr-collection-filters');
+      filters.open=collection.filters;
+      filters.ontoggle=()=>{collection.filters=filters.open;};
+      const filterStatus=node('summary',null);
+      const controls=node('div',null,'fr-collection-fields');
+      const names=BattleData.RANKS.filter(rank=>rank!=='★');
+      controls.append(
+        selectField('ランク','rank',[['','すべて'],...names.map((rank,i)=>[String(i),rank])],change),
+        selectField('踏破','clear',[['','すべて'],['open','未踏破'],['cleared','踏破済み']],change),
+        selectField('並び順','sort',Object.entries(orderNames),change)
+      );
+      filters.append(filterStatus,controls);
+      const favorites=action('★のみ',()=>change('favorite',!collection.favorite),'fr-button fr-filter-favorite');
+      favorites.dataset.fragmentFavoritesOnly='';
+      favorites.setAttribute('aria-label','お気に入りのみ表示');
+      toolbar.append(search,favorites,filters);
+      const controlsRow=node('div',null,'fr-collection-navigation');
+      const previous=action('‹ 前へ',()=>turn(collection.page-1));
+      const next=action('次へ ›',()=>turn(collection.page+1));
+      previous.dataset.fragmentPrevious='';next.dataset.fragmentNext='';
+      const summary=node('span',null,'fr-page-status');
+      summary.setAttribute('role','status');
+      const jump=node('select',null,'fr-page-number');
+      jump.dataset.fragmentPage='';
+      jump.setAttribute('aria-label','一覧ページ');
+      jump.onchange=()=>turn(Number(jump.value));
+      const middle=node('div',null,'fr-collection-page');
+      middle.append(jump,summary);
+      controlsRow.append(previous,middle,next);
+      const list=node('div',null,'fr-collection-list');
+      body.append(toolbar,controlsRow,list);
+
+      function change(key,value){
+        collection[key]=value;
+        turn(0);
+      }
+      function turn(index){
+        collection.page=index;
+        collection.offset=0;
+        render();
+        body.parentElement?.scrollTo(0,0);
+      }
+      function render(){
+        const matches=collectionRoutes(routes);
+        const pages=Math.max(1,Math.ceil(matches.length/pageSize));
+        collection.page=Math.min(pages-1,Math.max(0,collection.page));
+        previous.disabled=collection.page===0;
+        next.disabled=collection.page===pages-1;
+        controlsRow.hidden=!matches.length;
+        favorites.setAttribute('aria-pressed',String(collection.favorite));
+        filterStatus.textContent=['絞り込み・並び替え',collection.rank?rankName(Number(collection.rank))+'級':'',
+          collection.clear==='cleared'?'踏破済み':collection.clear==='open'?'未踏破':'',
+          collection.sort==='newest'?'':orderNames[collection.sort]].filter(Boolean).join(' ・ ');
+        jump.replaceChildren(...Array.from({length:pages},(_,index)=>{
+          const option=node('option',index+1+' / '+pages);
+          option.value=String(index);
+          return option;
+        }));
+        jump.value=String(collection.page);
+        jump.disabled=pages===1;
+        summary.textContent=matches.length+'件';
+        const cards=matches.slice(collection.page*pageSize,(collection.page+1)*pageSize).map(routeCard);
+        list.replaceChildren(...(cards.length ? cards:[hint(routes.length ?
+          '条件に合う星脈がありません。':'探索先はまだない。調律台で断片を組み合わせよう。')]));
+      }
+      function routeCard(route){
+        const number=Fragments.chartNumber(route);
+        const openRoute=action(null,()=>{
+          collection.offset=body.parentElement?.scrollTop ?? 0;
+          collection.focus=route.id;
+          routeDetails(route,()=>saved(true),route.tutorial);
+        },'fr-button fr-route');
         openRoute.dataset.fragmentRoute=route.id;
         const copy=node('span',null,'fr-route-copy');
-        copy.append(node('strong',route.name),node('small','全'+route.floors+'階・'+status(route)));
-        openRoute.setAttribute('aria-label',route.name+'の詳細');
-        openRoute.append(node('span',rankName(route.rank),'fr-rank'),copy,node('span','詳細','fr-chevron'));
+        const caption=node('span',null,'fr-collection-caption');
+        const completion=node('span',route.claimed?'踏破済み':'未踏破','fr-completion');
+        completion.dataset.cleared=String(route.claimed);
+        caption.append(node('span',number,'fr-chart-number'),node('span',route.floors+'階'),completion,
+          node('span','初回 '+Fragments.rewardStatus(story,route)));
+        copy.append(node('strong',route.name),caption);
+        openRoute.setAttribute('aria-label',number+' '+route.name+'の詳細');
+        openRoute.append(node('span',rankName(route.rank),'fr-rank'),copy);
+        const favored=Fragments.isFavorite(story,route.id);
+        const star=action(favored?'★':'☆',()=>{
+          if(!mayChange() || !Fragments.toggleFavorite(story,route.id))return;
+          save?.();
+          render();
+          list.querySelector('[data-fragment-favorite="'+route.id+'"]')?.focus({preventScroll:true});
+          if(!list.contains(document.activeElement))favorites.focus({preventScroll:true});
+        },'fr-button fr-toggle-favorite');
+        star.dataset.fragmentFavorite=route.id;
+        star.setAttribute('aria-label',number+' '+route.name+'をお気に入りにする');
+        star.setAttribute('aria-pressed',String(favored));
         const row=node('div',null,'fr-saved-row');
-        row.append(openRoute,enterButton(route,'出発','primary fr-button fr-depart'));
-        body.append(row);
+        row.append(openRoute,star,enterButton(route,'出発','primary fr-button fr-depart'));
+        return row;
       }
       const availability=routes.length ? routeStatus?.(routes[0]) : null;
       if(availability?.reason)body.prepend(hint(availability.reason));
+      render();
       go('fragment-saved','生成済みの星脈',body,home);
+      if(restore){
+        body.querySelector('[data-fragment-route="'+collection.focus+'"]')?.focus({preventScroll:true});
+        body.parentElement?.scrollTo(0,collection.offset);
+      }
     }
 
     function fragmentOptions(index){
@@ -280,7 +385,7 @@ window.FragmentUI = (() => {
         first.dataset.fragmentTutorial='';
         tasks.append(first);
       }
-      const routesButton=deskButton('生成済みの星脈を見る',routes.length+'か所',saved);
+      const routesButton=deskButton('生成済みの星脈を見る',routes.length+'か所',()=>saved());
       routesButton.dataset.fragmentSaved='';
       tasks.append(routesButton);
       if(typeof eggs==='function'){
@@ -302,7 +407,6 @@ window.FragmentUI = (() => {
       }
       setNotice(body);
       const buttons=back?[footer(back)]:[];
-      if(normalRoutes && !back)buttons.push({id:'fragmentNormalRoutes',label:'通常のダンジョンへ',stay:true,run:()=>normalRoutes(home)});
       if(!back)buttons.push({id:'fragmentClose',label:'閉じる'});
       show('fragment-study',title,body,buttons,back);
     }

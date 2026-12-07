@@ -205,17 +205,22 @@
       return true;
     }
     if(event.id==='dungeonGate' && DungeonRoutes.atGate(g)){
-      if(Fragments.unlocked(story))openFragments();
-      else askDungeonEntry();
+      askDungeonEntry();
+      return true;
+    }
+    if(event.id==='fragmentAltar' && DungeonRoutes.atFragmentGate(g)){
+      openFragments();
       return true;
     }
     if(event.id==='fragmentKeeper' && g.area==='town' && g.room?.key==='trail'){
       say('talk');
       const guide=textNode('div','','jr-page fr-page');
       guide.append(
-        textNode('p','中央の金色の星が目印です。台に向かって「調べる」と、断片を組み合わせたり、作った星脈に出発したりできます。','fr-hint'),
-        textNode('p','卵のかごと、ふだんのダンジョンへの行き先も、同じ台から選べます。','fr-hint')
+        textNode('p','私の南にある石台が調律台です。断片を2個組み合わせて星脈を作り、調律台から出発できます。','fr-hint'),
+        textNode('p','通常の星路へ向かうなら、中央の金色の星を調べてください。','fr-hint')
       );
+      if(!Fragments.tutorialDone(story))
+        guide.append(textNode('p','最初は台に用意した断片で調律を試し、できた星脈の最奥を目指してください。','fr-hint'));
       sheet('fragment-guide','調律師','星路の入口',[guide],[{label:'閉じる',primary:true}]);
       return true;
     }
@@ -489,11 +494,13 @@
     if(sig!==mapSignature){mapSignature=sig;el('miniMap').replaceChildren(Atlas.render(game,false,lootHints()));}
     el('actionLabel').textContent=view?(view.choices?'選ぶ':'決定'):interaction?.id==='mineExit'?'戻る':
       canDescend?'降りる':interaction?.id==='observationDoor'?'扉を選ぶ':
-      interaction?.id==='dungeonGate'&&Fragments.unlocked(story)?'調律台':
+      interaction?.id==='dungeonGate'?'星路':interaction?.id==='fragmentAltar'?'調律台':
       interaction?.id==='dungeonChest'?'宝箱':interaction?.id==='record'&&observationRewardReady(game,r)?'観測報酬':
       interaction?.kind==='sign'?'読む':
       interaction?.role?'話す':'調べる';
     el('action').setAttribute('aria-label',canDescend?'下の階へ降りる':
+      !view && interaction?.id==='dungeonGate'?'通常の星路を開く':
+      !view && interaction?.id==='fragmentAltar'?'調律台を調べる':
       !view && interaction?.kind==='sign'?'看板を読む':'調べる・話す・決定');
     el('action').classList.toggle('ready',Boolean(view || interaction));
     redraw=true;
@@ -623,7 +630,7 @@
     (near===null ? grid.firstElementChild : grid.children[near])?.focus({preventScroll:true});
   }
 
-  function askStarCaveStart(owner=story) {
+  function askStarCaveStart(owner=story,back=()=>askDungeonEntry(true)) {
     const route=DungeonRoutes.get('star-cave',owner);
     if(owner!==story || !isPlaying() || cinematic || mine || battle || current() ||
        !DungeonRoutes.atGate(game) || !route?.unlocked(owner))return;
@@ -653,7 +660,7 @@
       body.push(retry);
     }
     sheet('starCaveStart',route.name,'星路の分岐点',body,
-      [backButton(()=>askDungeonEntry(true))]);
+      [backButton(back)],back);
     panel.querySelector('button:last-child')?.focus({preventScroll:true});
   }
 
@@ -690,32 +697,44 @@
     }
   }
 
-  function askDungeonEntry(fromFragment=false,deskBack=null) {
-    if(!isPlaying() || cinematic || mine || battle || (modal.open && !fromFragment) || current() || !DungeonRoutes.atGate(game))return;
+  function askDungeonEntry(alreadyOpen=false) {
+    if(!isPlaying() || cinematic || mine || battle || (modal.open && !alreadyOpen) || current() || !DungeonRoutes.atGate(game))return;
     const owner=story;
-    const list=DungeonChooser.create(DungeonRoutes.options(owner),id=>{
-      if(!modal.open || modal.dataset.panel!=='dungeonRoutes')return;
-      if(DungeonRoutes.get(id,owner)?.starCave)askStarCaveStart(owner);
+    const options=DungeonRoutes.options(owner);
+    const goalId=DungeonChooser.objective(owner,options);
+    const state={};
+    const show=(id,title,body,buttons,back)=>sheet(id,title,'星路の分岐点',[body],buttons,back);
+    function enter(id,back){
+      if(owner!==story || !modal.open || !['dungeonRoutes','dungeon-detail'].includes(modal.dataset.panel))return;
+      if(DungeonRoutes.get(id,owner)?.starCave)askStarCaveStart(owner,back);
       else closeThen(()=>enterDungeonRoute(id,owner));
-    },{compact:true});
+    }
+    function detail(option){
+      DungeonDetail.open(owner,{
+        route:option.route,show,back:directory,enter:()=>enter(option.route.id,()=>detail(option)),
+        canEnter:option.canEnter,reason:option.reason,
+        objective:goalId===option.route.id?'現在の目的地':''
+      });
+    }
+    function directory(){
+      const list=DungeonChooser.createDirectory(options,{enter:id=>enter(id,directory),inspect:detail,goalId,state});
+      show('dungeonRoutes','星路の分岐点',list,[{id:'dungeonBack',label:'戻る'}]);
+      DungeonChooser.restoreDirectory(list,state);
+    }
     say('talk');
-    const buttons=[{id:'dungeonBack',label:deskBack?'調律台へ戻る':'戻る',stay:Boolean(deskBack),run:deskBack}];
-    if(!deskBack && Fragments.unlocked(owner))buttons.unshift({id:'fragmentDesk',label:'星脈の調律台',stay:true,run:()=>openFragments(()=>askDungeonEntry(true))});
-    sheet('dungeonRoutes','星路の分岐点','行き先を選ぶ',[list],buttons,deskBack);
-    (list.querySelector('button[data-dungeon-filter="all"], summary') || el('dungeonBack')).focus({preventScroll:true});
+    directory();
   }
-  function openFragments(back=null) {
+  function openFragments() {
     const owner=story;
     const atDesk=()=>isPlaying() && !cinematic && !current() && !mine && !battle &&
-      DungeonRoutes.atGate(game);
-    if(!atDesk() || !Fragments.unlocked(owner))return;
-    const canCommit=()=>owner===story && atDesk() && modal.open &&
-      modal.dataset.panel.startsWith('fragment-') && !staleDisk(campaignKey);
+      DungeonRoutes.atFragmentGate(game);
+    if(!atDesk())return;
+    const canCommit=()=>owner===story && atDesk() && Fragments.unlocked(owner) && modal.open &&
+      modal.dataset.panel?.startsWith('fragment-') && !staleDisk(campaignKey);
     say('talk');
     FragmentUI.open(owner,{
       show:(id,title,body,buttons,goBack)=>sheet(id,title,'星路の入口',[body],buttons,goBack),
-      save:persist,back,canCommit,eggs:goBack=>openEggs(goBack),
-      normalRoutes:goBack=>askDungeonEntry(true,goBack),
+      save:persist,canCommit,eggs:goBack=>openEggs(goBack),image:starterImage,
       routeStatus:record=>{
         const route=DungeonRoutes.get(record.id,owner);
         const canEnter=Boolean(route?.engine.canEnter(owner));
@@ -749,10 +768,12 @@
     try{mine=DungeonRoutes.enter(id,game,story,seed,startFloor);}finally{loading=false;}
     if(!mine){
       if(ObservationRoutes.atEntrance(game))openObservationRoutes();
+      else if(DungeonRoutes.atFragmentGate(game))openFragments();
       else askDungeonEntry();
       return;
     }
     const route=activeDungeon();
+    if(route?.fragment)Fragments.recordEntry(owner,route.id);
     finaleChallengeRun=null;
     const token=++sceneToken;
     cinematic=true;
@@ -773,14 +794,15 @@
   function askWithdrawal(reason,back=null) {
     if(!activeDungeon() || battle)return;
     const stone=reason==='stone';
+    const returnPoint=activeDungeon().fragment?'星路の入口':'星路の分岐点';
     sheet('withdrawal',stone?'帰灯石を使う？':activeDungeon().name+'を出る？','RETURN',[
-      textNode('p',stone?'帰灯石を1つ使って灯台広場へ帰還します。':'星路の分岐点まで引き返します。'),
+      textNode('p',stone?'帰灯石を1つ使って灯台広場へ帰還します。':returnPoint+'まで引き返します。'),
       textNode('p',activeDungeon().starCave ?
         '仲間の経験値、戦利品、解放済みの開始階を引き継ぎます。' :
         '仲間の経験値と戦利品を持ち帰れます。次は地下1階からの探索です。','kbd-note')],[
         {id:'confirmWithdrawal',label:stone?'帰還する':'星路に戻る',primary:true,run:()=>{
           if(stone && staleDisk(campaignKey)){back();itemFeedback('別の画面で記録が更新されています。');return;}
-          if(withdraw(reason))returnToField(stone?'灯台広場に帰還した':'星路の分岐点に戻った');
+          if(withdraw(reason))returnToField(stone?'灯台広場に帰還した':returnPoint+'に戻った');
         }},
         back?backButton(back):{label:'戻る'}],back);
     if(stone)el('confirmWithdrawal').focus({preventScroll:true});
@@ -1291,7 +1313,8 @@
     {id:'armory',name:'武器屋',room:'shops',icon:'equipment'},
     {id:'shop',name:'道具屋',room:'shops',icon:'items'},
     {id:'ranch',name:'預かり所',room:'shops',icon:'party'},
-    {id:'dungeonGate',name:'星路の入口',room:'trail',icon:'pin'},
+    {id:'dungeonGate',name:'通常の星路',room:'trail',icon:'pin'},
+    {id:'fragmentAltar',name:'星脈の調律台',room:'trail',icon:'pin'},
     {id:'observationGate',name:'観測の星路',room:'trail',icon:'pin'},
     {id:'synthesis',name:'継晶の工房',room:'shops',icon:'skills'}
   ];

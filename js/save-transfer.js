@@ -26,7 +26,8 @@
     const maps = area === 'town' ? FixedMaps : area === 'mine' ? dungeonEngine : Dungeon;
     const floor = area === 'town' ? maps.create() : maps.generate(world.seed,world.floorNumber,world.lootLayout ?? 1,context);
     const room = floor.rooms[world.roomId];
-    return Boolean(room && maps.isWalkable(room,world.player.x,world.player.y) &&
+    const position = area === 'town' ? FixedMaps.restorePosition(room,world.player) : world.player;
+    return Boolean(room && maps.isWalkable(room,position.x,position.y) &&
       (!world.visited || world.visited.every(id => Boolean(floor.rooms[id]))));
   }
   function ownsBattleParty(story, allies) {

@@ -574,6 +574,27 @@ window.TownArt = (() => {
     shape(c,'#f4d88c',[[x,4],[x+1,9],[x+5,10],[x+1,11],[x,16],[x-1,11],[x-5,10],[x-1,9]]);
     rect(c,'#fff0b5',x,7,1,6);rect(c,'#fff0b5',x-2,10,5);
   }
+  function tuningAltar(c) {
+    oval(c,'#536658',8,14,7,1);
+    rect(c,ink,2,12,12,3);
+    rect(c,'#7c8c82',3,12,10,2);
+    rect(c,ink,3,8,10,5);
+    masonry(c,4,9,8,3,['#607a77','#526462','#a1aaa0','#657773'],4);
+    shape(c,ink,[[0,7],[3,4],[13,4],[16,7],[15,10],[1,10]]);
+    shape(c,'#9cae9d',[[1,7],[4,5],[12,5],[15,7],[14,8],[2,8]]);
+    rect(c,'#6e827d',1,8,14);
+    rect(c,'#b5b9a5',3,8,3);
+    rect(c,'#b5b9a5',10,8,3);
+    for(const [x,light,shade] of [[3,'#f0cc84','#9d744d'],[10,'#a1ded0','#528d89']]){
+      rect(c,'#454e50',x,6,3,2);
+      rect(c,shade,x,5,3,2);
+      rect(c,light,x+1,4,1,2);
+    }
+    shape(c,'#39766f',[[8,0],[11,3],[8,7],[5,3]]);
+    shape(c,'#83d4bd',[[8,1],[10,3],[8,6],[6,3]]);
+    rect(c,'#e2ffda',8,2,1,2);
+    rect(c,'#9fe3c4',7,3,1);
+  }
   function crossedBlades(c,x,y,size) {
     for(const side of [-1,1]) {
       line(c,'#765749',x-side*size,y+size,x+side*size,y-size);
@@ -693,6 +714,7 @@ window.TownArt = (() => {
       case 'statue': statue(c,w,h);break;
       case 'throne': throne(c,w,h);break;
       case 'waystone': waystone(c,w,h);break;
+      case 'tuningAltar': tuningAltar(c);break;
       case 'observationStone':
         waystone(c,w,h);
         rect(c,'#31535d',3,7,10,7);

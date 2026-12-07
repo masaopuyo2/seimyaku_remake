@@ -45,19 +45,47 @@ dialog[open]:has(.fr-page) {
 .fr-button.primary.fr-desk-button { min-height:56px; }
 .primary.fr-desk-button small { color:#3c483e; }
 .fr-desk-arrow { font-size:20px;line-height:1; }
-.fr-saved-row { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px; }
-.fr-saved-row .fr-button { min-height:48px; }
-.fr-saved-row .fr-depart { min-width:58px; }
+.fr-collection { gap:6px; }
+.fr-collection-tools { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px; }
+.fr-collection-search,.fr-collection select {
+  min-width:0;min-height:44px;padding:5px 7px;border:1px solid var(--fr-border);
+  border-radius:2px;background:#172f34;color:var(--jr-ink);font:inherit;
+}
+.fr-collection-search::placeholder { color:var(--jr-muted); }
+.fr-collection :is(select,input,summary):focus-visible { outline:2px solid #efcf9a;outline-offset:-2px; }
+.fr-collection-filters { grid-column:1/-1;border:1px solid var(--fr-border);background:#192f33; }
+.fr-collection-filters summary {
+  min-height:40px;padding:8px;cursor:pointer;color:var(--jr-muted);font-size:.85rem;
+}
+.fr-collection-fields { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:0 6px 6px; }
+.fr-filter-field { min-width:0;display:grid;gap:1px;color:var(--jr-muted);font-size:.79rem; }
+.fr-filter-field select { width:100%;font-size:.81rem; }
+.fr-collection-navigation:not([hidden]) { display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:5px; }
+.fr-collection-page { display:flex;gap:5px;align-items:center; }
+.fr-page-number { width:auto; }
+.fr-page-status { color:var(--jr-muted);font-size:.79rem;white-space:nowrap; }
+.fr-collection-list { display:grid;gap:5px; }
+.fr-saved-row { display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px; }
+.fr-saved-row .fr-button { min-height:50px; }
+.fr-saved-row .fr-route { padding:4px 6px;gap:5px; }
+.fr-saved-row .fr-rank { min-width:28px;min-height:28px;padding:0 3px;font-size:.8rem; }
+.fr-saved-row .fr-route-copy { gap:2px; }
+.fr-saved-row .fr-route-copy strong { font-size:.9rem;line-height:1.25; }
+.fr-saved-row .fr-depart { min-width:48px;padding:3px 5px;font-size:.85rem; }
+.fr-saved-row .fr-toggle-favorite { min-width:44px;padding:3px 5px;font-size:1rem; }
+.fr-toggle-favorite[aria-pressed="true"] { color:#f7d58a; }
+.fr-collection-caption {
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 6px;color:var(--jr-muted);font-size:.71rem;line-height:1.25;
+}
+.fr-chart-number { color:var(--fr-brass);font-variant-numeric:tabular-nums; }
+.fr-completion[data-cleared="true"] { color:#b7ddb0; }
+@media(max-width:370px) {
+  .fr-collection-caption { gap:1px 4px; }
+  .fr-collection-navigation .fr-button { padding-inline:4px; }
+}
 dialog[open]:has(.fr-desk) :is(.modal-head,#modalBtns) { margin-bottom:0; }
 dialog[open]:has(.fr-desk) h2 { margin-bottom:9px; }
 dialog[open]:has(.fr-desk) #modalBtns { margin-top:12px; }
-.fr-page .fr-card {
-  display:grid;gap:8px;min-width:0;margin:0;padding:9px;
-  border:1px solid var(--fr-border);border-radius:2px;background:#192f33;
-}
-.fr-card-head {
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--jr-muted);
-}
 .fr-rank {
   display:grid;place-items:center;flex:none;min-width:34px;min-height:32px;padding:1px 6px;
   color:var(--fr-brass);border:1px solid #8c8264;background:#37413a;font-weight:750;
@@ -85,12 +113,6 @@ dialog[open]:has(.fr-desk) #modalBtns { margin-top:12px; }
 .fr-odds dd { color:#f5dfaf;font-weight:750; }
 .fr-estimate { display:flex;align-items:baseline;justify-content:space-between;color:#f5dfaf;font-size:13px; }
 .fr-estimate small { color:var(--jr-muted); }
-.fr-mix {
-  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:5px;align-items:center;
-  text-align:center;padding:7px 4px;background:#203b39;
-}
-.fr-mix-piece { display:grid;gap:3px;justify-items:center;font-weight:650;font-size:12px; }
-.fr-plus { color:var(--fr-brass); }
 .fr-stone {
   --fr-gem:#76c5c4;--fr-light:#d1ede0;--fr-grade:#3f737d;
   position:relative;display:block;flex:none;width:27px;height:31px;
@@ -107,6 +129,4 @@ dialog[open]:has(.fr-desk) #modalBtns { margin-top:12px; }
 .fr-stone i { background:var(--fr-grade);clip-path:polygon(46% 0,66% 0,100% 33%,100% 55%,54% 100%,33% 100%,0 66%,0 44%); }
 .fr-stone b { inset:4px 5px;background:linear-gradient(129deg,var(--fr-light) 0 30%,var(--fr-gem) 30% 59%,var(--fr-grade) 59% 100%);
   clip-path:polygon(46% 0,66% 0,100% 33%,100% 55%,54% 100%,33% 100%,0 66%,0 44%); }
-.fr-page .fr-rewards { list-style:none;display:grid;gap:4px;padding:0; }
-.fr-rewards li { padding:4px 8px;border-left:2px solid #be9e65;background:#30403a;color:#f2d49c; }
 #modal:has(.fr-page) #modalBtns button { min-height:44px; }

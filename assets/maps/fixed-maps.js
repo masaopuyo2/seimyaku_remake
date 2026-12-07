@@ -170,6 +170,7 @@
     rect(r,'~',0,7,2,6); rect(r,'~',2,9,3,4); rect(r,'~',5,11,2,2);
     prop(r,'waystone',9,4,1,2); interact(r,'dungeonGate',9,4);
     prop(r,'observationStone',7,7,1,2); interact(r,'observationGate',7,7);
+    prop(r,'tuningAltar',11,8); interact(r,'fragmentAltar',11,8);
     prop(r,'crystal',6,5,2,2); prop(r,'crystal',12,4,2,2);
     prop(r,'tree',3,4,3,3); prop(r,'tree',15,4,3,3);
     prop(r,'tree',15,8,3,3); prop(r,'tree',13,11,3,3); prop(r,'tree',4,7,3,3);
@@ -271,5 +272,10 @@
     }
     return null;
   }
-  window.FixedMaps = Object.freeze({create,isWalkable,arrival,nextExit});
+  function restorePosition(room,position) {
+    // R35 and earlier could save on the tile now occupied by the tuning altar.
+    if (room?.key==='trail' && position?.x===11 && position.y===8) return {x:10,y:8,dir:'right'};
+    return position;
+  }
+  window.FixedMaps = Object.freeze({create,isWalkable,arrival,nextExit,restorePosition});
 })();

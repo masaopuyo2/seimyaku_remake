@@ -22,20 +22,37 @@ window.EnemyFormation = (() => {
     return costs;
   }
 
-  function build(pool,random,{anchors=[],rankWeights=null,element=null}={}) {
+  function stockedBySize(pool,rankWeights) {
     const stock=Array.from({length:CAPACITY+1},()=>[]);
     for(const species of pool) {
       const size=speciesSlots(species);
       if(size!==null && (!rankWeights || rankWeights[SPECIES[species].rank]>0))stock[size].push(species);
     }
+    return stock;
+  }
 
-    const options=shapes.map(shape=>openCosts(shape,anchors))
-      .filter(costs=>costs && costs.every(size=>stock[size].length));
-    const group=options.length===1 ? options[0] : options[Math.floor(random()*options.length)];
+  const openShapes=(stock,anchors)=>shapes.map(shape=>openCosts(shape,anchors))
+    .filter(costs=>costs && costs.every(size=>stock[size].length));
+
+  function fallbackCosts(stock,anchors) {
     // Older imported fragment records may contain only size-three monsters.
     // Keep the largest resident when its recorded habitat cannot fill four.
     const largest=stock.reduce((last,bucket,size)=>bucket.length?size:last,0);
-    const costs=group ?? (anchors.length ? [] : [largest]);
+    return anchors.length ? [] : [largest];
+  }
+
+  function candidates(pool,{anchors=[],rankWeights=null}={}) {
+    const stock=stockedBySize(pool,rankWeights);
+    const options=openShapes(stock,anchors);
+    const costs=options.length ? options.flat() : fallbackCosts(stock,anchors);
+    return [...new Set([...anchors,...[...new Set(costs)].flatMap(size=>stock[size])])];
+  }
+
+  function build(pool,random,{anchors=[],rankWeights=null,element=null}={}) {
+    const stock=stockedBySize(pool,rankWeights);
+    const options=openShapes(stock,anchors);
+    const group=options.length===1 ? options[0] : options[Math.floor(random()*options.length)];
+    const costs=group ?? fallbackCosts(stock,anchors);
     const chosen=[...anchors];
     for(const size of costs){
       const members=stock[size];
@@ -50,5 +67,5 @@ window.EnemyFormation = (() => {
     return chosen;
   }
 
-  return Object.freeze({build});
+  return Object.freeze({build,candidates});
 })();

@@ -363,7 +363,7 @@ window.DungeonChooser = (() => {
     return element;
   }
 
-  function create(options,enter,{compact=false}={}) {
+  function create(options,enter) {
     const list=node('ul','','dungeon-destinations');
     list.id='dungeonDestinations';
     for (const {route,unlocked,cleared,canEnter,reason} of options) {
@@ -373,7 +373,7 @@ window.DungeonChooser = (() => {
         picture.loading='lazy';
         picture.className='dungeon-destination-art';
         picture.addEventListener('error',()=>picture.remove(),{once:true});
-        if (!compact) row.append(picture);
+        row.append(picture);
       }
 
       const body=node('div','','dungeon-destination-text');
@@ -399,52 +399,143 @@ window.DungeonChooser = (() => {
       button.disabled=!canEnter;
       button.setAttribute('aria-label',route.name+'に'+(canEnter?'入室する':'入室できない'));
       button.addEventListener('click',()=>enter(route.id));
-      if (compact) {
-        row.dataset.status=cleared?'cleared':unlocked?'open':'locked';
-        const details=node('details','','dungeon-row-details');
-        details.name='dungeon-destination-detail';
-        const summary=node('summary','','dungeon-row-summary');
-        summary.append(node('span',route.name,'dungeon-row-name'),badge);
-        head.remove();
-        details.append(summary);
-        if(picture)body.prepend(picture);
-        details.append(body);
-        button.textContent=canEnter?'出発':'出発不可';
-        button.hidden=!unlocked;
-        row.append(details,button);
-      } else {
-        body.append(button);
-        row.append(body);
-      }
+      body.append(button);
+      row.append(body);
       list.append(row);
     }
     if (!list.children.length) list.append(node('li','行けるダンジョンはまだありません。','dungeon-destination'));
-    if (!compact) return list;
-    const page=node('div','','dungeon-compact');
-    const filters=node('div','','dungeon-filters');
+    return list;
+  }
+
+  const status=option=>option.cleared ? 'cleared' : option.unlocked ? 'open' : 'locked';
+  const filterLabels=[['all','すべて'],['open','未踏破'],['cleared','踏破済み'],['locked','未解放']];
+  const pageSize=6;
+
+  function objective(story, options=DungeonRoutes.options(story)) {
+    const step=Story.objectiveStep(story);
+    return step.point==='dungeonGate' && options.some(option=>option.route.id===step.routeId && option.unlocked && !option.cleared)
+      ? step.routeId : null;
+  }
+
+  function control(label, className, onClick) {
+    const button=node('button',label,className);
+    button.type='button';
+    button.onclick=onClick;
+    return button;
+  }
+
+  function restoreDirectory(page,state={}) {
+    const scroller=page.closest('#dialogBody');
+    const focus=[...page.querySelectorAll('[data-directory-focus]')].find(button=>button.dataset.directoryFocus===state.focus);
+    (focus ?? page.querySelector('.dungeon-directory-filters [aria-pressed="true"]'))?.focus({preventScroll:true});
+    if(scroller)scroller.scrollTop=state.scroll ?? 0;
+  }
+
+  function createDirectory(options,{enter,inspect,goalId=null,state={}}) {
+    const ordered=options.filter(option=>option.unlocked || !option.route.secret);
+    const goalIndex=ordered.findIndex(option=>option.unlocked && option.route.id===goalId);
+    if(goalIndex>0)ordered.unshift(ordered.splice(goalIndex,1)[0]);
+    const page=node('div','','dungeon-directory');
+    const tools=node('div','','dungeon-directory-tools');
+    const filters=node('div','','dungeon-directory-filters');
     filters.setAttribute('role','group');
     filters.setAttribute('aria-label','ダンジョンを絞り込む');
-    const rows=[...list.querySelectorAll('[data-status]')];
-    for(const [value,label] of [['all','すべて'],['open','未踏破'],['cleared','踏破済み'],['locked','未解放']]){
-      if(value!=='all' && !rows.some(row=>row.dataset.status===value))continue;
-      const filter=node('button',label);
-      filter.type='button';
-      filter.dataset.dungeonFilter=value;
-      filter.setAttribute('aria-pressed',String(value==='all'));
-      filter.addEventListener('click',()=>{
+    const visibleFilters=filterLabels.filter(([value])=>value==='all'||ordered.some(option=>status(option)===value));
+    if(!visibleFilters.some(([value])=>value===state.filter))state.filter='all';
+    if(!Number.isInteger(state.page))state.page=0;
+    const nav=node('div','','dungeon-directory-pager');
+    nav.setAttribute('role','group');
+    nav.setAttribute('aria-label','ダンジョン一覧のページ');
+    const previous=control('前へ','',()=>movePage(-1));
+    const next=control('次へ','',()=>movePage(1));
+    previous.dataset.directoryPage='prev';
+    next.dataset.directoryPage='next';
+    const counter=node('span');
+    counter.setAttribute('aria-live','polite');
+    nav.append(previous,counter,next);
+    const list=node('ul','','dungeon-directory-list');
+    list.id='dungeonDestinations';
+    page.append(tools,list);
+    tools.append(filters,nav);
+
+    function capture(button){
+      state.scroll=page.closest('#dialogBody')?.scrollTop ?? 0;
+      state.focus=button.dataset.directoryFocus;
+    }
+
+    function card(option){
+      const {route,unlocked,cleared,canEnter,reason}=option;
+      const row=node('li','','dungeon-directory-card');
+      row.dataset.status=status(option);
+      if(unlocked && route.id===goalId)row.dataset.objective='true';
+      const detail=control('','dungeon-directory-detail',()=>{
+        if(!detail.isConnected)return;
+        capture(detail);
+        inspect(option);
+      });
+      detail.dataset.directoryFocus='detail:'+route.id;
+      detail.dataset.dungeonInspect=route.id;
+      detail.setAttribute('aria-label',route.name+'の詳細');
+      const information=node('span','','dungeon-directory-meta');
+      information.append(node('span',cleared?'踏破済み':unlocked?'未踏破':'未解放','dungeon-directory-status'));
+      if(row.dataset.objective)information.append(node('span','現在の目的地','dungeon-directory-goal'));
+      detail.append(node('strong',route.name,'dungeon-directory-name'),information);
+      row.append(detail);
+      if(unlocked){
+        const depart=control(canEnter?'出発':'出発不可','dungeon-directory-depart',()=>{
+          if(!depart.isConnected)return;
+          capture(depart);
+          enter(route.id);
+        });
+        depart.dataset.directoryFocus='depart:'+route.id;
+        depart.dataset.dungeonEnter=route.id;
+        depart.disabled=!canEnter;
+        depart.setAttribute('aria-label',route.name+'に'+(canEnter?'出発する':'出発できない'));
+        if(reason)depart.title=reason;
+        row.append(depart);
+      }
+      return row;
+    }
+
+    function render(){
+      const matches=ordered.filter(option=>state.filter==='all'||status(option)===state.filter);
+      const pages=Math.max(1,Math.ceil(matches.length/pageSize));
+      state.page=Math.max(0,Math.min(state.page,pages-1));
+      const start=state.page*pageSize;
+      nav.hidden=pages===1;
+      counter.textContent=(state.page+1)+' / '+pages+'ページ';
+      previous.disabled=state.page===0;
+      next.disabled=state.page===pages-1;
+      list.replaceChildren(...matches.slice(start,start+pageSize).map(card));
+      if(!list.childElementCount)list.append(node('li','行けるダンジョンはまだありません。','dungeon-directory-empty'));
+    }
+
+    function movePage(delta){
+      state.page+=delta;
+      state.scroll=0;
+      state.focus=null;
+      render();
+      page.closest('#dialogBody')?.scrollTo(0,0);
+      if(document.activeElement?.disabled)(delta>0?previous:next).focus({preventScroll:true});
+    }
+
+    for(const [value,label] of visibleFilters){
+      const filter=control(label,'',()=>{
+        state.filter=value;
+        state.page=0;
+        state.scroll=0;
+        state.focus=null;
         for(const choice of filters.children)choice.setAttribute('aria-pressed',String(choice===filter));
-        for(const row of rows){
-          row.hidden=value!=='all' && row.dataset.status!==value;
-          if(row.hidden)row.querySelector('details').open=false;
-        }
+        render();
         page.closest('#dialogBody')?.scrollTo(0,0);
       });
+      filter.dataset.dungeonFilter=value;
+      filter.setAttribute('aria-pressed',String(state.filter===value));
       filters.append(filter);
     }
-    if(filters.childElementCount>1)page.append(filters);
-    page.append(list);
+    render();
     return page;
   }
 
-  return Object.freeze({create});
+  return Object.freeze({create,createDirectory,objective,restoreDirectory});
 })();

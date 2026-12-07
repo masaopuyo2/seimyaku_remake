@@ -165,7 +165,7 @@
         this.loadCampaignDungeon(data.floorNumber,dungeonEngine,layout,true);
       } else this.loadFloor(data.floorNumber);
       const room = Number.isInteger(data.roomId) && this.floor.rooms[data.roomId];
-      const position = data.player;
+      const position = this.area==='town' ? FixedMaps.restorePosition(room,data.player) : data.player;
       if (room && Number.isInteger(position?.x) && Number.isInteger(position?.y) &&
           (this.area==='mine' ? this.mapSystem.isWalkable(room,position.x,position.y) :
             this.isWalkable(room,position.x,position.y))) {
