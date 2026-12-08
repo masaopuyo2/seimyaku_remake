@@ -543,6 +543,14 @@ window.CampaignStory = (() => {
       line('lord', '準備ができたら格闘場のGランクに挑め。優勝した者には、配合の工房と次の星路を開こう。'),
     ],
     lordAfter: [line('lord', 'そなたの最初の任は、近郊で仲間を鍛えること。苔灯りの坑道へ向かうがよい。')],
+    trainingStandard: [
+      line('lord','よくぞB級を制した。これより先の星路では、仲間の力がいっそう試されよう。'),
+      line('lord','職人通りの南に、修練のための道場を設けた。星の紋章を掲げた建物だ。これからはそこで仲間を鍛えるがよい。')
+    ],
+    trainingAdvanced: [
+      line('lord','七つの観測記録がそろい、終焉の星脈への道が開いたな。決戦に備え、道場に真・修練場を開いた。'),
+      line('lord','職人通りの南、いつもの道場だ。仲間とともに腕を磨き、支度を整えてから向かうがよい。')
+    ],
     nagi: [line('nagi', '城の子たち、さっきから君の足音を聞いていたよ。まずはリーヴェ様のお話を。')],
     nagiAfter: [line('nagi', state => {
       const partner=Companions.members(state)[0];
@@ -633,7 +641,8 @@ window.CampaignStory = (() => {
     if (person === 'harborKeeper' && harborRescueReady(state)) return 'reward';
     if ((person === 'gateGuard' && !state.flags.guardCleared) ||
         (person === 'lord' && state.flags.guardCleared && !state.flags.audienceComplete) ||
-        CampaignStory.pending(state,person) || frontEvent(state,person)) return 'event';
+        CampaignStory.pending(state,person) || frontEvent(state,person) ||
+        (person==='lord' && window.TrainingGround?.pending(state))) return 'event';
     return null;
   }
 
@@ -665,6 +674,8 @@ window.CampaignStory = (() => {
       if(campaign)return begin(state,CampaignStory.prefix+campaign.id);
       const event = frontEvent(state,id);
       if (event) return begin(state, frontPrefix + event.id);
+      const training=id==='lord' && window.TrainingGround?.pending(state);
+      if(training)return begin(state,training);
       if (window.FrontStory?.ambient(state, id)) return begin(state, ambientPrefix + id);
     }
     switch (id) {
@@ -702,6 +713,7 @@ window.CampaignStory = (() => {
     if (row.scene === 'gateFirst') state.flags.guardCleared = true;
     if (row.scene === 'audience') state.flags.audienceComplete = true;
     if (isCampaignScene(row.scene))CampaignStory.complete(state,campaignEvent(row.scene).id);
+    window.TrainingGround?.complete(state,row.scene);
     if (row.scene.startsWith(frontPrefix)) {
       const id = row.scene.slice(frontPrefix.length);
       const read = state.frontStoryRead ??= [];
@@ -804,6 +816,9 @@ window.CampaignStory = (() => {
       ...(cap>50 ? {cap} : {}),
       dialogue: dlg && !isFrontScene(dlg.scene) && !isCampaignScene(dlg.scene) ? { scene: dlg.scene, page: dlg.page } : null };
     CampaignStory.restore(raw,restored);
+    window.TrainingGround?.restore(raw,restored);
+    if(['trainingStandard','trainingAdvanced'].includes(dlg?.scene) &&
+        dlg.scene!==window.TrainingGround?.pending(restored))restored.dialogue=null;
     if(isCampaignScene(dlg?.scene) && flags.audienceComplete &&
         Number.isInteger(dlg.page) && dlg.page>=0) {
       const event=campaignEvent(dlg.scene);

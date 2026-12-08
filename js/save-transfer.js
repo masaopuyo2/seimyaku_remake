@@ -53,7 +53,8 @@
     if (!importableWorld(value.world,area,engine,{run:value.mine,story,resume:true})) return null;
     const result = {...copy(value),story};
     if (value.battle != null) {
-      if ((area === 'town') !== (value.battle.kind === 'arena')) return null;
+      const townBattle=value.battle.kind==='arena' || value.battle.kind==='training' && window.TrainingGround?.atWorld(value.world);
+      if ((area === 'town') !== Boolean(townBattle)) return null;
       if(area==='mine' && !DungeonRoutes.validBattle(value.mine,value.world,value.battle,story))return null;
       result.battle = restoreBattle(value.battle,story);
       if (!result.battle) return null;

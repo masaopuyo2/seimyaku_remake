@@ -602,6 +602,34 @@ window.TownArt = (() => {
       line(c,gold,x-side*size,y+size-4,x-side*(size-4),y+size);
     }
   }
+  function trainingHall(c,w,h) {
+    const x=w/2,b=h-4;
+    rect(c,'#56635a',5,b-4,w-10,6);
+    masonry(c,11,30,w-22,b-32,['#8f8a75','#6b726a','#b3ab8e','#9c9a80'],6);
+    shape(c,'#202f37',[[1,36],[14,24],[32,17],[42,9],[x,4],[w-42,9],[w-32,17],[w-14,24],[w-1,36],[w-5,43],[5,43]]);
+    shape(c,'#405f60',[[6,35],[19,23],[39,17],[49,11],[x,7],[w-49,11],[w-39,17],[w-19,23],[w-6,35],[w-11,39],[11,39]]);
+    for(const [y,inset] of [[14,46],[21,34],[28,22],[35,10]]){
+      rect(c,'#537575',inset,y,w-2*inset,2);
+      for(let xx=inset+5;xx<w-inset-4;xx+=8)rect(c,'#344f52',xx,y+2,1,4);
+    }
+    rect(c,'#b89e6f',10,40,w-20,2);
+    for(const xx of [16,w-21,x-23,x+18]){
+      rect(c,'#414b45',xx,44,5,b-44);
+      rect(c,'#b2a787',xx+1,44,2,b-45);
+    }
+    for(const xx of [27,w-46]){
+      rect(c,'#343737',xx,48,19,14);
+      rect(c,'#b99556',xx+2,50,15,9);
+      rect(c,'#5e5647',xx+9,49,1,12);
+      rect(c,'#5e5647',xx+1,54,17);
+    }
+    rect(c,'#403e38',x-13,51,26,b-51);
+    rect(c,'#1c2a2b',x-9,54,18,b-54);
+    rect(c,'#b3a17d',x-15,b-3,30,2);
+    rect(c,'#d0b995',x-18,b,36,2);
+    rect(c,'#2a4749',x-12,40,24,11);
+    star(c,x,45,5,'#a98753',pale);
+  }
   function arenaFacade(c,w,h) {
     const cx=w/2,b=h-4;
     const body=[[3,b],[3,37],[19,27],[32,27],[32,21],[49,21],[49,15],
@@ -725,6 +753,7 @@ window.TownArt = (() => {
         rect(c,'#dcffed',5,10,6,1);
         break;
       case 'arenaFacade': arenaFacade(c,w,h);break;
+      case 'trainingHall': trainingHall(c,w,h);break;
       case 'arenaDesk': arenaDesk(c,w,h);break;
       case 'arenaStands': arenaStands(c,w,h,p.variant);break;
       case 'crystal': crystals(c,w,h);break;

@@ -14,7 +14,8 @@
     ['trail',    '星路の入口',          '近郊の星路', 2, 2],
     ['arenaExterior', '格闘場・前庭',    '格闘場',     3, 3],
     ['arenaInterior', '格闘場・受付',    '格闘場',     3, 2],
-    ['arenaFloor',    '格闘場・試合場',  '格闘場',     3, 1]
+    ['arenaFloor',    '格闘場・試合場',  '格闘場',     3, 1],
+    ['trainingCourt', '修練場・前庭',    '灯台街ルノ', 2, 4]
   ];
   const OPPOSITE = {up:'down',down:'up',left:'right',right:'left'};
   const MOVABLE = new Set(['.', ',', 'j', 'p', 'r', 't', '+']);
@@ -216,6 +217,16 @@
     prop(r,'banner',2,10,1,2,'gold'); prop(r,'banner',16,10,1,2,'gold');
   }
 
+  function trainingCourt(r) {
+    rect(r,',',1,1,17,11);
+    rect(r,'t',8,1,3,1);
+    rect(r,'t',12,2,2,7);
+    rect(r,'t',5,8,9,2);
+    prop(r,'trainingHall',7,7,9,5);
+    prop(r,'lamp',4,8,1,2); prop(r,'lamp',10,8,1,2);
+    prop(r,'flowers',2,5,2,1,'white'); prop(r,'flowers',15,5,2,1,'pink');
+    interact(r,'trainingHall',7,7,'face');
+  }
   function applyFootprints(r) {
     for (const p of r.props) {
       const left = p.x - Math.floor((p.w-1)/2);
@@ -230,7 +241,7 @@
       }
     }
   }
-  const furnish = {square,harbor,shops,gate,hall,corridor,throne,trail,arenaExterior,arenaInterior,arenaFloor};
+  const furnish = {square,harbor,shops,gate,hall,corridor,throne,trail,arenaExterior,arenaInterior,arenaFloor,trainingCourt};
   function create() {
     const rooms = scenes.map(createRoom);
     const byKey = Object.fromEntries(rooms.map(r => [r.key,r.id]));
@@ -238,7 +249,8 @@
       ['square','left','harbor'], ['square','right','shops'], ['square','up','gate'],
       ['gate','up','hall'], ['hall','right','corridor'], ['corridor','up','throne'],
       ['shops','up','trail'], ['shops','right','arenaExterior'],
-      ['arenaExterior','up','arenaInterior'], ['arenaInterior','up','arenaFloor']
+      ['arenaExterior','up','arenaInterior'], ['arenaInterior','up','arenaFloor'],
+      ['shops','down','trainingCourt']
     ]) {
       rooms[byKey[from]].exits[side] = byKey[to];
       rooms[byKey[to]].exits[OPPOSITE[side]] = byKey[from];

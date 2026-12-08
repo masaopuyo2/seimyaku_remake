@@ -36,7 +36,8 @@
     if(value?.version !== 2)return false;
     const savedStory=Story.restore(value.story);if(!savedStory)return false;
     if(validWorld(value.world,'town'))return !value.mine && (!value.battle ||
-      (value.battle.kind==='arena' && Boolean(SaveTransfer.restoreBattle(value.battle,savedStory))));
+      ((value.battle.kind==='arena' || value.battle.kind==='training' && TrainingGround.atWorld(value.world)) &&
+        Boolean(SaveTransfer.restoreBattle(value.battle,savedStory))));
     return validWorld(value.world,'mine') && DungeonRoutes.validRun(value.mine,value.world,savedStory) &&
       DungeonRoutes.validEventCheckpoint(value.mine,value.world,value.battle) &&
       (!value.battle || (DungeonRoutes.validBattle(value.mine,value.world,value.battle,savedStory) && Boolean(SaveTransfer.restoreBattle(value.battle,savedStory))));
@@ -210,6 +211,10 @@
     }
     if(event.id==='fragmentAltar' && DungeonRoutes.atFragmentGate(g)){
       openFragments();
+      return true;
+    }
+    if(event.id==='trainingHall' && g.room?.key==='trainingCourt'){
+      trainingHall();
       return true;
     }
     if(event.id==='fragmentKeeper' && g.area==='town' && g.room?.key==='trail'){
@@ -495,6 +500,7 @@
     el('actionLabel').textContent=view?(view.choices?'選ぶ':'決定'):interaction?.id==='mineExit'?'戻る':
       canDescend?'降りる':interaction?.id==='observationDoor'?'扉を選ぶ':
       interaction?.id==='dungeonGate'?'星路':interaction?.id==='fragmentAltar'?'調律台':
+      interaction?.id==='trainingHall'?'修練場':
       interaction?.id==='dungeonChest'?'宝箱':interaction?.id==='record'&&observationRewardReady(game,r)?'観測報酬':
       interaction?.kind==='sign'?'読む':
       interaction?.role?'話す':'調べる';
@@ -577,6 +583,30 @@
     else body.push(textNode('p',owner.gold<contest.fee?'参加費が足りません。':'出場できる仲間を編成してください。','kbd-note'));
     buttons.push({id:'arenaGBack',label:'戻る',stay:true,run:arenaDesk});
     sheet(rank===0?'arenaG':'arenaContest','格闘場・'+name+'ランク','格闘場受付',body,buttons,arenaDesk);
+  }
+  function trainingHall() {
+    const owner=story;
+    const body=[textNode('p','各10戦。戦闘の間はHP・MPを引き継ぎ、倒した敵に応じて経験値を獲得します。')];
+    const buttons=[];
+    for(const [key,room] of Object.entries(TrainingGround.rooms)){
+      const usable=TrainingGround.available(owner,key);
+      const fee=room.fee.toLocaleString('ja-JP')+' G';
+      const condition=key==='standard'?'B級優勝後に城主リーヴェから案内を受ける':'終焉の星脈が開いた後に城主リーヴェから案内を受ける';
+      body.push(textNode('p',room.name+'　'+(usable ? fee+' ・ Lv.'+room.min+'〜'+room.max : condition)));
+      if(usable && TrainingGround.canStart(owner,key)){
+        buttons.push({id:'training-'+key,label:room.name+'へ入場（'+fee+'）',primary:true,run:()=>{
+          if(story!==owner || !isPlaying() || battle || game.room?.key!=='trainingCourt' ||
+              game.interaction()?.id!=='trainingHall' || staleDisk(campaignKey))return;
+          const seed=globalThis.crypto?.getRandomValues?crypto.getRandomValues(new Uint32Array(1))[0]:Date.now()>>>0;
+          const opening=TrainingGround.start(owner,key,seed);
+          if(opening){battle=opening;mountCombat();}
+        }});
+      }else if(usable){
+        body.push(textNode('p',owner.gold<room.fee?'入場料が足りません。':'出撃する仲間を編成してください。','kbd-note'));
+      }
+    }
+    buttons.push({label:'閉じる'});
+    sheet('trainingHall','修練場','灯台街ルノ',body,buttons);
   }
   function openObservationRoutes() {
     if(!isPlaying() || cinematic || mine || battle || modal.open || current() || !ObservationRoutes.atEntrance(game))return;
@@ -987,7 +1017,8 @@
     combatView=BattleUI.mount(el('battleHost'),{
       story,battle,resumed,label:battle.kind==='arena'||!route||chapterBoss?battle.name:
         `${route.name}・${floorLabel(game.floorNumber,route)}`,mode:'field',fxMode:()=>BattleSettings.mode,
-      background:{route:painted,area:game.area,room:game.room?.key},
+      background:{route:painted,area:game.area,room:game.room?.key,
+        backgroundId:TrainingGround.rooms[battle.training?.key]?.backgroundId},
       growthScope:{seed:game.seed,room:game.roomId,floor:game.floorNumber,x:game.player.x,y:game.player.y},
       onCommit:command=>{
         if(battle!==owner || battle.outcome)return {ok:false};
@@ -1031,6 +1062,17 @@
           finishCampaignBattle(route,owner,chapterBoss);return;
         }
         if(owner.dungeonEvent){finishDungeonBattle(owner);return;}
+        if(owner.kind==='training'){
+          battle=TrainingGround.next(story,owner);
+          if(battle){mountCombat();return;}
+          if(owner.outcome==='lose')game.restore(Mine.safeTown(game.snapshot()));
+          for(const mon of story.roster){
+            const stats=Companions.battleStats(mon);
+            mon.hp=stats.hp;mon.mp=stats.mp;
+          }
+          returnToField(owner.outcome==='lose'?'全滅し、灯台広場へ帰還した':'10戦の修練を終えた');
+          return;
+        }
         if(owner.kind==='arena'){
           battle=Arena.next(story,owner);
           if(battle){mountCombat();return;}

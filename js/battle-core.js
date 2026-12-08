@@ -105,26 +105,28 @@
     if (!encounter.enemies.every(entry => entry && speciesSlots(entry.species) !== null &&
         Number.isSafeInteger(entry.lv) && entry.lv >= 1 && entry.lv <= 99) ||
         fitFormation(encounter.enemies).length !== encounter.enemies.length) return null;
-    const kind = ['boss','arena'].includes(encounter.kind) ? encounter.kind : 'wild';
+    const kind = ['boss','arena','training'].includes(encounter.kind) ? encounter.kind : 'wild';
+    const training=kind==='training' ? encounter.training : null;
+    if(kind==='training' && !window.TrainingGround?.valid(training,story,encounter.enemies))return null;
     const { dungeonId, campaignPhase } = encounter;
     const phase = window.CampaignDungeons?.phaseForBattle({...encounter,kind});
     if ((campaignPhase !== undefined || (kind==='boss' && window.CampaignDungeons?.forBattleId(dungeonId))) &&
         (!phase || kind!=='boss' || phase.enemies.length!==encounter.enemies.length ||
          phase.enemies.some((entry,i)=>entry.species!==encounter.enemies[i].species)))return null;
-    if (dungeonId !== undefined && (kind === 'arena' || !validDungeonId(dungeonId,story))) return null;
+    if (dungeonId !== undefined && (kind === 'arena' || training || !validDungeonId(dungeonId,story))) return null;
     const allies = kind === 'arena' && previousArenaTeam
       ? previousArenaTeam.map(unit => ({...unit, effects:{}}))
       : activeParty(story).map(mon => {
         const unit = unitFrom(mon,'a'+mon.uid);
-        if (kind === 'arena') { unit.hp = unit.stats.hp; unit.mp = unit.stats.mp; }
+        if (kind === 'arena' || training?.wave===1) { unit.hp = unit.stats.hp; unit.mp = unit.stats.mp; }
         return unit;
       });
     if (!alive(allies).length) return null;
     const enemies = encounter.enemies.map((entry,i) => {
       const unit = unitFrom(enemyMonster(entry.species,entry.lv),'e'+i,entry.scale ?? 1);
-      if (kind === 'boss') unit.stats.hp = entry.hp ?? unit.stats.hp;
+      if (kind === 'boss' || training) unit.stats.hp = entry.hp ?? unit.stats.hp;
       for (const [stat, factor] of Object.entries(entry.statMultipliers || {})) {
-        if (statNames.includes(stat)) unit.stats[stat] = Math.max(1,Math.floor(unit.stats[stat]*factor));
+        if (statNames.includes(stat)) unit.stats[stat] = Math.max(1,(training?Math.round:Math.floor)(unit.stats[stat]*factor));
       }
       if (kind==='boss' && phase?.routeId==='star-cave'){
         const spec=phase.enemies[i];
@@ -138,6 +140,7 @@
       return unit;
     });
     const battle = {version:1, kind, ...(dungeonId === undefined ? {} : {dungeonId}),
+      ...(training ? {training:{...training},observationHidden:true} : {}),
       ...(dungeonEvent ? {dungeonEvent,observationHidden:true} : {}),
       ...(encounter.varyAttackChoices===true && kind==='wild' && !dungeonEvent && fragmentForBattle(story,dungeonId)
         ? {varyAttackChoices:true} : {}),
@@ -320,9 +323,14 @@
     const enemies = alive(foes);
     const attacks = [];
     const support = [];
+    let shortOnMp = unit.mp === 0;
     for (const id of techniques(unit)) {
       const action = ACTIONS[id];
-      if (unit.mp < action.mp || id === 'guard') continue;
+      if (id === 'guard') continue;
+      if (unit.mp < action.mp) {
+        shortOnMp = true;
+        continue;
+      }
       if (canTargetAlly(action)) support.push([id, action]);
       else if (!usedAttacks?.has(id)) attacks.push([id, action]);
     }
@@ -351,7 +359,7 @@
 
     if (!attacks.length) {
       // X can still spend its remaining opportunities on basic attacks after trying its distinct skills.
-      return isColossal(unit) ? {action:'hit',target:enemies[0].key} : {action:'guard',target:unit.key};
+      return shortOnMp || isColossal(unit) ? {action:'hit',target:enemies[0].key} : {action:'guard',target:unit.key};
     }
     let best = { action: 'hit', target: enemies[0].key, score: -Infinity };
     const scoredAttacks = randomAttack ? [] : null;
@@ -905,9 +913,10 @@
 
   function applyExperience(story, battle) {
     const enemyLevel = Math.max(...battle.enemies.map(unit => unit.lv));
-    const xp = Math.floor(battle.enemies.reduce((sum,enemy) =>
+    const training=battle.kind==='training';
+    const xp = training ? TrainingGround.experience(battle.enemies) : Math.floor(battle.enemies.reduce((sum,enemy) =>
       sum+11+enemy.lv*2.8+SPECIES[enemy.species].rank*4,0) * (battle.kind==='boss'?2.15:1));
-    const adjust = (amount,lv) => Math.floor(amount*Math.max(.60,1-Math.max(0,enemyLevel-lv-8)*.016));
+    const adjust = (amount,lv) => training ? amount : Math.floor(amount*Math.max(.60,1-Math.max(0,enemyLevel-lv-8)*.016));
     const survivors = alive(battle.allies);
     const slots = survivors.reduce((sum,unit)=>sum+speciesSlots(unit.species),0);
     const share = Math.floor(xp/Math.max(1,slots));
@@ -956,6 +965,7 @@
     } else if (battle.outcome==='win') {
       if (battle.kind === 'arena') { Arena.win(story,battle,random); return; }
       applyExperience(story,battle);
+      if (battle.kind === 'training') return;
       const gold=Math.floor(battle.enemies.reduce((sum,enemy)=>sum+13+enemy.lv*2.8,0)*
         (battle.kind==='boss'?3.9:.5));
       story.gold+=gold; battle.reward.push(gold+' G');
@@ -977,7 +987,7 @@
         payItem(story,battle,drops[Math.floor(random()*drops.length)],1);
       }
       if (battle.kind === 'wild') window.Recruitment.settle(story, battle, random);
-    }
+    } else if (battle.kind==='training' && battle.outcome==='enemy-fled') battle.reward.push('獲得EXPなし');
   }
 
   function itemEffect(id, unit) {
@@ -1184,8 +1194,8 @@
   }
 
   function restore(raw, story) {
-    if (!raw || raw.version!==1 || !['wild','boss','arena'].includes(raw.kind) ||
-        (raw.dungeonId !== undefined && (raw.kind === 'arena' || !validDungeonId(raw.dungeonId,story))) ||
+    if (!raw || raw.version!==1 || !['wild','boss','arena','training'].includes(raw.kind) ||
+        (raw.dungeonId !== undefined && (['arena','training'].includes(raw.kind) || !validDungeonId(raw.dungeonId,story))) ||
         (raw.kind === 'arena' && !Arena.valid(raw.arena, story)) || typeof raw.name!=='string' ||
         !Number.isSafeInteger(raw.rng) || raw.rng<0 || raw.rng>0xffffffff ||
         !Number.isSafeInteger(raw.turn) || raw.turn<1 || !Number.isInteger(raw.itemTurn) || raw.itemTurn<0 || raw.itemTurn>raw.turn ||
@@ -1194,6 +1204,8 @@
         !Array.isArray(raw.log) || !raw.log.every(row=>row && typeof row.text==='string' && typeof row.tone==='string' && Number.isInteger(row.turn)) ||
         !Array.isArray(raw.reward) || !raw.reward.every(text=>typeof text==='string') ||
         ![null,'win','lose','escape','enemy-fled'].includes(raw.outcome)) return null;
+    if (raw.kind==='training' ? !window.TrainingGround?.valid(raw.training,story,raw.enemies) ||
+        fitFormation(raw.enemies).length!==raw.enemies.length : raw.training!==undefined)return null;
     const dungeonEvent = raw.dungeonEvent === undefined ? null : window.DungeonEventCombat?.readMeta(raw.dungeonEvent);
     if (raw.varyAttackChoices!==undefined && (raw.varyAttackChoices!==true || raw.kind!=='wild' ||
         raw.dungeonEvent!==undefined || !fragmentForBattle(story,raw.dungeonId))) return null;
