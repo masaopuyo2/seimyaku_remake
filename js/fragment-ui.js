@@ -69,7 +69,7 @@ window.FragmentUI = (() => {
       const button=action(label,()=>launchRoute(route),style);
       const availability=routeStatus?.(route);
       button.dataset.fragmentEnter=route.id;
-      button.setAttribute('aria-label',Fragments.chartNumber(route)+' '+route.name+'へ'+label);
+      button.setAttribute('aria-label',Fragments.chartNumber(route)+' '+Fragments.displayName(route)+'へ'+label);
       button.disabled=availability?.canEnter===false;
       return button;
     }
@@ -84,7 +84,8 @@ window.FragmentUI = (() => {
     function collectionRoutes(routes){
       const terms=searchText(collection.query).trim().split(/\s+/).filter(Boolean);
       const matches=routes.filter(route=>{
-        const title=searchText(route.name+' '+Fragments.chartNumber(route));
+        const materials=route.types.map(type=>Fragments.TYPES.find(row=>row.id===type).name);
+        const title=searchText([Fragments.displayName(route),route.name,Fragments.chartNumber(route),...materials].join(' '));
         return terms.every(term=>title.includes(term)) &&
           (!collection.rank || String(route.rank)===collection.rank) &&
           (!collection.clear || route.claimed===(collection.clear==='cleared')) &&
@@ -94,7 +95,7 @@ window.FragmentUI = (() => {
       const sorter={
         newest,created:(a,b)=>-newest(a,b),
         rank:(a,b)=>b.rank-a.rank,
-        name:(a,b)=>collator.compare(a.name,b.name),
+        name:(a,b)=>collator.compare(Fragments.displayName(a),Fragments.displayName(b)),
         favorite:(a,b)=>Number(Fragments.isFavorite(story,b.id))-Number(Fragments.isFavorite(story,a.id)),
       }[collection.sort];
       return matches.sort((a,b)=>sorter(a,b) || newest(a,b));
@@ -195,6 +196,7 @@ window.FragmentUI = (() => {
       }
       function routeCard(route){
         const number=Fragments.chartNumber(route);
+        const name=Fragments.displayName(route);
         const openRoute=action(null,()=>{
           collection.offset=body.parentElement?.scrollTop ?? 0;
           collection.focus=route.id;
@@ -207,8 +209,8 @@ window.FragmentUI = (() => {
         completion.dataset.cleared=String(route.claimed);
         caption.append(node('span',number,'fr-chart-number'),node('span',route.floors+'階'),completion,
           node('span','初回 '+Fragments.rewardStatus(story,route)));
-        copy.append(node('strong',route.name),caption);
-        openRoute.setAttribute('aria-label',number+' '+route.name+'の詳細');
+        copy.append(node('strong',name),caption);
+        openRoute.setAttribute('aria-label',number+' '+name+'の詳細');
         openRoute.append(node('span',rankName(route.rank),'fr-rank'),copy);
         const favored=Fragments.isFavorite(story,route.id);
         const star=action(favored?'★':'☆',()=>{
@@ -219,7 +221,7 @@ window.FragmentUI = (() => {
           if(!list.contains(document.activeElement))favorites.focus({preventScroll:true});
         },'fr-button fr-toggle-favorite');
         star.dataset.fragmentFavorite=route.id;
-        star.setAttribute('aria-label',number+' '+route.name+'をお気に入りにする');
+        star.setAttribute('aria-label',number+' '+name+'をお気に入りにする');
         star.setAttribute('aria-pressed',String(favored));
         const row=node('div',null,'fr-saved-row');
         row.append(openRoute,star,enterButton(route,'出発','primary fr-button fr-depart'));

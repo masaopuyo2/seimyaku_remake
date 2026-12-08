@@ -73,6 +73,7 @@ window.FragmentDungeon = (() => {
     if(routes.has(record))return routes.get(record);
     const id=record.id, numericId=sourceId(id);
     if(numericId===null)return null;
+    const name=Fragments.displayName(record);
     const [environment,fallbackArtId]=scenery[record.theme] ?? scenery[record.element] ?? scenery.moss;
     const artId=record.artId ?? fallbackArtId;
     const art='route-'+String(artId).padStart(2,'0');
@@ -80,7 +81,7 @@ window.FragmentDungeon = (() => {
     const strength=modern ? FragmentPoints.strength(record.points) : null;
     const rankWeights=modern ? FragmentPoints.weights(record.rank) : null;
     const definition={
-      id:artId,routeId:id,key:id,name:record.name,theme:record.theme,element:record.element,
+      id:artId,routeId:id,key:id,name,theme:record.theme,element:record.element,
       fragmentRank:record.rank,fragmentTutorial:record.tutorial,
       ...(modern?{fragmentPoints:record.points}:{}),
       level:record.level,levelSpan:record.floors-1,boss:record.boss,floors:record.floors,
@@ -220,7 +221,7 @@ window.FragmentDungeon = (() => {
     }
 
     const engine=Object.freeze({
-      NAME:record.name,FLOORS:record.floors,LOOT_LAYOUT:layout,RATE:Mine.RATE,floorLimit,generate,
+      NAME:name,FLOORS:record.floors,LOOT_LAYOUT:layout,RATE:Mine.RATE,floorLimit,generate,
       prepareArt,drawRoom,isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction:Mine.fieldAction,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
       enter,canEnter,entryGate,atGuardian,onStep,boss,guardianEscort,returnTown,valid,
@@ -229,7 +230,7 @@ window.FragmentDungeon = (() => {
     });
     const route=Object.freeze({
       id,sourceId:numericId,fragment:true,record,rank:record.rank,definition,engine,canEnter,
-      name:record.name,description:'二つの断片を調律して開いた星路。最奥にヌシが待つ。',
+      name,description:'二つの断片を調律して開いた星路。最奥にヌシが待つ。',
       hint:'最奥　星路のヌシ',introArt:art,backgroundId:art,wildMusic:'blade-and-whistle',
       wildEncounter:'野生の魔物',unlocked,cleared,unlockHint:'E級格闘場で優勝して解放。'
     });

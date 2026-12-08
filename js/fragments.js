@@ -66,6 +66,13 @@ window.Fragments = (() => {
   // Management data is separate from the chart and its generation seed.
   const chartIndex = record=>record.tutorial ? 0 : Number(record.id.slice('fragment-'.length));
   const chartNumber = record=>'#'+String(chartIndex(record)).padStart(3,'0');
+  function displayName(record) {
+    if(record.tutorial)return record.name;
+    const materials=record.types.map(type=>byType.get(type));
+    const formerPrefix=materials.map(type=>type.name).join('＋')+'の';
+    return materials.some(type=>record.name===formerPrefix+type.label)
+      ? FragmentNames.choose(record.types,record.seed,record.id) : record.name;
+  }
   const isFavorite = (story,id)=>story?.fragments?.management?.favorites[id]===true;
   const entryCount = (story,id)=>story?.fragments?.management?.entries[id] ?? null;
   const management = story=>story.fragments.management ??= {favorites:{},entries:{}};
@@ -247,7 +254,7 @@ window.Fragments = (() => {
     const {pool,boss}=tutorial ? {pool:[173,681,154,144,238,201,81,675,588],boss:182} :
       habitat(rank,elements,random);
     const types=order.map(row=>row.type);
-    const name=tutorial ? 'きらめきの森' : byType.get(types[0]).name+'＋'+byType.get(types[1]).name+'の'+palette.label;
+    const name=tutorial ? 'きらめきの森' : FragmentNames.choose(types,seed,id);
     const rewards=tutorial ?
       [{kind:'fragment',type:'forest',rank:2,count:2},
         {kind:'egg',result:{type:'monster',species:299,skill:'hatchShade'}}] :
@@ -441,5 +448,5 @@ window.Fragments = (() => {
   return Object.freeze({TYPES,TUNING,TUTORIAL_ID,eggRates:Object.freeze(eggRates),rareRates:Object.freeze(rareRates),
     unlocked,state,find,tutorialDone,stock,gain,key,rewardRank,dropGrade,dropType,
     eligibleSpecies,wildEligible,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,claim,collect,restore,
-    chartIndex,chartNumber,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});
+    chartIndex,chartNumber,displayName,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});
 })();
