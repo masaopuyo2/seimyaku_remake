@@ -20,6 +20,9 @@ window.DungeonEvents = (() => {
   ];
   const stages = new Set(['ready','active','done']);
   const EVENT_RATE = .10;
+  const EVEN_EVENT_RATE = .25;
+  const R37_POLICY = 2;
+  const CURRENT_POLICY = 3;
   const LEGACY_LAYOUT = 4;
 
   function rng(parts) {
@@ -38,15 +41,21 @@ window.DungeonEvents = (() => {
 
   function eligible(route,number,story,layout=LEGACY_LAYOUT) {
     if ((story?.arenaWins ?? 0)<1 || !Number.isInteger(number) || !(number>=2 && number<floors(route,layout))) return false;
-    // Shorter expeditions retain the even-floor trials and use 3F, 7F, …
-    // as additional chances. An eligible floor still gets only one 10% draw.
+    // Compact routes retain 3F, 7F, … as additional chances.
     return number%2===0 || (layout>LEGACY_LAYOUT && number%4===3);
   }
   function choices(route) {
     return definitions.filter(def=>!def.minRank || routeRank(route)>=rankOf(def.minRank));
   }
-  function roll(route,number,story,random=Math.random,layout=LEGACY_LAYOUT) {
-    if (!eligible(route,number,story,layout) || random()>=EVENT_RATE) return 'none';
+  function roll(route,number,story,random=Math.random,layout=LEGACY_LAYOUT,policy) {
+    if (!eligible(route,number,story,layout))return 'none';
+    let rate=EVENT_RATE;
+    if(number%2===0){
+      // Older expeditions keep their floor layout and event checkpoints.
+      if(policy===R37_POLICY)rate=1;
+      if(policy===CURRENT_POLICY)rate=EVEN_EVENT_RATE;
+    }
+    if(random()>=rate)return 'none';
     const pool=choices(route);
     let value=random()*pool.reduce((sum,def)=>sum+def.weight,0);
     for (const def of pool) {
@@ -56,7 +65,7 @@ window.DungeonEvents = (() => {
     return pool.at(-1).kind;
   }
   function floorRoll(run,route,number,story,layout) {
-    return roll(route,number,story,rng(['exploration-event',route.id,run.seed,number]),layout);
+    return roll(route,number,story,rng(['exploration-event',route.id,run.seed,number]),layout,run.eventPolicy);
   }
   function eventSeed(run,route,number,kind) {
     return Math.floor(rng(['exploration-event-run',route.id,run.seed,number,kind])()*4294967296);
@@ -70,6 +79,7 @@ window.DungeonEvents = (() => {
     if (prior) return prior;
     // An imported pre-R18 floor already has an established room and receipts.
     if (resume) return null;
+    if(number===1 && run.floorEvents===undefined)run.eventPolicy=CURRENT_POLICY;
     const kind=floorRoll(run,route,number,story,layout);
     const state=kind==='none'?{kind,status:'done',upper:true}:
       {kind,status:'ready',upper:true,seed:eventSeed(run,route,number,kind)};
@@ -80,6 +90,8 @@ window.DungeonEvents = (() => {
 
   function valid(run,world,route,story) {
     const records=run?.floorEvents;
+    if(run?.eventPolicy!==undefined && (![R37_POLICY,CURRENT_POLICY].includes(run.eventPolicy) ||
+      route.campaign || route.fragment || route.observation))return false;
     if (records===undefined) return true;
     if (!records || typeof records!=='object' || Array.isArray(records)) return false;
     const layout=world?.lootLayout ?? LEGACY_LAYOUT;
@@ -134,8 +146,8 @@ window.DungeonEvents = (() => {
     }
     return clear.length?{options:clear,clear:true}:{options:fallback,clear:false};
   }
-  function prepareSite(floor,kind,random,layout) {
-    const {options,clear}=sites(floor,layout<=LEGACY_LAYOUT);
+  function prepareSite(floor,kind,random,layout,guaranteed=false) {
+    const {options,clear}=sites(floor,layout<=LEGACY_LAYOUT || guaranteed);
     if (!options.length) return null;
     const {room,x,y}=options[Math.floor(random()*options.length)];
     if (!clear) {
@@ -172,8 +184,17 @@ window.DungeonEvents = (() => {
     if (!kind || kind==='none') return floor;
     const random=rng(['exploration-event-site',route.id,run.seed,floor.floorNumber]);
     if (kind==='treasure' || kind==='ancient') return specialFloor(floor,kind,random);
-    const event=kind==='lucky'?{kind}:prepareSite(floor,kind,random,layout);
+    const useFallback=[R37_POLICY,CURRENT_POLICY].includes(run.eventPolicy) && floor.floorNumber%2===0;
+    const event=kind==='lucky'?{kind}:prepareSite(floor,kind,random,layout,useFallback);
     if (event) floor.event=event;
+    else if(useFallback){
+      // A compact floor with no safe placement still gets the rolled event.
+      const replacement=specialFloor(floor,kind,random);
+      delete replacement.rooms[0].event;
+      replacement.rooms[0].tiles[5][9]='.';
+      replacement.event=prepareSite(replacement,kind,random,layout,true);
+      return replacement;
+    }
     return floor;
   }
 

@@ -15,6 +15,10 @@ window.FragmentUI = (() => {
   };
   const page=()=>node('div',null,'jr-page fr-page');
   const rankName=rank=>BattleData.RANKS[rank] ?? '―';
+  const pieceName=piece=>Fragments.TYPES.find(type=>type.id===piece.type).name+'の断片';
+  const pointLabel=amount=>FragmentPoints.display(amount)+' pt';
+  const rangeName=(min,max)=>min===max ? String(min) : min+'〜'+max;
+  const tuningLabel=id=>'+ '+rangeName(...FragmentPoints.adjustment(id))+' pt';
   const footer=(goBack,label='戻る')=>({id:'fragmentBack',label,stay:true,run:goBack});
   const hint=text=>node('p',text,'fr-hint');
   const action=(text,run,style='fr-button')=>{
@@ -38,6 +42,7 @@ window.FragmentUI = (() => {
     let tuning=null;
     let notice='';
     let busy=false;
+    const picker={type:'',order:'points',page:0};
     const collection={query:'',rank:'',clear:'',favorite:false,sort:'newest',page:0,offset:0,focus:null,filters:false};
     const mayChange=()=>!busy&&canCommit()&&Fragments.unlocked(story);
 
@@ -128,7 +133,7 @@ window.FragmentUI = (() => {
       filters.ontoggle=()=>{collection.filters=filters.open;};
       const filterStatus=node('summary',null);
       const controls=node('div',null,'fr-collection-fields');
-      const names=BattleData.RANKS.filter(rank=>rank!=='★');
+      const names=BattleData.RANKS;
       controls.append(
         selectField('ランク','rank',[['','すべて'],...names.map((rank,i)=>[String(i),rank])],change),
         selectField('踏破','clear',[['','すべて'],['open','未踏破'],['cleared','踏破済み']],change),
@@ -234,18 +239,43 @@ window.FragmentUI = (() => {
       const stock=Fragments.stock(story);
       const body=page();
       const list=node('div',null,'fr-option-list');
-      for(const row of stock){
-        const reserved=Number(picked[1-index]===row.key);
+      const counts=new Map();
+      for(const piece of stock)counts.set(piece.type,(counts.get(piece.type) ?? 0)+1);
+      if(picker.type && !counts.has(picker.type))picker.type='';
+      const controls=node('div',null,'fr-collection-fields');
+      const filter=(text,key,options)=>{
+        const label=node('label',null,'fr-filter-field'),select=node('select');
+        for(const [id,name] of options)select.add(new Option(name,id));
+        select.value=picker[key];
+        select.onchange=()=>{picker[key]=select.value;picker.page=0;fragmentOptions(index);};
+        label.append(node('span',text),select);
+        return label;
+      };
+      controls.append(filter('属性','type',[['','すべて'],...Fragments.TYPES.filter(type=>counts.has(type.id))
+        .map(type=>[type.id,type.name+' ×'+counts.get(type.id)])]),
+        filter('並び順','order',[['points','ポイント順'],['type','種類順']]));
+      const rows=stock.filter(row=>!picker.type || row.type===picker.type);
+      rows.sort((a,b)=>(picker.order==='type'?collator.compare(pieceName(a),pieceName(b)):0) ||
+        b.points-a.points || a.id-b.id);
+      const pages=Math.max(1,Math.ceil(rows.length/pageSize));
+      picker.page=Math.min(picker.page,pages-1);
+      const turn=delta=>{picker.page+=delta;fragmentOptions(index);};
+      const previous=action('‹ 前へ',()=>turn(-1)), next=action('次へ ›',()=>turn(1));
+      previous.disabled=picker.page===0;next.disabled=picker.page===pages-1;
+      const navigation=node('div',null,'fr-collection-navigation');
+      navigation.append(previous,node('span',(picker.page+1)+' / '+pages,'fr-page-status'),next);
+      body.append(controls,navigation);
+      for(const row of rows.slice(picker.page*pageSize,(picker.page+1)*pageSize)){
         const button=action(null,()=>{
-          picked[index]=row.key;
+          picked[index]=row.id;
           createPage();
         },'fr-button fr-option');
-        button.dataset.fragmentPick=row.key;
-        button.disabled=row.count<=reserved;
-        button.setAttribute('aria-pressed',String(row.key===picked[index]));
+        button.dataset.fragmentPick=String(row.id);
+        button.disabled=row.id===picked[1-index];
+        button.setAttribute('aria-pressed',String(row.id===picked[index]));
         const copy=node('span',null,'fr-route-copy');
-        copy.append(node('strong',row.name),node('small','入手地 '+rankName(row.rank)+'級'));
-        button.append(stone(row.type),copy,node('span','×'+row.count,'fr-count'));
+        copy.append(node('strong',pieceName(row)),node('small','#'+row.id+'・同種 '+counts.get(row.type)+'個'));
+        button.append(stone(row.type),copy,node('span',pointLabel(row.points),'fr-count'));
         list.append(button);
       }
       if(!stock.length)list.append(hint('通常ダンジョンや断片ダンジョンの宝箱・落とし物から、星脈の断片を入手できる。'));
@@ -263,7 +293,6 @@ window.FragmentUI = (() => {
       const list=node('div',null,'fr-option-list');
       for(const option of [null,...Fragments.TUNING]){
         const count=option ? story.bag?.[option.id] ?? 0 : null;
-        const odds=Fragments.odds(option?.id);
         const button=action(null,()=>{
           tuning=option?.id ?? null;
           createPage();
@@ -272,7 +301,7 @@ window.FragmentUI = (() => {
         button.disabled=count===0;
         button.setAttribute('aria-pressed',String(tuning===(option?.id ?? null)));
         const copy=node('span',null,'fr-route-copy');
-        copy.append(node('strong',option?.name ?? '調律なし'),node('small','通常 '+odds[0]+'% ／ ＋1 '+odds[1]+'% ／ ＋2 '+odds[2]+'%'));
+        copy.append(node('strong',option?.name ?? '調律なし'),node('small',tuningLabel(option?.id)));
         button.append(copy);
         if(count!==null)button.append(node('span','×'+count,'fr-count'));
         list.append(button);
@@ -284,8 +313,8 @@ window.FragmentUI = (() => {
     function createPage(){
       if(!Fragments.tutorialDone(story)){home();return;}
       const body=page();
-      const stock=new Map(Fragments.stock(story).map(row=>[row.key,row]));
-      const available=[...stock.values()].reduce((count,row)=>count+row.count,0);
+      const stock=new Map(Fragments.stock(story).map(row=>[row.id,row]));
+      const available=stock.size;
       if(available<2)body.append(hint('断片が'+available+'個あります。通常のダンジョンや断片ダンジョンで宝箱・落とし物を探し、2個そろえましょう。'));
       const slots=node('div',null,'fr-slots');
       for(const [index,key] of picked.entries()){
@@ -293,7 +322,7 @@ window.FragmentUI = (() => {
         const button=action(null,()=>fragmentOptions(index),'fr-button fr-slot');
         button.dataset.fragmentSlot=String(index);
         button.append(node('span','断片 '+(index+1),'fr-slot-label'));
-        if(stockRow)button.append(stone(stockRow.type),node('strong',stockRow.name),node('small','入手地 '+rankName(stockRow.rank)+'級'));
+        if(stockRow)button.append(stone(stockRow.type),node('strong',pieceName(stockRow)),node('small',pointLabel(stockRow.points)+'・#'+stockRow.id));
         else button.append(node('span','＋','fr-add'),node('strong','断片を選ぶ'));
         slots.append(button);
       }
@@ -301,19 +330,11 @@ window.FragmentUI = (() => {
       const tune=action(null,tuningOptions,'fr-button fr-tune');
       const tuneName=node('span',null,'fr-route-copy');
       tuneName.append(node('strong',tuner?.name ?? '調律なし'));
-      tuneName.append(node('small',tuner ? '所持 '+(story.bag?.[tuning] ?? 0)+'個・生成時に1個消費' :
-        '調律アイテムは任意。使うと難易度の抽選率が変わります。'));
+      tuneName.append(node('small',tuningLabel(tuning)+(tuner ? '・所持 '+(story.bag?.[tuning] ?? 0)+'個' : '')));
       tune.append(tuneName,node('span','変更 ›','fr-chevron'));
       tune.dataset.fragmentTuner='';
-      const oddsBox=node('dl',null,'fr-odds');
-      const odds=Fragments.odds(tuning);
-      for(const [index,text] of ['通常難易度','＋1ランク','＋2ランク'].entries()){
-        const rate=node('div');
-        rate.append(node('dt',text),node('dd',odds[index]+'%'));
-        oddsBox.append(rate);
-      }
       const selected=picked.map(key=>stock.get(key));
-      const enough=selected.every(Boolean) && (picked[0]!==picked[1] || selected[0].count>=2) &&
+      const enough=selected.every(Boolean) && picked[0]!==picked[1] &&
         (!tuning || (story.bag?.[tuning] ?? 0)>0);
       const create=action('断片を組み合わせる',()=>{
         if(!mayChange())return;
@@ -336,13 +357,14 @@ window.FragmentUI = (() => {
       setNotice(body);
       body.append(slots,tune);
       if(selected.every(Boolean)){
-        const base=Fragments.baseRank(selected[0].rank,selected[1].rank);
-        const estimate=node('p','基準 '+rankName(base)+'級','fr-estimate');
-        estimate.dataset.fragmentBaseRank=rankName(base);
-        if(base>=BattleData.RANKS.indexOf('S'))estimate.append(node('small','上限 SS級'));
+        const {base,min,max}=FragmentPoints.estimate(...selected,tuning);
+        const estimate=node('p','合計 '+pointLabel(base),'fr-estimate');
+        const from=rankName(FragmentPoints.rank(min)), to=rankName(FragmentPoints.rank(max));
+        estimate.dataset.fragmentEstimate='';
+        estimate.append(node('small',rangeName(from,to)+'級・'+rangeName(FragmentPoints.display(min),FragmentPoints.display(max))+' ptの見込み'));
         body.append(estimate);
       }
-      body.append(oddsBox,create);
+      body.append(hint('最終ポイントには −3〜＋3 pt の振れ幅があり、生成時に確定します。個体の小数分も合計します。'),create);
       go('fragment-create','断片ダンジョンを生成',body,home);
     }
 
@@ -368,7 +390,7 @@ window.FragmentUI = (() => {
       const routes=story.fragments?.routes ?? [];
       const tasks=node('div',null,'fr-desk-actions');
       if(Fragments.tutorialDone(story)){
-        const count=Fragments.stock(story).reduce((sum,row)=>sum+row.count,0);
+        const count=Fragments.stock(story).length;
         const create=deskButton('断片を組み合わせる','所持 '+count+'個・生成に2個必要',createPage,'primary fr-button fr-desk-button');
         create.dataset.fragmentNew='';
         tasks.append(create);

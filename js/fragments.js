@@ -15,7 +15,8 @@ window.RecipeClueItems = Object.freeze(Object.fromEntries([
 window.Fragments = (() => {
   'use strict';
 
-  const {SPECIES, ITEMS, WEAPONS, RANKS, SIZES, RECIPES} = BattleData;
+  const {SPECIES, ITEMS, WEAPONS, RANKS, SIZES} = BattleData;
+  const points=FragmentPoints;
   const MAX_RANK = RANKS.indexOf('SS');
   const X_SIZE = SIZES.indexOf('X');
   const TUTORIAL_ID = 'fragment-tutorial';
@@ -39,12 +40,14 @@ window.Fragments = (() => {
   ].map(Object.freeze));
   const byType = new Map(TYPES.map(type=>[type.id,type]));
   const byTuning = new Map(TUNING.map(tuning=>[tuning.id,tuning]));
-  const recipeChildren = new Set(RECIPES.map(([, ,child])=>child));
   const eligibleSpecies = mon => Boolean(mon && mon.rank<=MAX_RANK && mon.size!==X_SIZE &&
     !mon.rewardOnly && !mon.trainingOnly && !mon.boss);
   const candidates = Object.values(SPECIES).filter(eligibleSpecies);
-  const special = mon=>recipeChildren.has(mon.id) || mon.specialOnly;
-  const floorCounts = [3,3,4,4,5,5,6,7,8];
+  const wildEligible=mon=>eligibleSpecies(mon) && mon.scout && !mon.specialOnly &&
+    !Object.hasOwn(window.OriginalRoutesData?.localScouts ?? {},mon.id);
+  const wildlife=candidates.filter(wildEligible);
+  const starBosses=[823,826,827,828,830,831,832,839,840,854,855,856,857];
+  const floorCounts = [3,3,4,4,5,5,6,7,8,9];
   const levels = [2,5,9,13,17,22,28,36,44];
   const eggRates = [12,13,16,20,24,29,34,39,45];
   const rareRates = [24,25,26,27,28,29,30,31,32];
@@ -55,7 +58,7 @@ window.Fragments = (() => {
   const pick = (list,random)=>list[Math.floor(random()*list.length)];
   const key = (type,rank)=>type+':'+rank;
   const unlocked = story=>Boolean(story?.flags?.audienceComplete && (story.arenaWins ?? 0)>2);
-  const fresh = ()=>({version:1,nextId:1,stock:{},routes:[],pending:[]});
+  const fresh = ()=>({version:2,nextId:1,nextPieceId:1,pieces:[],routes:[],pending:[]});
   const state = story=>story.fragments ??= fresh();
   const find = (story,id)=>story?.fragments?.routes.find(record=>record.id===id) ?? null;
   const tutorialDone = story=>find(story,TUTORIAL_ID)?.claimed===true;
@@ -82,7 +85,7 @@ window.Fragments = (() => {
   for(const tuning of TUNING){
     ITEMS[tuning.id]=Object.freeze({
       name:tuning.name,icon:'⌁',kind:'rare',
-      desc:'断片を調律する。難易度が一段上がる確率は'+tuning.upOne+'%、二段は'+tuning.upTwo+'%。',
+      desc:'断片の合計に '+points.adjustment(tuning.id).filter((value,index,band)=>index===0 || value!==band[0]).join('〜')+' ptを加える。',
       ...(tuning.cost ? {cost:tuning.cost,unlock:tuning.unlock} : {})
     });
   }
@@ -93,31 +96,26 @@ window.Fragments = (() => {
     return {key:value,type:match[1],rank:Number(match[2])};
   }
 
-  function gain(story,type,rank,count=1) {
+  function createPiece(id,type,rank,band,origin) {
+    const seed=points.seedFor(id,origin);
+    return {id,seed,type,rank,points:points.quality(seed,band)};
+  }
+
+  function gain(story,type,rank,count=1,options={}) {
     if(!unlocked(story) || !byType.has(type) || !rankOk(rank) || !range(count,1))return false;
-    const ledger=state(story).stock;
-    const id=key(type,rank);
-    const amount=(ledger[id] ?? 0)+count;
-    if(!range(amount,1))return false;
-    ledger[id]=amount;
-    return true;
+    const data=state(story);
+    if(!range(data.nextPieceId+count,2))return false;
+    const first=data.pieces.length;
+    const band=options.band ?? points.legacyBand(rank);
+    for(let i=0;i<count;i++){
+      const id=data.nextPieceId++;
+      data.pieces.push(createPiece(id,type,rank,band,options.origin ?? ['reward',type,rank,id]));
+    }
+    return data.pieces[first];
   }
 
   function stock(story) {
-    return Object.entries(story?.fragments?.stock ?? {}).flatMap(([id,count])=>{
-      const parsed=readKey(id);
-      return parsed && count>0 ? [{...parsed,count,name:byType.get(parsed.type).name}] : [];
-    }).sort((a,b)=>b.rank-a.rank || TYPES.indexOf(byType.get(a.type))-TYPES.indexOf(byType.get(b.type)));
-  }
-
-  function odds(tuningId) {
-    const {upOne=10,upTwo=2}=byTuning.get(tuningId) ?? {};
-    return [100-upOne-upTwo,upOne,upTwo];
-  }
-
-  function rollRank(base,tuningId,roll) {
-    const [normal,one]=odds(tuningId);
-    return Math.min(MAX_RANK,base+(roll<normal/100?0:roll<(normal+one)/100?1:2));
+    return story?.fragments?.pieces ?? [];
   }
 
   function rewardRank(route) {
@@ -125,6 +123,7 @@ window.Fragments = (() => {
       route?.definition?.unlock ?? route?.unlock ?? 0;
     return Math.min(MAX_RANK,Math.max(0,rank));
   }
+  const dropGrade=profile=>profile.fragmentPoints>=100000 ? 9 : rewardRank(profile);
 
   function dropType(theme,random=Math.random) {
     const favored=TYPES.filter(type=>type.theme===theme);
@@ -152,18 +151,19 @@ window.Fragments = (() => {
 
   function habitat(rank,elements,random) {
     const related=mon=>elements.includes(mon.element);
-    const band=candidates.filter(mon=>mon.rank===rank || mon.rank===rank-1);
-    const wildlife=band.filter(mon=>!special(mon) && related(mon));
-    const specialists=band.filter(mon=>special(mon) && related(mon));
-    const rankLeaders=candidates.filter(mon=>mon.rank===rank && related(mon));
-    const reserve=band.filter(mon=>!special(mon) && !wildlife.includes(mon));
-    const taken=sample(wildlife,7,random);
-    taken.push(...sample(reserve,7-taken.length,random));
-    const rare=specialists.length?specialists:band.filter(special);
-    taken.push(...sample(rare,2,random));
-    const large=rankLeaders.filter(mon=>mon.size>=2);
-    const boss=pick(large.length?large:rankLeaders.length?rankLeaders:candidates.filter(mon=>mon.rank===rank),random);
-    return {pool:taken.map(mon=>mon.id),boss:boss.id};
+    const leaders=rank===9 ? starBosses.map(id=>SPECIES[id]) : candidates.filter(mon=>mon.rank===rank);
+    const allied=leaders.filter(related);
+    const boss=pick(allied.length ? allied : leaders,random);
+    const pool=[];
+    for(const grade of Object.keys(points.weights(rank)).map(Number)){
+      for(const size of [1,2,3]){
+        const available=wildlife.filter(mon=>mon.rank===grade && mon.size===size && mon!==boss);
+        const local=sample(available.filter(related),size===1?4:2,random);
+        const remote=available.filter(mon=>!local.includes(mon));
+        pool.push(...local,...sample(remote,(size===1?6:3)-local.length,random));
+      }
+    }
+    return {pool:pool.map(mon=>mon.id),boss:boss.id};
   }
 
   function commonReward(rank,random) {
@@ -200,23 +200,47 @@ window.Fragments = (() => {
     return {kind:'item',id:pick(items,random),count:1};
   }
 
-  function drawReward(rank,theme,random) {
+  function drawReward(rank,theme,total,random) {
+    const position=Math.max(0,Math.min(8,(points.display(total)-5)/10));
+    const lower=Math.floor(position), next=Math.min(8,lower+1);
+    const interpolate=table=>table[lower]+(table[next]-table[lower])*(position-lower);
+    const egg=interpolate(eggRates), rare=interpolate(rareRates);
     const roll=random();
-    if(roll<eggRates[rank]/100){
+    if(roll<egg/100){
       return {kind:'egg',result:Eggs.roll(Eggs.drawType(rank,random),random)};
     }
-    if(roll<(eggRates[rank]+rareRates[rank])/100)return rareReward(rank,theme,random);
+    if(roll<(egg+rare)/100)return rareReward(rank,theme,random);
     return commonReward(rank,random);
   }
 
-  function landscape(parts,id,rank,tuningId,seed,tutorial=false) {
+  function chartRewards(rank,theme,total,random) {
+    const grade=Math.min(rank,MAX_RANK);
+    const main=drawReward(grade,theme,total,random);
+    let other;
+    if(rank===9){
+      const roll=random();
+      other=roll<.28 ? {kind:'fragment',type:dropType(theme,random),rank:8,count:1} :
+        roll<.48 ? {kind:'item',id:'fragmentTuning4',count:1} :
+        roll<.68 ? {kind:'egg',result:Eggs.roll(Eggs.drawType(8,random),random)} :
+        roll<.84 ? {kind:'item',id:'recipeClueHigh',count:1} :
+        {kind:'item',id:pick(['royalMeat','groupElixir','panacea','mirror'],random),count:2};
+    }else other=drawReward(grade,theme,total,random);
+    return [main,other].map(reward=>{
+      if(reward.kind!=='fragment')return reward;
+      const [min,max]=rank===9 ? [48,52] : points.dropBand(grade,true);
+      return {...reward,points:min*points.unit+Math.floor(random()*((max-min)*points.unit+1))};
+    });
+  }
+
+  function landscape(parts,id,rank,tuningId,seed,tutorial=false,chart=null) {
     const random=seeded(seed);
     // The stronger fragment sets the landscape. Tied fragments use a stable
     // type order and seed so swapping their positions has no effect.
-    const order=[...parts].sort((a,b)=>b.rank-a.rank ||
+    const order=chart?.ordered ?? [...parts].sort((a,b)=>b.rank-a.rank ||
       TYPES.indexOf(byType.get(a.type))-TYPES.indexOf(byType.get(b.type)));
     const palette=byType.get((tutorial ? order.find(row=>row.type==='forest') :
-      order[0].rank===order[1].rank ? order[Math.floor(random()*2)] : order[0]).type);
+      (chart ? order[0].points===order[1].points : order[0].rank===order[1].rank) ?
+        order[Math.floor(random()*2)] : order[0]).type);
     const elements=[...new Set(order.map(row=>byType.get(row.type).element))];
     // The tutorial keeps its original residents and egg while new charts use
     // the expanded species and hatching tables.
@@ -227,11 +251,12 @@ window.Fragments = (() => {
     const rewards=tutorial ?
       [{kind:'fragment',type:'forest',rank:2,count:2},
         {kind:'egg',result:{type:'monster',species:299,skill:'hatchShade'}}] :
-      [drawReward(rank,palette.theme,random),drawReward(rank,palette.theme,random)];
+      chartRewards(rank,palette.theme,chart.points,random);
     return {
       id,name,types,sources:order.map(row=>row.rank),baseRank:order[0].rank,rank,tuning:tuningId,
       theme:palette.theme,element:palette.element,artId:palette.artId,seed,
-      floors:tutorial?3:floorCounts[rank],level:levels[rank],pool:pool.filter(id=>id!==boss),
+      floors:tutorial?3:floorCounts[rank],level:chart?Math.floor(points.strength(chart.points).level):levels[rank],pool:pool.filter(id=>id!==boss),
+      ...(chart ? {generation:2,points:chart.points,materials:order.map(row=>({...row})),bonus:chart.bonus,spread:chart.spread} : {}),
       boss,rewards,claimed:false,tutorial
     };
   }
@@ -248,23 +273,16 @@ window.Fragments = (() => {
     return record;
   }
 
-  function create(story,firstKey,secondKey,tuningId=null,random=Math.random) {
+  function create(story,firstId,secondId,tuningId=null) {
     if(!unlocked(story) || !tutorialDone(story))return null;
-    const first=readKey(firstKey), second=readKey(secondKey);
-    if(!first || !second)return null;
     const data=state(story);
-    const firstCount=data.stock[first.key] ?? 0;
-    const secondCount=data.stock[second.key] ?? 0;
-    if(firstCount<(first.key===second.key?2:1) || secondCount<1 ||
-      !range(data.nextId+1,2) ||
+    const first=data.pieces.find(row=>row.id===firstId), second=data.pieces.find(row=>row.id===secondId);
+    if(!first || !second || first===second || !range(data.nextId+1,2,Number.MAX_SAFE_INTEGER-1000) ||
       (tuningId!==null && (!byTuning.has(tuningId) || !(story.bag[tuningId]>0))))return null;
-    const rank=rollRank(baseRank(first.rank,second.rank),tuningId,random());
-    const seed=Math.floor(random()*UINT);
-    const record=landscape([first,second],'fragment-'+data.nextId,rank,tuningId,seed);
+    const chart=points.combine(first,second,tuningId);
+    const record=landscape([first,second],'fragment-'+data.nextId,chart.rank,tuningId,chart.seed,false,chart);
     if(!record.rewards.every(validReward))return null;
-    for(const ingredient of [first,second]) {
-      if(--data.stock[ingredient.key]===0)delete data.stock[ingredient.key];
-    }
+    data.pieces=data.pieces.filter(row=>row!==first && row!==second);
     if(tuningId!==null)story.bag[tuningId]--;
     data.nextId++;
     data.routes.push(record);
@@ -274,13 +292,14 @@ window.Fragments = (() => {
   function rewardName(reward) {
     if(reward.kind==='egg')return Eggs.types[reward.result.type].name;
     const count=reward.count>1?' ×'+reward.count:'';
-    if(reward.kind==='fragment')return '星脈の断片（'+byType.get(reward.type).name+'・'+RANKS[reward.rank]+'級）'+count;
+    if(reward.kind==='fragment')return byType.get(reward.type).name+'の断片（'+
+      (reward.points===undefined ? RANKS[reward.rank]+'級' : points.display(reward.points)+' pt')+'）'+count;
     return (reward.kind==='item'?ITEMS:WEAPONS)[reward.id].name+count;
   }
   function rewardStatus(story,record) {
     if(!record.claimed)return '未受取';
     // Legacy pending rewards do not carry their source chart's ID.
-    const key=reward=>JSON.stringify([reward.kind,reward.id,reward.count,reward.type,reward.rank,
+    const key=reward=>JSON.stringify([reward.kind,reward.id,reward.count,reward.type,reward.rank,reward.points,
       reward.result?.type,reward.result?.species,reward.result?.skill]);
     const expected=new Set(record.rewards.map(key));
     return story.fragments?.pending.some(reward=>expected.has(key(reward))) ? '付与処理済' : '受取済';
@@ -288,7 +307,17 @@ window.Fragments = (() => {
 
   function receive(story,reward) {
     if(reward.kind==='egg')return Boolean(Eggs.add(story,reward.result));
-    if(reward.kind==='fragment')return gain(story,reward.type,reward.rank,reward.count);
+    if(reward.kind==='fragment'){
+      if(reward.points!==undefined){
+        const data=state(story);
+        if(!range(data.nextPieceId+1,2))return false;
+        const id=data.nextPieceId++;
+        data.pieces.push({id,seed:points.seedFor(id,['chartReward',reward.type,reward.points]),
+          type:reward.type,rank:reward.rank,points:reward.points});
+        return true;
+      }
+      return gain(story,reward.type,reward.rank,reward.count);
+    }
     const stock=reward.kind==='item'?story.bag:story.weapons;
     const amount=(stock[reward.id] ?? 0)+reward.count;
     if(amount>STOCK_LIMIT)return false;
@@ -328,7 +357,8 @@ window.Fragments = (() => {
     if(!reward || typeof reward!=='object' || Array.isArray(reward))return false;
     if(reward.kind==='egg')return Eggs.validResult(reward.result);
     if(!range(reward.count,1,STOCK_LIMIT))return false;
-    if(reward.kind==='fragment')return byType.has(reward.type) && rankOk(reward.rank);
+    if(reward.kind==='fragment')return byType.has(reward.type) && rankOk(reward.rank) &&
+      (reward.points===undefined || reward.count===1 && range(reward.points,0,points.maxPiece));
     if(reward.kind==='item')return typeof reward.id==='string' && Object.hasOwn(ITEMS,reward.id);
     return reward.kind==='weapon' && typeof reward.id==='string' && Object.hasOwn(WEAPONS,reward.id) && !WEAPONS[reward.id].rewardOnly;
   }
@@ -336,18 +366,32 @@ window.Fragments = (() => {
   function validRecord(record,nextId) {
     if(!record || typeof record!=='object' || Array.isArray(record))return false;
     const {id,name,types,sources,baseRank,rank,tuning,seed,theme,element,artId,floors,level,pool,boss,rewards,claimed,tutorial}=record;
+    const modern=record.generation===2;
     const numbered=typeof id==='string' && /^fragment-([1-9][0-9]*)$/.exec(id);
     if(typeof tutorial!=='boolean' || (tutorial?id!==TUTORIAL_ID:!numbered || !range(Number(numbered[1]),1,nextId-1)))return false;
     if(typeof name!=='string' || !name || name.length>64 ||
       !Array.isArray(types) || types.length!==2 || !types.every(type=>byType.has(type)) ||
       !Array.isArray(sources) || sources.length!==2 || !sources.every(rankOk) ||
-      baseRank!==Math.max(...sources) || !rankOk(rank) || rank<baseRank || rank>baseRank+2 ||
+      baseRank!==Math.max(...sources) || !range(rank,0,modern?9:MAX_RANK) ||
+      (!modern && (record.generation!==undefined || rank<baseRank || rank>baseRank+2)) ||
       (tuning!==null && !byTuning.has(tuning)) ||
       !range(seed,0,UINT-1) || !range(floors,2,24) || !range(level,1,99) ||
       !types.some(id=>{const type=byType.get(id);return theme===type.theme && element===type.element && artId===type.artId;}) ||
       typeof claimed!=='boolean' || !Array.isArray(rewards) || rewards.length!==2 || !rewards.every(validReward) ||
-      !Array.isArray(pool) || !range(pool.length,1,12) || new Set(pool).size!==pool.length || pool.includes(boss) ||
-      !pool.every(id=>playable(id,Math.max(0,rank-1),rank)) || !playable(boss,rank,rank))return false;
+      !Array.isArray(pool) || !range(pool.length,1,modern?36:12) || new Set(pool).size!==pool.length || pool.includes(boss))return false;
+    if(modern){
+      const pieces=record.materials;
+      if(tutorial || !Array.isArray(pieces) || pieces.length!==2 || pieces[0]?.id===pieces[1]?.id ||
+        !pieces.every((row,i)=>points.validPiece(row) && row.type===types[i] && row.rank===sources[i]))return false;
+      const expected=points.combine(pieces[0],pieces[1],tuning);
+      const weights=points.weights(rank);
+      return expected.points===record.points && expected.rank===rank && expected.seed===seed &&
+        expected.bonus===record.bonus && expected.spread===record.spread &&
+        floors===floorCounts[rank] && level===Math.floor(points.strength(record.points).level) &&
+        (rank===9 ? starBosses.includes(boss) && pool.some(id=>SPECIES[id]?.rank===8) : playable(boss,rank,rank)) &&
+        pool.every(id=>wildEligible(SPECIES[id]) && weights[SPECIES[id].rank]>0);
+    }
+    if(!pool.every(id=>playable(id,Math.max(0,rank-1),rank)) || !playable(boss,rank,rank))return false;
     return !tutorial || (rank===2 && baseRank===2 && seed===0x2257e022 && floors===3 && boss===182 &&
       tuning===null && types.includes('spark') && types.includes('forest'));
   }
@@ -355,16 +399,35 @@ window.Fragments = (() => {
   function restore(rawStory) {
     if(!Object.hasOwn(rawStory,'fragments'))return {};
     const data=rawStory.fragments;
-    if(!data || data.version!==1 || !range(data.nextId,1) ||
-      !data.stock || typeof data.stock!=='object' || Array.isArray(data.stock) ||
-      !Object.entries(data.stock).every(([id,count])=>readKey(id) && range(count,1)) ||
+    if(!data || ![1,2].includes(data.version) || !range(data.nextId,1) ||
       !Array.isArray(data.routes) || !data.routes.every(record=>validRecord(record,data.nextId)) ||
       new Set(data.routes.map(record=>record.id)).size!==data.routes.length ||
       !Array.isArray(data.pending) || !data.pending.every(validReward))return null;
-    if(!unlocked(rawStory) && (Object.keys(data.stock).length || data.routes.length || data.pending.length))return null;
+    const legacy=data.version===1;
+    const stacks=legacy && data.stock && typeof data.stock==='object' && !Array.isArray(data.stock) ? Object.entries(data.stock).sort() : null;
+    if(legacy){
+      if(!stacks || !stacks.every(([id,count])=>readKey(id) && range(count,1)) ||
+        !Number.isSafeInteger(1+stacks.reduce((sum,[,count])=>sum+count,0)))return null;
+    }else if(!range(data.nextPieceId,1) || !Array.isArray(data.pieces) ||
+      !data.pieces.every(row=>points.validPiece(row) && byType.has(row.type) && row.id<data.nextPieceId) ||
+      new Set(data.pieces.map(row=>row.id)).size!==data.pieces.length ||
+      data.routes.some(row=>row.generation===2 && row.materials.some(material=>material.id>=data.nextPieceId)))return null;
+    if(!unlocked(rawStory) && ((legacy ? stacks.length : data.pieces.length) || data.routes.length || data.pending.length))return null;
     if(data.routes.some(record=>!record.tutorial) &&
       !data.routes.some(record=>record.id===TUTORIAL_ID && record.claimed))return null;
     const fragments=JSON.parse(JSON.stringify(data));
+    if(legacy){
+      fragments.version=2;
+      fragments.pieces=[];
+      fragments.nextPieceId=1;
+      for(const [key,count] of stacks){
+        const {type,rank}=readKey(key);
+        const band=points.legacyBand(rank);
+        for(let index=0;index<count;index++)
+          fragments.pieces.push(createPiece(fragments.nextPieceId++,type,rank,band,['legacy',key,index]));
+      }
+      delete fragments.stock;
+    }
     if(Object.hasOwn(fragments,'management')){
       const ids=new Set(fragments.routes.map(record=>record.id));
       const clean=(raw,valid)=>Object.fromEntries(Object.entries(raw ?? {}).filter(([id,value])=>ids.has(id) && valid(value)));
@@ -376,7 +439,7 @@ window.Fragments = (() => {
   }
 
   return Object.freeze({TYPES,TUNING,TUTORIAL_ID,eggRates:Object.freeze(eggRates),rareRates:Object.freeze(rareRates),
-    unlocked,state,find,tutorialDone,stock,gain,key,odds,baseRank,rollRank,rewardRank,dropType,
-    eligibleSpecies,tutorial,create,rewardName,claim,collect,restore,
+    unlocked,state,find,tutorialDone,stock,gain,key,rewardRank,dropGrade,dropType,
+    eligibleSpecies,wildEligible,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,claim,collect,restore,
     chartIndex,chartNumber,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});
 })();

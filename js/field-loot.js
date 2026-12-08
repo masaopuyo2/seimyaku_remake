@@ -237,7 +237,8 @@ window.FieldLoot = (() => {
     // Both upper slots keep the route's grade. Regular finds can be one or
     // two ranks lower, with no roll exceeding the original progression ceiling.
     const rank=site.upper ? availableRank : Math.max(0,availableRank-pick([0,0,1,2],random));
-    return {rank,type:system.dropType(profile.theme ?? 'moss',random)};
+    return {rank,type:system.dropType(profile.theme ?? 'moss',random),
+      band:FragmentPoints.dropBand(system.dropGrade(profile),site.upper)};
   }
 
   function extraDrops(story,profile,seed,site) {
@@ -245,10 +246,12 @@ window.FieldLoot = (() => {
     const family=Number.isInteger(profile.fragmentRank)?'fragment':'ordinary';
     const awards=[];
     const material=fragmentBonus(story,profile,seed,site);
-    if(material && Fragments.gain(story,material.type,material.rank)){
+    const piece=material && Fragments.gain(story,material.type,material.rank,1,
+      {band:material.band,origin:['drop',profile.key,seed,site.id]});
+    if(piece){
       const {type,rank}=material;
-      const name='星脈の断片（'+Fragments.TYPES.find(entry=>entry.id===type).name+'・'+BattleData.RANKS[rank]+'級）';
-      awards.push({kind:'fragment',id:type,rank,amount:1,name,text:name+' ×1'});
+      const name=Fragments.TYPES.find(entry=>entry.id===type).name+'の断片（'+FragmentPoints.display(piece.points)+' pt）';
+      awards.push({kind:'fragment',id:type,rank,points:piece.points,amount:1,name,text:name+' ×1'});
     }
     if(site.kind==='chest'){
       const roll=rng(['tuning-bonus',profile.key,String(seed),site.id])();

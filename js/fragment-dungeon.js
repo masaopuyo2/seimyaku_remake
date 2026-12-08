@@ -48,11 +48,13 @@ window.FragmentDungeon = (() => {
 
   function isWildSpecies(record,id) {
     const species=SPECIES[id];
-    return Fragments.eligibleSpecies(species) && record.pool.includes(id);
+    return (record.generation===2?Fragments.wildEligible(species):Fragments.eligibleSpecies(species)) &&
+      record.pool.includes(id);
   }
 
   function guardianPool(record,pool) {
     const residents=pool.filter(species=>species!==record.boss);
+    if(record.generation===2)return residents;
     const options={anchors:[record.boss]};
     if(EnemyFormation.build(residents,()=>0,options).length>1)return residents;
 
@@ -74,9 +76,13 @@ window.FragmentDungeon = (() => {
     const [environment,fallbackArtId]=scenery[record.theme] ?? scenery[record.element] ?? scenery.moss;
     const artId=record.artId ?? fallbackArtId;
     const art='route-'+String(artId).padStart(2,'0');
+    const modern=record.generation===2;
+    const strength=modern ? FragmentPoints.strength(record.points) : null;
+    const rankWeights=modern ? FragmentPoints.weights(record.rank) : null;
     const definition={
       id:artId,routeId:id,key:id,name:record.name,theme:record.theme,element:record.element,
       fragmentRank:record.rank,fragmentTutorial:record.tutorial,
+      ...(modern?{fragmentPoints:record.points}:{}),
       level:record.level,levelSpan:record.floors-1,boss:record.boss,floors:record.floors,
       unlock:record.rank,deep:record.rank>=RANKS.indexOf('B')
     };
@@ -157,8 +163,17 @@ window.FragmentDungeon = (() => {
       const random=()=>BattleCore.randomDraw(run);
       if(random()>=Mine.RATE)return null;
       const lv=Math.min(99,record.level+game.floorNumber-1);
-      const scale=1+record.rank*.024;
-      const enemies=EnemyFormation.build(pool,random).map(species=>({species,lv,scale}));
+      const scale=modern ? strength.scale : 1+record.rank*.024;
+      let formation;
+      if(modern && record.rank===9){
+        const elite=pool.filter(id=>SPECIES[id].rank===8);
+        const escort=pool.filter(id=>SPECIES[id].rank<8);
+        const anchors=random()<.30 ? [elite[Math.floor(random()*elite.length)]] : [];
+        formation=EnemyFormation.build(escort,random,{anchors,rankWeights,element:record.element});
+      }else{
+        formation=EnemyFormation.build(pool,random,modern?{rankWeights,element:record.element}:undefined);
+      }
+      const enemies=formation.map(species=>({species,lv,scale}));
       if(!enemies.length)return null;
       run.fights++;
       return {kind:'wild',name:'野生の魔物',dungeonId:numericId,floorNumber:game.floorNumber,enemies,
@@ -170,16 +185,16 @@ window.FragmentDungeon = (() => {
       if(!isCurrent(run,game) || game.floorNumber!==record.floors || !atGuardian(game))return null;
       const species=record.boss,lv=Math.min(99,record.level+record.floors+1);
       const monster=Companions.enemyMonster(species,lv);
-      const scale=1.18+record.rank*.027;
+      const scale=modern ? strength.bossScale : 1.18+record.rank*.027;
       const stats=Companions.battleStats(monster,scale);
-      const hp=Math.floor(stats.hp*(1.35+record.rank*.13));
+      const hp=Math.floor(stats.hp*(modern ? strength.hpScale : 1.35+record.rank*.13));
       const seed=Math.floor(BattleCore.randomDraw(run)*uintRange);
       const stream={rng:(seed^0x6f73516d)>>>0};
       const formation=EnemyFormation.build(escortPool,()=>BattleCore.randomDraw(stream),{
         anchors:[species],element:record.element
       });
       const escortLevel=Math.max(1,lv-(record.tutorial?4:3));
-      const escortScale=record.tutorial?.66:.82;
+      const escortScale=modern ? strength.scale*.92 : record.tutorial?.66:.82;
       const enemies=[{species,lv,scale,hp},...formation.slice(1).map(species=>({species,lv:escortLevel,scale:escortScale}))];
       return {kind:'boss',name:SPECIES[species].name,dungeonId:numericId,floorNumber:game.floorNumber,
         firstClear:!cleared(story),enemies,seed};
@@ -208,7 +223,9 @@ window.FragmentDungeon = (() => {
       NAME:record.name,FLOORS:record.floors,LOOT_LAYOUT:layout,RATE:Mine.RATE,floorLimit,generate,
       prepareArt,drawRoom,isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction:Mine.fieldAction,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
-      enter,canEnter,entryGate,atGuardian,onStep,boss,guardianEscort,returnTown,valid
+      enter,canEnter,entryGate,atGuardian,onStep,boss,guardianEscort,returnTown,valid,
+      wildCandidates:()=>modern && record.rank===9 ? pool :
+        EnemyFormation.candidates(pool,modern?{rankWeights}:undefined)
     });
     const route=Object.freeze({
       id,sourceId:numericId,fragment:true,record,rank:record.rank,definition,engine,canEnter,

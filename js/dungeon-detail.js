@@ -50,6 +50,7 @@ window.DungeonDetail = (() => {
     body.append(facts([
       ['識別番号',data.identifier],
       ['ランク',rank],
+      ['確定ポイント',data.points===undefined ? null : data.points+' pt'],
       ['階数',data.floors && '全'+data.floors+'階'],
       ['解放状況','解放済み'],
       ['踏破状況',data.cleared?'踏破済み':'未踏破'],

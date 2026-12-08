@@ -74,7 +74,7 @@ window.DungeonDetailData = (() => {
     }
     if(route.observation)return observationEncounters(route,floors);
     if(route.fragment) {
-      const wild=EnemyFormation.candidates(route.record.pool.filter(id=>FragmentDungeon.isWildSpecies(route.record,id)));
+      const wild=route.engine.wildCandidates();
       return [
         ...(floors>1 && wild.length?[{label:depthLabel(1,floors-1)+' 通常出現',ids:distinct(wild)}]:[]),
         {label:depthLabel(floors,floors)+' ヌシ戦',ids:distinct(guardianCandidates(route,story))}
@@ -124,7 +124,9 @@ window.DungeonDetailData = (() => {
     return {
       name:route.name,unlocked,cleared,floors,art:route.introArt,description:route.description,
       ...(chart?{identifier:Fragments.chartNumber(chart),rank:RANKS[chart.rank],
-        materials:chart.types.map(type=>Fragments.TYPES.find(row=>row.id===type).name)}:{}),
+        materials:chart.types.map((type,i)=>Fragments.TYPES.find(row=>row.id===type).name+
+          (chart.materials ? ' '+FragmentPoints.display(chart.materials[i].points)+' pt' : '')),
+        ...(chart.generation===2?{points:FragmentPoints.display(chart.points)}:{})}:{}),
       ...(route.observation?{rank:route.rankRange,hint:route.hint}:{}),
       ...(!chart && !route.campaign && !route.observation?
         {encounterNote:'通常出現とヌシ戦の候補です。探索中の特別な遭遇は現地で確認できます。'}:{}),
