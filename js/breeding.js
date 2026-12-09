@@ -189,6 +189,7 @@
     }
     const plan = preview(story, uidA, uidB, selection);
     if (!plan || !Number.isSafeInteger(story.nextUid + 1) || !Number.isSafeInteger(plan.plus)) return null;
+    if (!plan.special && plan.source !== 'body' && !window.BreedingRanks.withinCeiling(plan.species)) return null;
     if (swap && (!(story.bag.mirror > 0) || ![0, 1].includes(swap.slot) || !plan.mirrorTraits.includes(swap.trait))) return null;
     const output = transfer(plan, skills, from);
     if (!output?.valid || (expectedQuote !== undefined && expectedQuote !== quote(plan, output))) return null;

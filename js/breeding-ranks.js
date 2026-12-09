@@ -3,7 +3,8 @@
 (() => {
   'use strict';
   const {SPECIES, RANKS} = window.BattleData;
-  const ceiling = RANKS.indexOf('SS');
+  const ceiling = RANKS.indexOf('S');
+  const withinCeiling = id => SPECIES[id]?.rank <= ceiling;
   const xSize = window.BattleData.SIZES.indexOf('X');
   const advancement = [11, 10, 8, 6, 5, 4, 3, 3];
   const pools = RANKS.slice(0, ceiling + 1).map(() => ({all: [], byFamily: new Map()}));
@@ -36,7 +37,7 @@
     const threshold = (advancement[highest] ?? 0) - (gap > 0 ? 2 : 0);
     const firstRank = highest < limit && lottery < threshold ? limit : highest;
     const secondRank = highest < limit && firstRank === highest && lottery === threshold ? limit :
-      gap > 1 && key % 4 === 0 ? Math.floor((left.rank + right.rank) / 2) : highest;
+      gap > 1 && key % 4 === 0 ? Math.min(ceiling, Math.floor((left.rank + right.rank) / 2)) : highest;
 
     const firstPool = pools[firstRank], secondPool = pools[secondRank];
     const firstParent = key % 2 ? left : right;
@@ -54,5 +55,5 @@
     return fromIds(a.species, b.species, offset);
   }
   const first = (a, b, offset) => fromIds(a, b, offset).first;
-  window.BreedingRanks = Object.freeze({first, resolve});
+  window.BreedingRanks = Object.freeze({first, resolve, withinCeiling});
 })();
