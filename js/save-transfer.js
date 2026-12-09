@@ -61,7 +61,7 @@
     }
     return result;
   }
-  function normalizedRecords(records) {
+  function normalizedRecords(records, campaignValidator=normalizeCampaign) {
     if (!record(records) || Object.keys(records).some(id => !Object.hasOwn(keys,id)))
       throw Error('この形式のセーブ枠を読み込めません。');
     const normalized = {};
@@ -72,7 +72,7 @@
           Number.isFinite(value.time) && value.time > 0 && value.time <= 8640000000000000 &&
           (value.location == null || typeof value.location === 'string'))) {
         const data = isManual ? value.data : value;
-        if (id === 'campaign' || id === 'manualCampaign') entry = normalizeCampaign(data);
+        if (id === 'campaign' || id === 'manualCampaign') entry = campaignValidator(data);
         else if (importableWorld(data,'dungeon')) entry = copy(data);
         if (entry && isManual) entry = {...copy(value),data:entry};
       }
@@ -88,7 +88,7 @@
     const present = Object.fromEntries(Object.entries(records).filter(([,v]) => v != null));
     return JSON.stringify({format,version:1,records:normalizedRecords(present)});
   }
-  function parse(text) {
+  function parse(text, campaignValidator) {
     if (typeof text !== 'string') throw Error('セーブファイルを読み込めません。');
     let data;
     try {data = JSON.parse(text.replace(/^\uFEFF/,''));}
@@ -96,55 +96,18 @@
     if (!record(data)) throw Error('星脈2のセーブ形式を確認してください。');
     if (Object.hasOwn(data,'format')) {
       if (data.format !== format || data.version !== 1) throw Error('未対応のセーブファイル形式です。');
-      return normalizedRecords(data.records);
+      const records=data.records;
+      if(!record(records) || Object.keys(records).some(id=>!Object.hasOwn(keys,id)))throw Error('この形式のセーブ枠を読み込めません。');
+      const main=Object.fromEntries(Object.entries(records).filter(([id])=>id==='campaign'||id==='manualCampaign'));
+      if(!Object.keys(main).length)throw Error('このJSONには本編セーブが含まれていません。');
+      return {...normalizedRecords(main,campaignValidator),...(Object.hasOwn(records,'trial')?{trial:true}:{}),
+        ...(Object.hasOwn(records,'manualTrial')?{manualTrial:true}:{})};
     }
-    if (data.version === 2 && Object.hasOwn(data,'story')) return normalizedRecords({campaign:data});
+    if (data.version === 2 && Object.hasOwn(data,'story')) return normalizedRecords({campaign:data},campaignValidator);
     if (data.version === 1 && Object.hasOwn(data,'data')) {
-      const id = data.data?.version === 2 ? 'manualCampaign' : 'manualTrial';
-      return normalizedRecords({[id]:data});
+      if(data.data?.version === 2)return normalizedRecords({manualCampaign:data},campaignValidator);
     }
-    return normalizedRecords({trial:data});
+    throw Error(Object.hasOwn(data,'story')?'未対応の本編セーブ形式です。':'このJSONには本編セーブが含まれていません。');
   }
-
-  // Removing the undo journal is the commit point. If the tab closes halfway
-  // through the writes, recover() runs before any game slot is read on startup.
-  function restorePrevious(storage, previous) {
-    const changed = Object.entries(previous).filter(([id,raw]) => storage.getItem(keys[id]) !== raw);
-    // Release space first so a quota limit cannot stop recovery of larger old slots.
-    for (const [id] of changed) storage.removeItem(keys[id]);
-    for (const [id,raw] of changed) if (raw !== null) storage.setItem(keys[id],raw);
-    storage.removeItem(journalKey);
-  }
-  function recover(storage) {
-    const raw = storage.getItem(journalKey);
-    if (raw === null) return;
-    const journal = JSON.parse(raw);
-    if (journal?.version !== 1 || !record(journal.previous) ||
-        Object.entries(journal.previous).some(([id,v]) => !Object.hasOwn(keys,id) || (v !== null && typeof v !== 'string'))) {
-      throw Error('取込の復元情報を確認できません。');
-    }
-    restorePrevious(storage,journal.previous);
-  }
-  function commit(storage, records) {
-    const normalized = normalizedRecords(records);
-    recover(storage);
-    const changes = Object.entries(normalized).map(([id,data]) => ({id,raw:JSON.stringify(data),old:storage.getItem(keys[id])}))
-      .filter(row => row.old !== row.raw);
-    if (!changes.length) return normalized;
-    const previous = Object.fromEntries(changes.map(row => [row.id,row.old]));
-    // If staging the full backup fails, the four live keys have not been written.
-    try {storage.setItem(journalKey,JSON.stringify({version:1,previous}));}
-    catch {throw Error('取込用の一時保存ができません。端末の空き容量と保存設定を確認してください。');}
-    try {
-      changes.sort((a,b) => (a.raw.length-(a.old?.length || 0)) - (b.raw.length-(b.old?.length || 0)));
-      for (const row of changes) storage.setItem(keys[row.id],row.raw);
-      storage.removeItem(journalKey);
-    } catch {
-      try {restorePrevious(storage,previous);}
-      catch {throw Error('保存領域を使用できません。次の起動時に取込前の記録を復元します。');}
-      throw Error('取込を保存できません。取込前の記録を復元しました。');
-    }
-    return normalized;
-  }
-  window.SaveTransfer = Object.freeze({keys,validWorld,normalizeCampaign,restoreBattle,pack,parse,commit,recover});
+  window.SaveTransfer = Object.freeze({keys,journalKey,validWorld,normalizeCampaign,restoreBattle,pack,parse});
 })();

@@ -1,0 +1,24 @@
+.recovery-list { display:grid;gap:.65rem; }
+.recovery-card {
+  display:grid;
+  gap:.32rem;
+  border:1px solid #506262;
+  border-radius:.35rem;
+  background:#182d32;
+  padding:.65rem .8rem;
+}
+.recovery-card small { color:#c6d6d2; overflow-wrap:anywhere; }
+.recovery-card button { min-height:44px; text-align:left; }
+#saveWarning {
+  position:fixed;
+  z-index:15;
+  inset:.4rem .45rem auto auto;
+  margin:0;
+  max-width:min(30rem,calc(100vw - .9rem));
+  padding:.45rem .6rem;
+  border:1px solid #d69e6c;
+  background:#382820;
+  color:#fff1db;
+  font-size:.85rem;
+  pointer-events:none;
+}

@@ -4,9 +4,7 @@
   const el = id => document.getElementById(id);
   const all = selector => Array.from(document.querySelectorAll(selector));
   const screens = ['startScreen','difficultyScreen','heroScreen','gameScreen','battleScreen'];
-  const campaignKey = 'seimyaku2.campaign.v2';
-  const trialKey = 'seimyaku2.exploration.v1';
-  const manualKeys = {town:'seimyaku2.manual.story.v1',dungeon:'seimyaku2.manual.trial.v1'};
+  const campaignKey = CampaignVault.name;
   const keymap = {ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
   const starterImages = el('starterImages').content;
   const modal = el('modal');
@@ -20,75 +18,99 @@
   let lootFrame = 0;
   let modalConfirm = null, modalBack = null, campaignPanelClose = null;
   const autoTimes = new Map();
-  const sessionCheckpoints = new Map();
   const held = new Map();
-  function validWorld(w,area) {
-    return w?.version === 1 && (w.area || 'dungeon') === area && ['male','female'].includes(w.gender) &&
-      (typeof w.seed === 'string' || Number.isFinite(w.seed)) && Number.isSafeInteger(w.floorNumber) && w.floorNumber > 0 &&
-      Number.isInteger(w.player?.x) && Number.isInteger(w.player?.y) && Number.isInteger(w.roomId);
-  }
   const activeDungeon = () => DungeonRoutes.forRun(mine,story);
   const inObservationHall = () => activeDungeon()?.observation === true && game.floorNumber===1;
   const lootActive = () => Boolean(activeDungeon()) && !inObservationHall();
   const lootHints = () => lootActive() ? FieldLoot.hints(game,mine,story) : null;
   const atFinalFloor = (g,route) => route && g.floorNumber === route.engine.floorLimit(g.lootLayout);
-  function validCampaign(value) {
-    if(value?.version !== 2)return false;
-    const savedStory=Story.restore(value.story);if(!savedStory)return false;
-    if(validWorld(value.world,'town'))return !value.mine && (!value.battle ||
-      ((value.battle.kind==='arena' || value.battle.kind==='training' && TrainingGround.atWorld(value.world)) &&
-        Boolean(SaveTransfer.restoreBattle(value.battle,savedStory))));
-    return validWorld(value.world,'mine') && DungeonRoutes.validRun(value.mine,value.world,savedStory) &&
-      DungeonRoutes.validEventCheckpoint(value.mine,value.world,value.battle) &&
-      (!value.battle || (DungeonRoutes.validBattle(value.mine,value.world,value.battle,savedStory) && Boolean(SaveTransfer.restoreBattle(value.battle,savedStory))));
-  }
   function read(key) { try {return JSON.parse(localStorage.getItem(key));} catch {return null;} }
-  let transferBlocked=false;
-  try {SaveTransfer.recover(localStorage);} catch {
+  let vault, legacy, head, protectedManual, campaign=null, saveReady=false, saveAction=false;
+  let saveBlocked='', pendingSave=null, saveTask=null;
+  let playMs=0, legacyTime=false, playTick=null, saveChannel=null;
+  const sameData=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  function validateCampaign(raw) {
+    const value=JSON.parse(raw);
+    if(value?.version!==2) return null;
+    const data=SaveTransfer.normalizeCampaign(value);
+    if(!data)return null;
+    const oldFragments=value.story.fragments, nextFragments=data.story.fragments;
+    if(oldFragments?.version===2 && (!sameData(oldFragments.pieces,nextFragments?.pieces) ||
+        oldFragments.nextPieceId!==nextFragments?.nextPieceId || !sameData(oldFragments.routes,nextFragments?.routes) ||
+        !sameData(oldFragments.pending,nextFragments?.pending) ||
+        oldFragments.management && (!sameData(oldFragments.management.favorites??{},nextFragments?.management?.favorites) ||
+          !sameData(oldFragments.management.entries??{},nextFragments?.management?.entries))))return null;
+    if(oldFragments?.version===1 && (Object.values(oldFragments.stock).reduce((a,b)=>a+b,0)!==nextFragments?.pieces.length ||
+        !sameData(oldFragments.routes,nextFragments?.routes)))return null;
+    return data;
+  }
+  function describeSave(data) {
+    const {world,story:record,mine:run}=data;
+    const route=world.area==='mine'?DungeonRoutes.forRun(run,record):null;
+    return {place:route?`${route.name}・${floorLabel(world.floorNumber,route)}`:FixedMaps.create().rooms[world.roomId]?.name,
+      progress:Story.objective(record),owned:record.roster.length};
+  }
+  function staleDisk(key) {return key===campaignKey && Boolean(saveBlocked || saveAction);}
+  function saveWarning(message,locked=false) {
     goodStorage=false;
-    try {transferBlocked=localStorage.getItem('seimyaku2.transfer.pending.v1')!==null;} catch { /* storage unavailable */ }
+    if(locked){saveBlocked=message;pendingSave=null;}
+    el('saveStatus').textContent='保存停止';
+    const warning=el('saveWarning');
+    warning.hidden=false;warning.textContent=message;
+    if(screen==='startScreen')setScreen('startScreen');
   }
-  let campaign = transferBlocked?null:read(campaignKey), trial = transferBlocked?null:read(trialKey);
-  if(campaign?.world?.area==='mine' && !validCampaign(campaign)){
-    const restored=Story.restore(campaign.story);
-    if(restored)campaign={version:2,world:Mine.safeTown(campaign.world,campaign.mine),story:restored};
+  function tickPlay() {
+    const now=performance.now();
+    if(playTick!==null)playMs+=Math.max(0,Math.floor(now-playTick));
+    playTick=story && !document.hidden && (isPlaying() || screen==='battleScreen')?now:null;
   }
-  if(campaign?.world?.area==='town' && campaign.battle && !validCampaign(campaign) &&
-      validWorld(campaign.world,'town') && Story.restore(campaign.story)){
-    campaign={version:2,world:campaign.world,story:Story.restore(campaign.story)};
+  function saved(entry) {
+    head=entry;goodStorage=true;el('saveWarning').hidden=true;
+    autoTimes.set('town',entry.time);el('saveStatus').textContent='オートセーブ';
+    saveChannel?.postMessage(entry.rev);
   }
-  if (!validCampaign(campaign)) campaign = null;
-  if (!validWorld(trial,'dungeon')) trial = null;
-  const serialized = new Map(), diskVersions=new Map();
-  function rememberDisk(key) {
-    try {diskVersions.set(key,localStorage.getItem(key));}catch {diskVersions.delete(key);}
-  }
-  function staleDisk(key) {
-    try {return diskVersions.has(key) && localStorage.getItem(key)!==diskVersions.get(key);}catch {return false;}
-  }
-  for(const key of [campaignKey,trialKey])rememberDisk(key);
-  function persist() {
-    if ((!isPlaying() && screen !== 'battleScreen') || loading || !game.floor) return;
-    if(transferBlocked){el('saveStatus').textContent='取込前の記録を復元待ち';return;}
-    const world = game.snapshot(), inCampaign = world.area !== 'dungeon', key = inCampaign ? campaignKey : trialKey;
-    if (inCampaign && !story) return;
-    if (inCampaign && !staleDisk(key)) announceObservationUnlocks(ObservationRoutes.notifyNew(story));
-    const value = inCampaign ? JSON.parse(JSON.stringify({version:2,world,story,mine,battle})) : world;
-    if (inCampaign) campaign = value; else trial = value;
-    const json = JSON.stringify(value);
-    if(staleDisk(key)){
-      el('saveStatus').textContent='別の画面に新しい記録があります';return;
-    }
-    if (serialized.get(key) !== json || !goodStorage) {
-      try {
-        if(inCampaign && value.story.skillVersion && !localStorage.getItem('seimyaku2.beforeSkills.v1')){
-          const old=read(key);
-          if(old && !old.story?.skillVersion && validCampaign(old))localStorage.setItem('seimyaku2.beforeSkills.v1',JSON.stringify(old));
+  function flushSave() {
+    if(saveTask)return saveTask;
+    if(!pendingSave)return Promise.resolve();
+    saveTask=(async()=>{
+      while(pendingSave && !saveBlocked){
+        const {raw,data,elapsed}=pendingSave;pendingSave=null;
+        try {
+          const entry=await vault.save(raw,data,head,elapsed,legacyTime);
+          campaign=JSON.parse(raw);saved(entry);
+        } catch(error){
+          const locked=error.message===CampaignVault.stale || error.message===CampaignVault.incompatible;
+          saveWarning(locked?error.message:CampaignVault.storageError,locked);
+          break;
         }
-        localStorage.setItem(key,json);diskVersions.set(key,json); serialized.set(key,json); autoTimes.set(inCampaign?'town':'dungeon',Date.now()); goodStorage = true;}
-      catch {goodStorage = false;}
-    }
-    el('saveStatus').textContent = goodStorage ? 'オートセーブ' : 'この端末では一時保存';
+      }
+    })().finally(()=>{saveTask=null;});
+    return saveTask;
+  }
+  function nonRegressing(value) {
+    const before=campaign?.story, next=value.story;
+    return !before || (!before.starterId || before.starterId===next.starterId) &&
+      (!before.flags.guardCleared || next.flags.guardCleared) && (!before.flags.audienceComplete || next.flags.audienceComplete) &&
+      (before.nextUid??0)<=(next.nextUid??0) && (before.arenaWins??0)<=(next.arenaWins??0) &&
+      (before.fragments?.nextId??0)<=(next.fragments?.nextId??0) &&
+      (before.fragments?.nextPieceId??0)<=(next.fragments?.nextPieceId??0);
+  }
+  function persist() {
+    if ((!isPlaying() && screen !== 'battleScreen') || loading || !game.floor || !saveReady || saveAction || saveBlocked || !vault)return;
+    tickPlay();
+    const world=game.snapshot();
+    if(!story || !['town','mine'].includes(world.area)){saveWarning(CampaignVault.corrupt,true);return;}
+    try {
+      const value={version:2,world,story,mine,battle};
+      let raw=JSON.stringify(value);
+      if(!pendingSave && !saveTask && head?.raw===raw && playMs-(head?.playMs??0)<60000 && goodStorage)return;
+      const data=validateCampaign(raw);
+      if(!nonRegressing(value) || !data){saveWarning(CampaignVault.corrupt,true);return;}
+      announceObservationUnlocks(ObservationRoutes.notifyNew(story));
+      raw=JSON.stringify(value);
+      pendingSave={raw,data,elapsed:playMs};
+      return flushSave();
+    } catch {saveWarning(CampaignVault.corrupt,true);}
   }
   function labelSound() {
     const b = el('sound'), on = GameSound.enabled;
@@ -105,21 +127,23 @@
     return template.cloneNode(false);
   }
   function setScreen(id) {
-    screen = id; for(const s of screens) el(s).hidden=s!==id;
+    tickPlay();screen = id;tickPlay();for(const s of screens) el(s).hidden=s!==id;
     document.body.classList.toggle('playing',isPlaying()); window.scrollTo(0,0);
     syncMusic();
     if(id==='startScreen') {
-      const manualOnly=!transferBlocked && !campaign && !trial && (manualSlot('town') || manualSlot('dungeon'));
-      el('resume').disabled=!campaign&&!trial&&!manualOnly;
-      const summary=el('saveSummary');summary.hidden=!campaign&&!trial&&!manualOnly;
-      if(transferBlocked){summary.hidden=false;summary.textContent='セーブの復元を完了できませんでした。保存領域を確認し、もう一度開いてください。';}
+      const manualOnly=!campaign && manualSlot();
+      el('resume').disabled=!saveReady || Boolean(saveBlocked) || !campaign&&!manualOnly;
+      el('newGame').disabled=!saveReady || Boolean(saveBlocked);
+      el('titleSaveRecovery').disabled=!saveReady;
+      const summary=el('saveSummary');summary.hidden=saveReady && !saveBlocked && !campaign && !manualOnly;
+      if(!saveReady)summary.textContent='本編の保存記録を検証しています…';
+      else if(saveBlocked)summary.textContent=saveBlocked;
       else if(campaign) {
         const w=campaign.world;
         const route=DungeonRoutes.forRun(campaign.mine,campaign.story);
         const place=w.area==='mine' && route ? `${route.name}・${floorLabel(w.floorNumber,route)}${campaign.battle?'（戦闘）':''}` : FixedMaps.create().rooms[w.roomId]?.name;
         summary.textContent=`冒険の記録　${campaign.battle?.kind==='arena'?campaign.battle.name:place || '灯台街ルノ'}　·　${Story.getDifficulty(campaign.story.difficultyId).name}`;
-      } else if(trial) summary.textContent=`探索試作の記録　星灯城跡・地下 ${trial.floorNumber} 階`;
-      else if(manualOnly)summary.textContent='手動セーブ　'+slotLabel(manualOnly);
+      } else if(manualOnly)summary.textContent='手動セーブ　'+slotLabel(manualOnly);
     }
   }
   function syncMusic() {
@@ -1264,7 +1288,7 @@
       game.floor?.stairApproach?'階段の上で「降りる」を押そう':'階段に乗ると次の階へ');
   }
   el('dialogue').onclick=e=>{if(e.target.closest('.starter-choice') || current()?.choices)return;act();};el('action').onclick=act;
-  function play(mode,save=null) {
+  function play(save) {
     if(frame!=null)cancelAnimationFrame(frame);frame=null;sceneToken++;cinematic=false;loading=true;mapSignature='';choiceIndex=0;
     finalePhase=null;finaleChallengeRun=null;
     DungeonFinale.dismiss();
@@ -1272,14 +1296,13 @@
     if(combatView){combatView.destroy();combatView=null;}
     mine=null;battle=null;stepNotices.length=0;
     setScreen('gameScreen');resetInputs();
-    if(mode==='new') {story=Story.initialState(difficulty);game.startTown(gender);}
-    else if(mode==='resume') {
-      story=Story.restore(save.story);
-      mine=save.mine?JSON.parse(JSON.stringify(save.mine)):null;
-      battle=save.battle?SaveTransfer.restoreBattle(save.battle,story):null;
-      game.restore(save.world,activeDungeon()?.engine,{run:mine,story});
+    story=Story.restore(save.story);
+    mine=save.mine?JSON.parse(JSON.stringify(save.mine)):null;
+    battle=save.battle?SaveTransfer.restoreBattle(save.battle,story):null;
+    if(!story || (save.battle && !battle) || !game.restore(save.world,activeDungeon()?.engine,{run:mine,story})){
+      loading=false;story=null;mine=null;battle=null;
+      saveWarning(CampaignVault.corrupt,true);setScreen('startScreen');return;
     }
-    else {story=null;if(save)game.restore(save);else {const seed=globalThis.crypto?.getRandomValues?crypto.getRandomValues(new Uint32Array(1))[0]:Date.now();game.start(seed,1,gender);}}
     if(story){
       const owner=story;
       Companions.bindPartyLocation(owner,()=>owner===story && owner.flags.audienceComplete &&
@@ -1302,9 +1325,7 @@
     if(current()?.scene==='audience' && current().page===0 && (game.player.x!==9||game.player.y!==5))performApproach();
     el('gameCanvas').focus({preventScroll:true});
   }
-  function leave() {persist();
-    if(staleDisk(campaignKey)){campaign=read(campaignKey);if(!validCampaign(campaign))campaign=null;rememberDisk(campaignKey);}
-    if(staleDisk(trialKey)){trial=read(trialKey);if(!validWorld(trial,'dungeon'))trial=null;rememberDisk(trialKey);}resetInputs();sceneToken++;cinematic=false;finalePhase=null;starCaveFinaleMusic=false;DungeonFinale.dismiss();game.setPaused(true);if(frame!=null)cancelAnimationFrame(frame);frame=null;setScreen('startScreen');el('resume').focus({preventScroll:true});}
+  function leave() {persist();resetInputs();sceneToken++;cinematic=false;finalePhase=null;starCaveFinaleMusic=false;DungeonFinale.dismiss();game.setPaused(true);if(frame!=null)cancelAnimationFrame(frame);frame=null;setScreen('startScreen');el('resume').focus({preventScroll:true});}
   function movementKey(e){if(keymap[e.key]&&e.key.startsWith('Arrow'))return e.key;if(keymap[e.code])return e.code;return {w:'KeyW',s:'KeyS',a:'KeyA',d:'KeyD'}[(e.key||'').toLowerCase()];}
   function updateHeld(){const a=[...held.values()];game.setDirection(a.at(-1)||null);showHeld(game.held);redraw=true;}
   function press(id,dir){if(locked()||held.get(id)===dir)return;held.delete(id);held.set(id,dir);updateHeld();}
@@ -1331,7 +1352,8 @@
   for(const name of ['contextmenu','selectstart','dragstart'])el('gameScreen').addEventListener(name,e=>e.preventDefault());
   for(const b of all('.pad [data-dir]')) b.onclick=e=>{if(e.detail!==0)return;if(current()?.choices)changeChoice(b.dataset.dir);else if(!locked()){game.tapDirection(b.dataset.dir);redraw=true;}};
   window.addEventListener('blur',resetInputs);window.addEventListener('pagehide',persist);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){resetInputs();persist();if(frame!=null)cancelAnimationFrame(frame);frame=null;}else schedule();});
+  document.addEventListener('visibilitychange',()=>{tickPlay();if(document.hidden){resetInputs();persist();if(frame!=null)cancelAnimationFrame(frame);frame=null;}else schedule();});
+  setInterval(()=>{if(!document.hidden)persist();},60000);
   function sheet(id,title,kicker,body,buttons=[],back=null) {
     const wasOpen=modal.open;
     if(wasOpen && modal.dataset.panel==='sound') SoundSettings.close();
@@ -1705,13 +1727,13 @@
     return used;
   }
   function settingsPage() {
-    const town=Boolean(story);
     const page=Journal.settings({difficulty:difficultyName(),fxPreference:BattleSettings.selector,
       audio:()=>soundPage(settingsPage),
       help:()=>help(true),
-      returnTown:!town&&campaign?()=>{persist();closeThen(()=>play('resume',campaign));}:null,
       title:()=>closeThen(leave)});
-    sheet('settings','設定','SETTINGS',[page],[backButton(menu)],menu);
+    const recovery=textNode('button','セーブ復元','jr-row-button');
+    recovery.type='button';recovery.onclick=()=>recoveryPage(settingsPage);
+    sheet('settings','設定','SETTINGS',[page,recovery],[backButton(menu)],menu);
   }
   function soundPage(back=null) {
     sheet('sound','サウンド設定','SOUND',[SoundSettings.create()],
@@ -1719,51 +1741,35 @@
   }
   el('titleSoundSettings').onclick=()=>soundPage();
   const clock = new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
-  function manualSlot(area) {
-    if(transferBlocked)return null;
-    const memory=sessionCheckpoints.get(area),stored=read(manualKeys[area]);
-    for(const slot of [memory,stored].filter(Boolean).sort((a,b)=>b.time-a.time)) {
-      if(slot.version!==1 || !Number.isFinite(slot.time) || slot.time<=0 || slot.time>8640000000000000)continue;
-      if(!(area==='town'?validCampaign(slot.data):validWorld(slot.data,'dungeon')))continue;
-      return slot;
-    }
-    return null;
+  function manualSlot() {
+    const slot=vault?.decode(protectedManual)?vault.parseManual(protectedManual.slot):null;
+    return slot && JSON.stringify(slot.data)===protectedManual.raw && slot.time===protectedManual.time?slot:null;
   }
   function slotLabel(slot) {
     const location=slot.location || (game.area==='town'?'灯台街ルノ':'星灯城跡');
     return `${location}　·　${clock.format(slot.time)}`;
   }
-  function manualDiskVersion(area) {
-    try {return localStorage.getItem(manualKeys[area]);} catch {return undefined;}
-  }
   function recordPage(feedback='') {
-    const area=story?'town':'dungeon',expected=manualDiskVersion(area),slot=manualSlot(area),last=autoTimes.get(area);
+    const expected=protectedManual,slot=manualSlot(),last=autoTimes.get('town');
     const contents=[Journal.record({location:locationName(),difficulty:difficultyName(),objective:el('objective').textContent,
       savedAt:last?clock.format(last):'',goodStorage,hasManual:Boolean(slot),manualLabel:slot?slotLabel(slot):'',
       save:()=>requestSave(slot,expected),load:()=>requestLoad(slot),transfer:openSaveTransfer})];
     if(feedback){const message=textNode('p',feedback,'save-feedback');message.setAttribute('role','status');contents.unshift(message);}
     sheet('record','冒険記録・セーブ','ADVENTURE LOG',contents,[backButton(menu)],menu);
   }
-  function writeCheckpoint(expected) {
-    if(transferBlocked){recordPage('取込前の記録を復元してから保存してください。');return;}
-    const area=story?'town':'dungeon';
-    if(staleDisk(area==='town'?campaignKey:trialKey)){
-      recordPage('別の画面で記録が更新されています。記録を開き直してから保存してください。');return;
-    }
-    if(manualDiskVersion(area)!==expected){
-      recordPage('手動セーブが更新されています。最新の記録を確認してください。');return;
-    }
-    persist();
-    const value=area==='town'?campaign:trial;
-    const slot={version:1,time:Date.now(),location:locationName(),data:value};
+  async function writeCheckpoint(expected) {
+    if(saveAction)return;
+    if(saveBlocked){recordPage(saveBlocked);return;}
+    persist();saveAction=true;
     try {
-      localStorage.setItem(manualKeys[area],JSON.stringify(slot));
-      sessionCheckpoints.delete(area);
+      await flushSave();
+      if(saveBlocked || !goodStorage || !head)throw Error(saveBlocked || CampaignVault.storageError);
+      const manualSlot=JSON.stringify({version:1,time:Date.now(),location:locationName(),data:JSON.parse(head.raw)});
+      const result=await vault.replace({expected:head,expectedManual:expected,manualSlot,playMs,legacyTime});
+      protectedManual=result.manual;
       say('select');recordPage('手動セーブを記録しました。');
-    } catch {
-      sessionCheckpoints.set(area,slot);
-      recordPage('この端末では、開いている間だけ手動セーブを保持します。');
-    }
+    } catch(error){recordPage(saveMessage(error));}
+    finally{saveAction=false;}
   }
   function requestSave(slot,expected) {
     const save=()=>writeCheckpoint(expected);
@@ -1776,24 +1782,122 @@
   }
   function requestLoad(slot) {
     if(!slot)return;
-    const area=story?'town':'dungeon';
-    sheet('loadSave','手動セーブをロードする？','LOAD',
-      [textNode('p',slotLabel(slot)),textNode('p','この時点から再開し、オートセーブを更新します。','kbd-note')],[
-        {id:'loadYes',label:'ロードする',primary:true,run:()=>play(area==='town'?'resume':'trial',slot.data)},
-        {id:'loadNo',label:'戻る',stay:true,run:recordPage}],recordPage);
-    el('loadNo').focus({preventScroll:true});
+    confirmRecovery(protectedManual,recordPage);
   }
-  const transferLabels={campaign:'本編のオートセーブ',trial:'探索試作のオートセーブ',
-    manualCampaign:'本編の手動セーブ',manualTrial:'探索試作の手動セーブ'};
+  const saveMessage=error=>[CampaignVault.corrupt,CampaignVault.stale,CampaignVault.incompatible].includes(error.message)?error.message:CampaignVault.storageError;
+  const recoveryLabels={head:'現在のオートセーブ',startup:'起動時',anchor:'初回の保護記録',lastGood:'最終正常・予備',before:'復元／置換前の退避',manual:'手動セーブ',manualBefore:'前回の手動セーブ',legacyManual:'旧版の手動セーブ',legacyAuto:'旧版のオートセーブ（調査用）'};
+  const recoveryType=entry=>recoveryLabels[entry.id] || '定期バックアップ';
+  const fullClock=new Intl.DateTimeFormat('ja-JP',{dateStyle:'medium',timeStyle:'medium'});
+  function recoveryInfo(entry) {
+    const minutes=Math.floor((entry.playMs??0)/60000),prefix=entry.legacyTime?'更新後の計測 ':'';
+    const elapsed=entry.legacyTime && !minutes?'以前のプレイ時間は未記録':`${prefix}${Math.floor(minutes/60)}時間${minutes%60}分`;
+    return `${fullClock.format(entry.time)}　·　${entry.release}　·　${elapsed}`;
+  }
+  async function applyReplacement(options) {
+    if(!vault || saveAction)return false;
+    saveAction=true;
+    try {
+      await flushSave();
+      const output=await vault.replace({expected:head,expectedManual:protectedManual,legacyRaw:legacy?.campaign,...options});
+      protectedManual=output.manual;
+      if(output.data){
+        pendingSave=null;
+        saveBlocked='';playMs=output.head.playMs;legacyTime=output.head.legacyTime;playTick=null;
+        campaign=output.data;saved(output.head);
+      }
+      return output;
+    } finally {saveAction=false;}
+  }
+  function recoveryError(error,back) {
+    sheet('recovery-error','セーブを復元できませんでした','SAVE',
+      [textNode('p',saveMessage(error)),textNode('p','復元前の記録を保持しています。','kbd-note')],[backButton(back)],back);
+  }
+  function confirmRecovery(entry,back) {
+    const data=vault?.decode(entry);
+    if(!data || entry.quarantined){recoveryError(Error(CampaignVault.corrupt),back);return;}
+    if(story)persist();
+    const first=()=>{
+      sheet('recovery-confirm','この記録から再開しますか？','SAVE',
+        [textNode('p',recoveryType(entry)),textNode('p',recoveryInfo(entry)),textNode('p',entry.info?.place || ''),
+          textNode('p','現在の本編記録を別枠に退避したうえで、選んだ記録を読み込みます。','kbd-note')],
+        [backButton(back),{id:'recoveryNext',label:'復元の確認へ',stay:true,run:second}],back);
+      el('journalBack').focus({preventScroll:true});
+    };
+    const second=()=>{
+      sheet('recovery-apply','復元を実行しますか？','SAVE',
+        [textNode('p','選んだ時点の冒険が「つづきから」の記録になります。手動セーブは保持されます。')],
+        [backButton(first),{id:'recoveryExecute',label:'この記録を復元する',primary:true,stay:true,run:async()=>{
+          try {
+            const result=await applyReplacement({raw:entry.raw,candidate:entry.id==='legacyManual'?null:entry,
+              playMs:entry.playMs,legacyTime:entry.legacyTime});
+            if(result)closeThen(()=>play(result.data));
+          } catch(error){recoveryError(error,back);}
+        }}],first);
+      el('journalBack').focus({preventScroll:true});
+    };
+    first();
+  }
+  async function recoveryPage(back=()=>modal.close()) {
+    if(saveAction)return;
+    const page=textNode('div','','recovery-list');
+    const feedback=textNode('p','復元候補を検証しています…','save-feedback');
+    feedback.setAttribute('role','status');page.append(feedback);
+    sheet('recovery','セーブ復元','SAVE',[page],[backButton(back)],back);
+    try {
+      if(!vault)throw Error(CampaignVault.storageError);
+      const records=await vault.list();
+      if(!page.isConnected || !modal.open)return;
+      const manual=vault.parseManual(legacy?.manualCampaign);
+      if(manual && !records.some(row=>row.id==='manual' && row.slot===legacy.manualCampaign)){
+        const raw=JSON.stringify(manual.data),data=validateCampaign(raw);
+        if(data)records.push({id:'legacyManual',raw,checksum:CampaignVault.checksum(raw),format:1,
+          time:manual.time,release:'旧版（版番号なし）',info:describeSave(data),legacyTime:true});
+      }
+      if(!head && saveBlocked && typeof legacy?.campaign==='string')
+        records.push({id:'legacyAuto',raw:legacy.campaign,time:0,quarantined:true});
+      feedback.textContent=records.length?'復元する時点を選んでください。検証できた記録から再開できます。':'この保存領域には復元候補がありません。セーブ引き継ぎからJSONを取り込めます。';
+      const unique=new Map();
+      for(const row of records.sort((a,b)=>b.time-a.time)){
+        const valid=Boolean(!row.quarantined && vault.decode(row));
+        const key=`${valid}:${row.raw}`;
+        const item=unique.get(key);
+        if(item){item.types.push(recoveryType(row));continue;}
+        unique.set(key,{row,types:[recoveryType(row)],valid});
+      }
+      for(const {row,types,valid} of unique.values()){
+        const card=textNode('section','','recovery-card');
+        const date=Number.isFinite(row.time)&&row.time>0&&row.time<=8640000000000000?recoveryInfo(row):'保存日時を確認できません';
+        card.append(textNode('b',types.join('／')),textNode('small',date),
+          textNode('small',row.info?.place || ''),textNode('small',row.info?.progress || ''),
+          textNode('small',valid?`検証済み　·　所持 ${row.info?.owned??'不明'}体`:'整合性を確認できません'));
+        if(valid){
+          const pick=textNode('button','この記録を選ぶ','jr-row-button');
+          pick.type='button';pick.onclick=()=>confirmRecovery(row,()=>recoveryPage(back));card.append(pick);
+        }
+        if(typeof row.raw==='string'){
+          const download=textNode('button','この記録をJSON保存','jr-row-button');
+          download.type='button';download.onclick=()=>exportFile(row.raw,'Seimyaku2_Recovery.json');card.append(download);
+        }
+        page.append(card);
+      }
+    } catch(error){if(page.isConnected)feedback.textContent=saveMessage(error);}
+  }
+  el('titleSaveRecovery').onclick=()=>recoveryPage();
   function exportFile(text,name) {
     const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  function openSaveTransfer() {
+  async function openSaveTransfer() {
     const fromTitle=screen==='startScreen', back=fromTitle?()=>modal.close():()=>recordPage();
-    if(!fromTitle)persist();
-    const records={campaign,trial,manualCampaign:manualSlot('town'),manualTrial:manualSlot('dungeon')};
+    if(!fromTitle)await persist();
+    const records={campaign,manualCampaign:manualSlot()};
+    if(!records.campaign && legacy?.campaign && !legacy.migrated){
+      try {records.campaign=validateCampaign(legacy.campaign);} catch { /* Invalid records can be exported through recovery. */ }
+    }
+    if(!records.manualCampaign && legacy?.manualCampaign && !legacy.error){
+      try {const slot=JSON.parse(legacy.manualCampaign);if(validateCampaign(JSON.stringify(slot.data)))records.manualCampaign=slot;} catch { /* Invalid record. */ }
+    }
     for(const key of Object.keys(records))if(!records[key])delete records[key];
     const box=textNode('div','','jr-page jr-transfer'),status=textNode('p','','save-feedback');
     status.setAttribute('role','status');
@@ -1816,24 +1920,23 @@
       const file=input.files?.[0];if(!file)return;
       input.value='';
       try {
-        const uploaded=SaveTransfer.parse(await file.text());
+        const uploaded=SaveTransfer.parse(await file.text(),value=>validateCampaign(JSON.stringify(value)));
         if(!box.isConnected || !modal.open)return;
-        const lines=Object.keys(uploaded).map(key=>textNode('p',transferLabels[key]));
+        if(!uploaded.campaign && !uploaded.manualCampaign)throw Error('このJSONには本編セーブが含まれていません。');
+        const lines=[uploaded.campaign && textNode('p','本編のオートセーブ'),uploaded.manualCampaign && textNode('p','本編の手動セーブ')].filter(Boolean);
+        if(uploaded.trial || uploaded.manualTrial)lines.push(textNode('p','探索試作の記録は本編に取り込みません。','kbd-note'));
         const backTransfer=()=>openSaveTransfer();
-        const apply=()=>{
+        const apply=async()=>{
           try {
-            const applied=SaveTransfer.commit(localStorage,uploaded);transferBlocked=false;
-            if(applied.campaign)campaign=applied.campaign;
-            if(applied.trial)trial=applied.trial;
-            if(applied.manualCampaign)sessionCheckpoints.delete('town');
-            if(applied.manualTrial)sessionCheckpoints.delete('dungeon');
-            serialized.clear();for(const key of [campaignKey,trialKey])rememberDisk(key);goodStorage=true;
+            const applied=await applyReplacement({raw:uploaded.campaign?JSON.stringify(uploaded.campaign):null,
+              manualSlot:uploaded.manualCampaign?JSON.stringify(uploaded.manualCampaign):null,legacyTime:true});
+            if(!applied)throw Error(CampaignVault.storageError);
             game.setPaused(true);resetInputs();sceneToken++;cinematic=false;
             if(frame!=null){cancelAnimationFrame(frame);frame=null;}
             story=null;mine=null;battle=null;setScreen('startScreen');
             closeThen(()=>{el('resume').focus();});
           } catch(error){
-            const problem=textNode('p',error.message,'save-feedback');
+            const problem=textNode('p',saveMessage(error),'save-feedback');
             sheet('importError','取り込めませんでした','SAVE',[problem],[backButton(backTransfer)],backTransfer);
           }
         };
@@ -1883,13 +1986,49 @@
       el('gameCanvas').focus({preventScroll:true});
     else if(previous==='starter' && current()?.choices)all('.starter-choice')[choiceIndex]?.focus({preventScroll:true});
   });
-  el('resume').onclick=()=>{
-    if(campaign)return play('resume',campaign);
-    if(trial)return play('trial',trial);
-    const slot=manualSlot('town')||manualSlot('dungeon');
-    if(slot)play(slot.data.story?'resume':'trial',slot.data);
+  el('resume').onclick=async()=>{
+    if(!saveReady || saveBlocked || saveAction)return;
+    await flushSave();
+    if(saveBlocked || saveAction || screen!=='startScreen')return;
+    if(campaign)return play(campaign);
+    if(manualSlot())confirmRecovery(protectedManual,()=>modal.close());
   };
-  el('begin').onclick=()=>{if(!difficulty)return;if(!campaign){play('new');return;}
-    sheet('overwrite','新しい冒険を始める？','NEW GAME',[textNode('p','今の物語の記録を上書きし、灯台街から出発します。')],[{id:'overwrite',label:'上書きして出発',primary:true,run:()=>play('new')},{id:'cancelNew',label:'戻る'}]);el('cancelNew').focus();};
+  async function startNewCampaign() {
+    if(!vault || saveBlocked || saveAction)return;
+    let raw;
+    loading=true;
+    try {
+      game.startTown(gender);
+      raw=JSON.stringify({version:2,world:game.snapshot(),story:Story.initialState(difficulty),mine:null,battle:null});
+    } finally {loading=false;}
+    try {
+      const result=await applyReplacement({raw,playMs:0});
+      if(result){if(modal.open)closeThen(()=>play(result.data));else play(result.data);}
+    } catch(error) {
+      sheet('new-save-error','冒険を開始できませんでした','SAVE',[textNode('p',saveMessage(error))],[{label:'閉じる',primary:true}]);
+    }
+  }
+  el('begin').onclick=()=>{if(!difficulty || !saveReady || saveBlocked || saveAction)return;if(!campaign){startNewCampaign();return;}
+    sheet('overwrite','新しい冒険を始める？','NEW GAME',[textNode('p','今の本編記録を別枠に退避し、灯台街から出発します。')],[{id:'overwrite',label:'新しく出発',primary:true,stay:true,run:startNewCampaign},{id:'cancelNew',label:'戻る'}]);el('cancelNew').focus();};
+  async function loadProtectedCampaign() {
+    try {legacy=CampaignVault.fromLegacy(localStorage);} catch {
+      legacy={campaign:null,manualCampaign:null,migrated:true,error:'旧版の保存領域または取込前の記録を確認できません。'};
+      try {legacy.campaign=localStorage.getItem(SaveTransfer.keys.campaign);legacy.manualCampaign=localStorage.getItem(SaveTransfer.keys.manualCampaign);} catch { /* storage unavailable */ }
+    }
+    try {
+      vault=await CampaignVault.open(validateCampaign,describeSave);
+      const result=await vault.start(legacy);
+      head=result.head;campaign=result.data;protectedManual=result.manual;
+      playMs=head?.playMs??0;legacyTime=head?.legacyTime??false;
+      if(head)autoTimes.set('town',head.time);
+      if(result.error)saveWarning(result.error,true);
+      if(typeof BroadcastChannel==='function'){
+        saveChannel=new BroadcastChannel(campaignKey);
+        saveChannel.onmessage=({data})=>{if(data>(head?.rev??0))saveWarning(CampaignVault.stale,true);};
+      }
+    } catch(error){vault=null;saveWarning(error.name==='VersionError'?CampaignVault.incompatible:CampaignVault.storageError,true);}
+    finally{saveReady=true;setScreen('startScreen');}
+  }
   setScreen('startScreen');
+  loadProtectedCampaign();
 })();

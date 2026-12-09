@@ -8,7 +8,8 @@ const readyKey = new URL('pwa/offline-ready', scope).href;
 const catalogKey = new URL('pwa/cache-catalog', scope).href;
 const resources = new Map(OFFLINE_ASSETS.map(([path, hash]) => [new URL(path, scope).href, hash]));
 const entry = new URL('index.html', scope).href;
-const shell = ['index.html','manifest.webmanifest','pwa/pwa.css','pwa/pwa.js','pwa/icon-192.png','pwa/icon-512.png'];
+const isCode = url => /\.(?:html|js|css|webmanifest)$/.test(new URL(url).pathname);
+const shell = [...resources.keys()].filter(url=>isCode(url) || /\/pwa\/icon-(192|512)\.png$/.test(url));
 
 async function fetchFile(url) {
   const response = await fetch(url, {cache:'reload', signal:AbortSignal.timeout(15000)});
@@ -58,7 +59,8 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     const previous = await previousOfflineCache();
-    await fill(cache, shell.map(path=>new URL(path,scope).href), previous);
+    // Commit a worker only after its entire executable shell matches its release.
+    await fill(cache, shell, previous);
     await cache.put(catalogKey,new Response(JSON.stringify(OFFLINE_ASSETS)));
     if (previous) {
       // An offline-ready installation stays offline-ready through updates.
@@ -106,7 +108,9 @@ self.addEventListener('fetch', event => {
     try {
       response = await loadFile(await caches.open(cacheName), key);
     } catch {
-      // Keep online access usable during a failed cache write or a Pages rollout.
+      if(isCode(key))return new Response('公開版を確認できません。通信状態を確認し、ゲームを開き直してください。',
+        {status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+      // Optional images and audio can still load during cache storage errors.
       return fetch(event.request);
     }
     const range = event.request.headers.get('Range');
