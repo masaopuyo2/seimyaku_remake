@@ -344,7 +344,7 @@ window.FragmentUI = (() => {
         try {
           const record=Fragments.create(story,picked[0],picked[1],tuning ?? undefined);
           if(!record){
-            notice='断片または調律アイテムが足りない。所持数を確認しよう。';
+            notice='組み合わせを確認できませんでした。断片と調律アイテムは消費していません。';
             createPage();
             return;
           }

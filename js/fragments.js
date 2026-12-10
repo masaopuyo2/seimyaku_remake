@@ -254,13 +254,14 @@ window.Fragments = (() => {
     const {pool,boss}=tutorial ? {pool:[173,681,154,144,238,201,81,675,588],boss:182} :
       habitat(rank,elements,random);
     const types=order.map(row=>row.type);
+    const sources=order.map(row=>row.rank);
     const name=tutorial ? 'きらめきの森' : FragmentNames.choose(types,seed,id);
     const rewards=tutorial ?
       [{kind:'fragment',type:'forest',rank:2,count:2},
         {kind:'egg',result:{type:'monster',species:299,skill:'hatchShade'}}] :
       chartRewards(rank,palette.theme,chart.points,random);
     return {
-      id,name,types,sources:order.map(row=>row.rank),baseRank:order[0].rank,rank,tuning:tuningId,
+      id,name,types,sources,baseRank:baseRank(...sources),rank,tuning:tuningId,
       theme:palette.theme,element:palette.element,artId:palette.artId,seed,
       floors:tutorial?3:floorCounts[rank],level:chart?Math.floor(points.strength(chart.points).level):levels[rank],pool:pool.filter(id=>id!==boss),
       ...(chart ? {generation:2,points:chart.points,materials:order.map(row=>({...row})),bonus:chart.bonus,spread:chart.spread} : {}),
@@ -286,9 +287,12 @@ window.Fragments = (() => {
     const first=data.pieces.find(row=>row.id===firstId), second=data.pieces.find(row=>row.id===secondId);
     if(!first || !second || first===second || !range(data.nextId+1,2,Number.MAX_SAFE_INTEGER-1000) ||
       (tuningId!==null && (!byTuning.has(tuningId) || !(story.bag[tuningId]>0))))return null;
+    if(![first,second].every(row=>points.validPiece(row) && byType.has(row.type) && row.id<data.nextPieceId))return null;
+    const id='fragment-'+data.nextId;
+    if(find(story,id))return null;
     const chart=points.combine(first,second,tuningId);
-    const record=landscape([first,second],'fragment-'+data.nextId,chart.rank,tuningId,chart.seed,false,chart);
-    if(!record.rewards.every(validReward))return null;
+    const record=landscape([first,second],id,chart.rank,tuningId,chart.seed,false,chart);
+    if(!validRecord(record,data.nextId+1))return null;
     data.pieces=data.pieces.filter(row=>row!==first && row!==second);
     if(tuningId!==null)story.bag[tuningId]--;
     data.nextId++;
@@ -370,6 +374,20 @@ window.Fragments = (() => {
     return reward.kind==='weapon' && typeof reward.id==='string' && Object.hasOwn(WEAPONS,reward.id) && !WEAPONS[reward.id].rewardOnly;
   }
 
+  // R37 through R38.1 could export the grade of the first (point-sorted)
+  // material here. Only normalize that historical shape, then validate the
+  // entire chart against the same rules as a newly generated one.
+  function normalizeChart(record) {
+    if(record?.generation!==2 || record.materials?.length!==2 || !Array.isArray(record.materials) ||
+        !Array.isArray(record.sources) || record.sources.length!==2)return record;
+    const [first,second]=record.materials;
+    if(!points.validPiece(first) || !points.validPiece(second) || first.id===second.id ||
+        first.rank!==record.sources[0] || second.rank!==record.sources[1] ||
+        record.baseRank!==first.rank || first.rank>=second.rank ||
+        !(first.points>second.points || first.points===second.points && first.id<second.id))return record;
+    return {...record,baseRank:second.rank};
+  }
+
   function validRecord(record,nextId) {
     if(!record || typeof record!=='object' || Array.isArray(record))return false;
     const {id,name,types,sources,baseRank,rank,tuning,seed,theme,element,artId,floors,level,pool,boss,rewards,claimed,tutorial}=record;
@@ -407,9 +425,11 @@ window.Fragments = (() => {
     if(!Object.hasOwn(rawStory,'fragments'))return {};
     const data=rawStory.fragments;
     if(!data || ![1,2].includes(data.version) || !range(data.nextId,1) ||
-      !Array.isArray(data.routes) || !data.routes.every(record=>validRecord(record,data.nextId)) ||
-      new Set(data.routes.map(record=>record.id)).size!==data.routes.length ||
+      !Array.isArray(data.routes) ||
       !Array.isArray(data.pending) || !data.pending.every(validReward))return null;
+    const routes=data.routes.map(normalizeChart);
+    if(!routes.every(record=>validRecord(record,data.nextId)) ||
+      new Set(routes.map(record=>record.id)).size!==routes.length)return null;
     const legacy=data.version===1;
     const stacks=legacy && data.stock && typeof data.stock==='object' && !Array.isArray(data.stock) ? Object.entries(data.stock).sort() : null;
     if(legacy){
@@ -422,7 +442,7 @@ window.Fragments = (() => {
     if(!unlocked(rawStory) && ((legacy ? stacks.length : data.pieces.length) || data.routes.length || data.pending.length))return null;
     if(data.routes.some(record=>!record.tutorial) &&
       !data.routes.some(record=>record.id===TUTORIAL_ID && record.claimed))return null;
-    const fragments=JSON.parse(JSON.stringify(data));
+    const fragments=JSON.parse(JSON.stringify({...data,routes}));
     if(legacy){
       fragments.version=2;
       fragments.pieces=[];
@@ -447,6 +467,6 @@ window.Fragments = (() => {
 
   return Object.freeze({TYPES,TUNING,TUTORIAL_ID,eggRates:Object.freeze(eggRates),rareRates:Object.freeze(rareRates),
     unlocked,state,find,tutorialDone,stock,gain,key,rewardRank,dropGrade,dropType,
-    eligibleSpecies,wildEligible,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,claim,collect,restore,
+    eligibleSpecies,wildEligible,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,claim,collect,restore,normalizeChart,
     chartIndex,chartNumber,displayName,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});
 })();

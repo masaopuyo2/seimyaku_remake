@@ -36,7 +36,7 @@
     if(!data)return null;
     const oldFragments=value.story.fragments, nextFragments=data.story.fragments;
     if(oldFragments?.version===2 && (!sameData(oldFragments.pieces,nextFragments?.pieces) ||
-        oldFragments.nextPieceId!==nextFragments?.nextPieceId || !sameData(oldFragments.routes,nextFragments?.routes) ||
+        oldFragments.nextPieceId!==nextFragments?.nextPieceId || !sameData(oldFragments.routes.map(Fragments.normalizeChart),nextFragments?.routes) ||
         !sameData(oldFragments.pending,nextFragments?.pending) ||
         oldFragments.management && (!sameData(oldFragments.management.favorites??{},nextFragments?.management?.favorites) ||
           !sameData(oldFragments.management.entries??{},nextFragments?.management?.entries))))return null;
