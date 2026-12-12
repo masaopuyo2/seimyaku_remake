@@ -211,6 +211,7 @@
       if (this.motion || this.script) return null;
       if (this.area === 'mine') {
         const {x,y}=this.player;
+        // Older saves can resume directly on a nearby stair without a new step.
         if (this.floor.stairApproach && this.room.tiles[y]?.[x]==='>') return {id:'dungeonStairs',mode:'step',x,y};
         return this.emit('dungeonInteraction') ?? this.mapSystem.fieldAction(this);
       }
@@ -224,6 +225,16 @@
       const facing = points.find(p => p.mode === 'face' && p.x === tx && p.y === ty &&
         !this.room.npcs?.some(n => n.id === p.id && n.x === tx && n.y === ty));
       if (facing) return facing;
+      // The register spans several blocked tiles. Only extend its original
+      // interaction while a reward is available, and only to the tile ahead.
+      if (this.room.key==='hall') {
+        const desk=this.room.props?.find(p=>p.kind==='table' && p.variant==='register');
+        if (desk && Math.abs(tx-desk.x)<=Math.floor(desk.w/2) &&
+            ty<=desk.y && ty>desk.y-desk.h && this.emit('deskRewardReady',this.room)) {
+          const book=points.find(p=>p.id==='record' && p.mode==='face' && p.x===desk.x && p.y===desk.y);
+          if (book) return book;
+        }
+      }
       const gate = this.gate(dir);
       if (gate && this.room.tiles[ty]?.[tx] === '+' && this.handlers.canExit?.(this,dir,gate) === false) {
         return { id:gate.eventId, mode:'gate', x:tx, y:ty, direction:dir };
@@ -392,7 +403,7 @@
       if (walkingScript && walkingScript === this.script && !this.motion && !this.paused) {
         this.advanceScript();
       } else if (!walkingScript && !this.motion && !this.paused && !this.script) {
-        if (!this.floor.stairApproach && this.useStairs()) return;
+        if (this.useStairs()) return;
         const event = this.room.interactions?.find(p => p.mode === 'step' && p.x === this.player.x && p.y === this.player.y);
         if (event && this.handlers.onInteract && this.emit('onInteract', event) !== false) this.clearInput();
       }
@@ -580,7 +591,7 @@
             if (!kind) continue;
             const prop=layer.room.props?.find(item=>item.x===point.x && item.y===point.y);
             const anchorRadius=prop ? prop.w*TILE/2 : 0;
-            const anchorHeight=prop?.kind==='sign' ? 14 : 30;
+            const anchorHeight=prop?.kind==='sign' ? 14 : prop?.variant==='register' ? TILE : 30;
             markers.draw(ctx,layer.x+(point.x+.5)*TILE,layer.y+(point.y+1)*TILE-1,kind,{anchorHeight,anchorRadius});
           }
         }

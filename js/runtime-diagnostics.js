@@ -2,7 +2,7 @@
 // No player data, identifiers, key contents, message text, stack strings or URLs.
 (() => {
   'use strict';
-  const events=[], limit=48, storageKey='seimyaku2.runtime.394';
+  const events=[], limit=48, storageKey='seimyaku2.runtime.395';
   const screens=['startScreen','difficultyScreen','heroScreen','gameScreen','battleScreen'];
   const faultTypes=['unknown','Error','TypeError','RangeError','ReferenceError','SyntaxError','InvalidStateError','NotAllowedError','QuotaExceededError','AbortError','NetworkError','SecurityError'];
   const labels=new Set(('arena-image-error arena-image-retry battle-image-error arena-music-preload-error arena-music-wait arena-music-error '+
@@ -51,7 +51,7 @@
   function snapshot(){
     try {
       const m=window.AdventureMusic?.status;
-      return {version:'R39-4',time:now(),frames,lastGood,lastDraw,lastInput,lastTransition,
+      return {version:'R39-5',time:now(),frames,lastGood,lastDraw,lastInput,lastTransition,
         previous,screens,faultTypes,intro:!!document.getElementById('dungeonIntro')?.open,
         state:readState?.(),music:m&&{playing:!!m.playing,loading:!!m.loading,failed:!!m.failed},
         events:events.map(e=>({...e}))};

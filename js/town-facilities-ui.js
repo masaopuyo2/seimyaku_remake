@@ -122,7 +122,7 @@ window.TownFacilities = (() => {
 
     function amountLimit(row) {
       if(!row?.enabled)return 0;
-      const cap=group==='weapon' ? 1 : 99;
+      const cap=group==='weapon' && mode==='sell' ? 1 : 99;
       if(mode==='sell')return Math.min(cap,row.stock);
       return Math.min(cap,9999-row.count,Math.floor(story.gold/row.price));
     }

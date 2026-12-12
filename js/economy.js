@@ -82,10 +82,11 @@ window.TownEconomy = (() => {
   }
   function trade(story,{group,mode,id,quantity=1}={}) {
     if (!acquired(story) || !['item','weapon'].includes(group) || !['buy','sell'].includes(mode)) return reject('取引できません。');
-    if (!number(quantity,1,group==='weapon'?1:99) || !number(story.gold)) return reject('取引数量を確認してください。');
+    if (!number(quantity,1,group==='weapon' && mode==='sell'?1:99) || !number(story.gold)) return reject('取引数量を確認してください。');
     const row=shopRow(story,group,mode,id);
     if (!row || !row.enabled) return reject(row?.reason || 'この商品は取引できません。');
     const selling=mode==='sell', space=MAX_ITEMS-row.count;
+    if (!selling && group==='weapon' && quantity>space) return reject('所持上限を超えます。');
     if (selling && quantity>row.stock) return reject(group==='weapon'?'装備していない武器が足りません。':'売れる道具が足りません。');
     const amount=selling?quantity:Math.min(quantity,space);
     const total=amount*row.price;

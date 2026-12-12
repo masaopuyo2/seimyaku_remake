@@ -85,6 +85,9 @@ window.NpcMarkers = (() => {
     if (outsideX || head>=canvasHeight || feet<12 ||
         width+4>canvasWidth || height+4>canvasHeight) return false;
     let left=Math.round(x-width/2), top=Math.round(head-height-3);
+    // Keep the observation book attached to its desk, including during a room slide.
+    if (kind==='journal' && anchorRadius &&
+        (left<2 || left+width>canvasWidth-2 || top<2 || top+height>canvasHeight-2)) return false;
     if (top<2) {
       left=x+12+width<=canvasWidth-2 ? Math.round(x+12) : Math.round(x-width-12);
       top=Math.round(head+1);

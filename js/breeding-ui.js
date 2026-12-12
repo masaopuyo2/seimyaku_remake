@@ -562,8 +562,12 @@ window.BreedingWorkshop = (() => {
         }
         const go=step=>{recommendState.page+=step;render();body.parentElement.scrollTop=0;};
         previous.onclick=()=>go(-1);next.onclick=()=>go(1);
-        search.oninput=event=>{if(!event.isComposing){recommendState.query=search.value;recommendState.page=0;render();}};
-        search.oncompositionend=()=>{recommendState.query=search.value;recommendState.page=0;render();};
+        const applyQuery=()=>{
+          if(recommendState.query===search.value)return;
+          recommendState.query=search.value;recommendState.page=0;render();
+        };
+        search.addEventListener('input',event=>{if(!event.isComposing)applyQuery();});
+        search.addEventListener('compositionend',applyQuery);
         rank.select.onchange=()=>{recommendState.rank=rank.select.value;recommendState.page=0;render();};
         body.replaceChildren(navigation,tools,list);
         render();
@@ -664,11 +668,12 @@ window.BreedingWorkshop = (() => {
       prev.id='breed-parent-prev';next.id='breed-parent-next';
       prev.onclick=()=>paginate(-1);
       next.onclick=()=>paginate(1);
-      search.oninput=event=>{
-        if(event.isComposing)return;
+      const applyQuery=()=>{
+        if(state.query===search.value)return;
         state.query=search.value;state.page=0;render();
       };
-      search.oncompositionend=()=>{state.query=search.value;state.page=0;render();};
+      search.addEventListener('input',event=>{if(!event.isComposing)applyQuery();});
+      search.addEventListener('compositionend',applyQuery);
 
       function render() {
         const query=indexName(state.query).split(/\s+/).filter(Boolean);

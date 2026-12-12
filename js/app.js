@@ -1189,6 +1189,7 @@
     canExit:(g,dir,gate)=>Story.canExit(story,gate),npcList:people,onInteract:onInteraction,
     npcMarker:(g,npc)=>g.area==='town' && story ?
       Story.marker(story,npc.id) ?? (Story.objectiveStep(story).point===npc.id?'guide':null) : null,
+    deskRewardReady:observationRewardReady,
     pointMarker:(g,point,room)=>{
       if(point.kind==='sign')return 'sign';
       if(point.id==='record' && observationRewardReady(g,room))return 'journal';
@@ -1494,7 +1495,7 @@
     if(game.motion)return;
     if(!game.interact())showToast(game.area==='town'?'調べたい相手や看板の方を向こう':
       atFinalFloor(game,activeDungeon())?'目印の前まで進もう':
-      game.floor?.stairApproach?'階段の上で「降りる」を押そう':'階段に乗ると次の階へ');
+      '階段に乗ると次の階へ');
   }
   el('dialogue').onclick=e=>{if(e.target.closest('.starter-choice') || current()?.choices)return;act();};el('action').onclick=act;
   function play(save) {
@@ -1746,7 +1747,12 @@
     if(!owner || !isPlaying() || battle || cinematic || current())return;
     const show=(id,title,body,buttons,goBack)=>sheet(id,title,'OBSERVATION',[body],buttons,goBack);
     ObservationBook.open(owner,{
-      show,image:starterImage,save:persist,back,startAtRewards,
+      show,image:starterImage,back,startAtRewards,
+      save:()=>{
+        const saved=persist();
+        if(game.area==='town' && game.room?.key==='hall')hud();
+        return saved;
+      },
       canCommit:()=>story===owner && canCommitJournal('observation-rewards'),
       canClaim:()=>canClaimObservation(owner),
       guide:goBack=>window.BreedingGuide?.open(owner,{show,image:starterImage,back:goBack})
