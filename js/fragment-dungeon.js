@@ -68,6 +68,21 @@ window.FragmentDungeon = (() => {
     return [...residents,...extras.map(species=>species.id)];
   }
 
+  // Compatibility charts predate tuning points. Use the original level anchors
+  // for those charts without adding a derived value to the save.
+  const legacyPoints=[5,15,25,35,45,55,65,75,90];
+  const hpCurve=[[0,90],[5,135],[15,225],[25,360],[35,600],[45,950],[55,1575],
+    [65,2700],[75,4500],[81,6200],[87,9000],[95,15000],[100,20000]];
+  function guardianMinimum(value) {
+    // Interpolate in stored units so rounding down never loses a boundary HP.
+    const unit=FragmentPoints.unit;
+    if(value>=100*unit)return 20000+(value-100*unit);
+    const i=hpCurve.findIndex(([x])=>value<=x*unit);
+    if(i===0)return hpCurve[0][1];
+    const [a,low]=hpCurve[i-1], [b,high]=hpCurve[i];
+    return low+Math.floor((value-a*unit)*(high-low)/((b-a)*unit));
+  }
+
   function forRecord(record) {
     if(!record)return null;
     if(routes.has(record))return routes.get(record);
@@ -79,6 +94,9 @@ window.FragmentDungeon = (() => {
     const art='route-'+String(artId).padStart(2,'0');
     const modern=record.generation===2;
     const strength=modern ? FragmentPoints.strength(record.points) : null;
+    const pointValue=modern ? record.points : legacyPoints[record.rank]*FragmentPoints.unit;
+    const points=pointValue/FragmentPoints.unit;
+    const minimum=record.tutorial ? 0 : guardianMinimum(pointValue);
     const rankWeights=modern ? FragmentPoints.weights(record.rank) : null;
     const definition={
       id:artId,routeId:id,key:id,name,theme:record.theme,element:record.element,
@@ -88,6 +106,26 @@ window.FragmentDungeon = (() => {
       unlock:record.rank,deep:record.rank>=RANKS.indexOf('B')
     };
     const pool=record.pool.filter(species=>isWildSpecies(record,species));
+    // Roll once per encounter. Habitat generation, guardians and recruitment
+    // continue to use the original residents and eligibility rules.
+    const rare=record.rank>=7 ? pool.filter(id=>SPECIES[id].rank===8) : [];
+    const common=rare.length ? pool.filter(id=>SPECIES[id].rank<8) : pool;
+    const rareChance=record.rank===9 ? .20 : record.rank===8 ?
+      .10+.05*Math.min(1,Math.max(0,(points-81)/18)) : .05;
+    function pickRare(random) {
+      if(!modern || record.rank===9)return rare[Math.floor(random()*rare.length)];
+      const weight=id=>SPECIES[id].element===record.element ? 2.25 : 1;
+      let roll=random()*rare.reduce((total,id)=>total+weight(id),0);
+      return rare.find(id=>(roll-=weight(id))<0) ?? rare.at(-1);
+    }
+    function wildCandidates() {
+      if(!rare.length)return EnemyFormation.candidates(pool,{rankWeights});
+      const ids=new Set(EnemyFormation.candidates(common,{rankWeights}));
+      for(const id of rare) {
+        for(const candidate of EnemyFormation.candidates(common,{anchors:[id],rankWeights}))ids.add(candidate);
+      }
+      return pool.filter(id=>ids.has(id));
+    }
     const escortPool=guardianPool(record,pool);
     const guardianEscort=species=>escortPool.includes(species);
     const cleared=story=>Boolean(Fragments.find(story,id)?.claimed);
@@ -165,11 +203,11 @@ window.FragmentDungeon = (() => {
       const lv=Math.min(99,record.level+game.floorNumber-1);
       const scale=modern ? strength.scale : 1+record.rank*.024;
       let formation;
-      if(modern && record.rank===9){
-        const elite=pool.filter(id=>SPECIES[id].rank===8);
-        const escort=pool.filter(id=>SPECIES[id].rank<8);
-        const anchors=random()<.30 ? [elite[Math.floor(random()*elite.length)]] : [];
-        formation=EnemyFormation.build(escort,random,{anchors,rankWeights,element:record.element});
+      if(rare.length){
+        // Some imported charts have no alternative residents. Keep one valid
+        // encounter rather than silently failing or introducing a new species.
+        const anchors=(!common.length || random()<rareChance) ? [pickRare(random)] : [];
+        formation=EnemyFormation.build(common,random,{anchors,rankWeights,element:modern?record.element:null});
       }else{
         formation=EnemyFormation.build(pool,random,modern?{rankWeights,element:record.element}:undefined);
       }
@@ -187,7 +225,7 @@ window.FragmentDungeon = (() => {
       const monster=Companions.enemyMonster(species,lv);
       const scale=modern ? strength.bossScale : 1.18+record.rank*.027;
       const stats=Companions.battleStats(monster,scale);
-      const hp=Math.floor(stats.hp*(modern ? strength.hpScale : 1.35+record.rank*.13));
+      const hp=Math.max(minimum,Math.floor(stats.hp*(modern ? strength.hpScale : 1.35+record.rank*.13)));
       const seed=Math.floor(BattleCore.randomDraw(run)*uintRange);
       const stream={rng:(seed^0x6f73516d)>>>0};
       const formation=EnemyFormation.build(escortPool,()=>BattleCore.randomDraw(stream),{
@@ -196,6 +234,12 @@ window.FragmentDungeon = (() => {
       const escortLevel=Math.max(1,lv-(record.tutorial?4:3));
       const escortScale=modern ? strength.scale*.92 : record.tutorial?.66:.82;
       const enemies=[{species,lv,scale,hp},...formation.slice(1).map(species=>({species,lv:escortLevel,scale:escortScale}))];
+      if(record.rank===9) {
+        for(const entry of enemies.slice(1)) {
+          const escort=Companions.enemyMonster(entry.species,entry.lv);
+          entry.hp=Math.max(10000,Companions.battleStats(escort,entry.scale).hp);
+        }
+      }
       return {kind:'boss',name:SPECIES[species].name,dungeonId:numericId,floorNumber:game.floorNumber,
         firstClear:!cleared(story),enemies,seed};
     }
@@ -224,8 +268,7 @@ window.FragmentDungeon = (() => {
       prepareArt,drawRoom,isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction:Mine.fieldAction,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
       enter,canEnter,entryGate,atGuardian,onStep,boss,guardianEscort,returnTown,valid,
-      wildCandidates:()=>modern && record.rank===9 ? pool :
-        EnemyFormation.candidates(pool,modern?{rankWeights}:undefined)
+      wildCandidates
     });
     const route=Object.freeze({
       id,sourceId:numericId,fragment:true,record,rank:record.rank,definition,engine,canEnter,
