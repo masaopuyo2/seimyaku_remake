@@ -67,7 +67,7 @@ window.CampaignVault = (() => {
 
     function decode(entry) {
       try {
-        if (!entry || ![format,2].includes(entry.format) || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
+        if (!entry || ![format,2,3,4].includes(entry.format) || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
             !Number.isFinite(entry.time) || Math.abs(entry.time)>8640000000000000 || entry.id==='head' && !revision(entry)) return null;
         return validate(entry.raw);
       } catch {return null;}
@@ -75,16 +75,17 @@ window.CampaignVault = (() => {
 
     function wrap(id, raw, data, playMs, detail={}, time=Date.now(), version=release) {
       // Keep the IndexedDB version at 1. Older readers already refuse a newer record format.
-      const extended=RecipeDiscovery.needsProtection(data);
-      return {id,format:extended?2:format,raw,checksum:checksum(raw),time,release:extended?'R39-2':version,saveVersion:data?.version??null,
+      const level=RecipeDiscovery.saveFormat(data);
+      return {id,format:level,raw,checksum:checksum(raw),time,release:level===4?'R39-2c':level===3?'R39-2b':level===2?'R39-2':version,saveVersion:data?.version??null,
         playMs,info:data?describe(data):null,...detail};
     }
 
     function isFuture(entry) {
       if(!entry)return false;
-      if(Number.isInteger(entry.format) && entry.format>2)return true;
+      if(Number.isInteger(entry.format) && entry.format>4)return true;
       try {return JSON.parse(entry.raw)?.version>2;} catch {return false;}
     }
+    const protectedLevel=entry=>[2,3,4].includes(entry?.format)?entry.format:format;
 
     function fromRaw(raw) {try {return typeof raw==='string' ? validate(raw) : null;} catch {return null;}}
     function parseManual(raw) {
@@ -148,7 +149,7 @@ window.CampaignVault = (() => {
         const old=await get(store,'head');
         protectPrevious(old,expected);
         // Do not let an old client overwrite a protected manual slot after an older checkpoint is restored.
-        if(old?.format===2)head.format=2;
+        head.format=Math.max(head.format,protectedLevel(old));
         if(distinct && old)await put(store,{...old,id:'lastGood'});
         if(periodic){
           const periods=(await request(store.getAll(IDBKeyRange.bound('period:','period;')))).sort((a,b)=>b.rev-a.rev);
@@ -191,14 +192,15 @@ window.CampaignVault = (() => {
           }
           const elapsed=playMs??candidate?.playMs??0;
           const head=wrap('head',raw,data,elapsed,{rev:revision(old)+1,lastPeriod:elapsed,legacyTime},Date.now(),candidate?.release??release);
-          if(old?.format===2||manual?.format===2||RecipeDiscovery.needsProtection(slot?.data))head.format=2;
+          head.format=Math.max(head.format,protectedLevel(old),protectedLevel(manual),RecipeDiscovery.saveFormat(slot?.data));
           if(!await get(store,'anchor'))await put(store,{...head,id:'anchor'});
           if(!await get(store,'lastGood'))await put(store,{...head,id:'lastGood'});
           await put(store,head);
         }
         if(slot){
-          if(!data && old && old.format===1 && RecipeDiscovery.needsProtection(slot.data)){
-            await put(store,{...old,format:2});
+          const level=RecipeDiscovery.saveFormat(slot.data);
+          if(!data && old && old.format<level){
+            await put(store,{...old,format:level});
           }
           const manualRaw=JSON.stringify(slot.data);
           if(manual?.slot && manual.slot!==manualSlot)await put(store,{...manual,id:'manualBefore'});

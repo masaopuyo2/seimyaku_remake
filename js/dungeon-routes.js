@@ -698,6 +698,8 @@ window.DungeonRoutes = (() => {
       if(event || battle.dungeonId!==route.sourceId || battle.floorNumber!==world.floorNumber ||
           !Array.isArray(battle.enemies) || !battle.enemies.length)return false;
       const finalFloor=world.floorNumber===route.engine.floorLimit();
+      if(battle.shadowChart!==undefined)
+        return finalFloor && battle.shadowChart===route.id && RecipeDiscovery.validShadow(story,battle);
       return battle.kind==='boss' ? finalFloor && validGuardianTeam(route,battle.enemies,story) :
         battle.kind==='wild' && !finalFloor &&
         battle.enemies.every(unit=>FragmentDungeon.isWildSpecies(route.record,unit?.species));

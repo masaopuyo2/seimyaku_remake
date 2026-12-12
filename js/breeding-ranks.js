@@ -22,16 +22,17 @@
     return ids[key % ids.length];
   }
 
-  function fromIds(a, b, offset) {
+  function fromIds(a, b) {
     const lowerId = Math.min(a, b), upperId = Math.max(a, b);
     const left = SPECIES[lowerId], right = SPECIES[upperId];
     const highest = Math.min(ceiling, Math.max(left.rank, right.rank));
     const gap = Math.abs(left.rank - right.rank);
     const limit = gap <= 1 ? Math.min(ceiling, highest + 1) : highest;
 
-    // Keep the level/plus offset from the first game. Promotion is most
-    // common early and rarer at A–S. Parents far apart in rank cannot promote.
+    // Fix one of the original 20 offsets (7–26) per unordered species pair.
+    // Growth still affects eligibility and inheritance in breeding.js.
     const pair = Math.imul(lowerId, 0x9e3779b1) ^ Math.imul(upperId, 0x85ebca6b);
+    const offset = 7 + (pair >>> 0) % 20;
     const key = ((pair ^ pair >>> 16) + offset) >>> 0;
     const lottery = key % 24;
     const threshold = (advancement[highest] ?? 0) - (gap > 0 ? 2 : 0);
@@ -50,10 +51,8 @@
   }
 
   function resolve(a, b) {
-    const offset = 7 + Math.min(12, Math.floor((a.lv + b.lv - 20) / 12)) +
-      Math.min(7, Math.floor(Math.max(a.plus, b.plus) / 3));
-    return fromIds(a.species, b.species, offset);
+    return fromIds(a.species, b.species);
   }
-  const first = (a, b, offset) => fromIds(a, b, offset).first;
+  const first = (a, b) => fromIds(a, b).first;
   window.BreedingRanks = Object.freeze({first, resolve, withinCeiling});
 })();

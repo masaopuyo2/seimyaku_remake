@@ -539,7 +539,7 @@
   }
   function showToast(txt) {
     clearTimeout(toastTimer);
-    const b=el('floorToast'),discovery=String(txt).includes('特殊配合レシピを発見');
+    const b=el('floorToast'),discovery=/特殊配合レシピを発見|配合の(?:手引き|手がかり|古文書|秘伝書)/.test(txt);
     b.classList.toggle('has-recipe',discovery);
     b.textContent=txt;b.classList.add('show');
     toastTimer=setTimeout(()=>b.classList.remove('show'),discovery?4500:1350);
@@ -1044,11 +1044,12 @@
       if(battle!==owner)return;
       const chart=Fragments.find(story,route.id);
       combatView?.destroy();combatView=null;battle=null;
-      const returned=withdraw('clear');
-      if(accept && returned && !staleDisk(campaignKey)){
+      // Returning to town heals the roster. Stay at the guardian until the challenge ends.
+      if(accept && !staleDisk(campaignKey) && route.engine.atGuardian(game)){
         battle=RecipeDiscovery.openShadow(story,chart,owner.shadowOffer);
         if(battle){mountCombat();return;}
       }
+      withdraw('clear');
       returnToField(route.name+'を踏破した！');
     }
     leaveShadowPrompt=()=>decide(false);
@@ -1065,11 +1066,13 @@
     const owner=battle,route=activeDungeon();
     let discoveryNotice="";
     const chapterBoss=route?.campaign ? CampaignDungeons.phaseForBattle(owner) : null;
-    const painted=route?.campaign ? CampaignDungeons.presentation(route,chapterBoss,game.floorNumber) : route;
-    if(route)Observation.recordHabitat(story,battle,route.id);
+    // R39-2 already returned to town before saving this battle. Recover its scenery only.
+    const painted=owner.shadowChart && !route ? FragmentDungeon.forRecord(Fragments.find(story,owner.shadowChart)) :
+      route?.campaign ? CampaignDungeons.presentation(route,chapterBoss,game.floorNumber) : route;
+    if(route && !owner.shadowChart)Observation.recordHabitat(story,battle,route.id);
     persist();
     combatView=BattleUI.mount(el('battleHost'),{
-      story,battle,resumed,discoveryNotice:()=>discoveryNotice,label:battle.kind==='arena'||!route||chapterBoss?battle.name:
+      story,battle,resumed,discoveryNotice:()=>discoveryNotice,label:battle.kind==='arena'||!route||chapterBoss||owner.shadowChart?battle.name:
         `${route.name}・${floorLabel(game.floorNumber,route)}`,mode:'field',fxMode:()=>BattleSettings.mode,
       background:{route:painted,area:game.area,room:game.room?.key,
         backgroundId:TrainingGround.rooms[battle.training?.key]?.backgroundId},
@@ -1084,7 +1087,7 @@
               owner.dungeonEvent?.kind==='ancient'?owner.dungeonEvent.wave:0;
             discoveryNotice=RecipeDiscovery.victory(story,owner,wave);
           }
-          if(route?.fragment && owner.kind==='boss' && owner.outcome==='win'){
+          if(route?.fragment && !owner.shadowChart && owner.kind==='boss' && owner.outcome==='win'){
             const chart=Fragments.find(story,route.id);
             if(chart?.claimed)discoveryNotice=RecipeDiscovery.repeat(story,owner,chart);
             owner.reward.push(...Fragments.claim(story,route.id));
@@ -1121,6 +1124,7 @@
         if(owner.shadowOffer && route?.fragment && owner.outcome==='win'){offerShadow(owner,route);return;}
         combatView?.destroy();combatView=null;battle=null;
         if(owner.shadowChart){
+          if(route?.fragment)withdraw('clear');
           returnToField(owner.outcome==='win'?'巨大な気配が静まった。':'星脈から離れた。');
           return;
         }
@@ -1646,7 +1650,7 @@
     if(!item || !story?.bag[id] || !isPlaying() || battle)return fieldFailure('いまは使えません。');
     if(staleDisk(campaignKey))return fieldFailure('別の画面で記録が更新されています。');
     if(id==='return')return lootActive()?{ok:true}:fieldFailure('ダンジョンの探索中に使えます。');
-    if(item.kind==='guide' || item.kind==='purify' || item.kind==='recipeClue')
+    if(item.kind==='guide' || item.kind==='purify' || item.kind==='recipeClue' || item.kind==='recipeManual')
       return fieldItem(id,undefined,true);
     if(!fieldKinds.has(item.kind)){
       if(['meat','blast','cure'].includes(item.kind))return fieldFailure('戦闘中の道具から選べます。');
@@ -1692,6 +1696,16 @@
     if(!status.ok){back();itemFeedback(status.text);return;}
     if(id==='return'){askWithdrawal('stone',back);return;}
     const def=BattleData.ITEMS[id];
+    if(def.kind==='recipeManual'){
+      const owner=story;
+      sheet('recipeManual',def.name,'INVENTORY',[
+        textNode('p',def.name+'を1冊使って、特殊配合を1組発見しますか？'),
+        textNode('p','所持数　'+owner.bag[id]+'冊','kbd-note')
+      ],[{id:'useRecipeManual',label:'使う',primary:true,stay:true,run:()=>{
+        if(story===owner && modal.dataset.panel==='recipeManual')applyFieldSelection(id,undefined,exit);
+      }},backButton(back)],back);
+      return;
+    }
     if(def.all || !fieldKinds.has(def.kind)){
       applyFieldSelection(id,undefined,exit);
       return;
@@ -1731,6 +1745,13 @@
     }
     openInventory(exit,id);
     itemFeedback(used.message);
+    if(['recipeManual','recipeClue'].includes(BattleData.ITEMS[id].kind)){
+      // Returning focus to the last book can leave the result above the visible list.
+      const receipt=el('itemUseResult');
+      receipt.tabIndex=-1;
+      receipt.focus({preventScroll:true});
+      el('dialogBody').scrollTop=0;
+    }
   }
 
   function fieldItem(id,uid,preview=false){
@@ -1739,7 +1760,12 @@
     if(!story?.bag[id] || !isPlaying() || battle)return fail('いまは使えません。');
     if(staleDisk(campaignKey))return fail('別の画面で記録が更新されています。');
     let used;
-    if(kind==='recipeClue'){
+    if(kind==='recipeManual'){
+      const result=RecipeDiscovery.readManual(story,id,preview);
+      if(!result.ok)return fail(result.message);
+      if(preview)return {ok:true,text:'特殊配合を1組発見する'};
+      used=result;
+    }else if(kind==='recipeClue'){
       const result=preview?BreedingGuide.clueStatus(story,id):BreedingGuide.useClue(story,id);
       if(!result.ok)return fail(result.message);
       if(preview)return {ok:true,text:'特殊配合の手引きに手がかりを記録する'};

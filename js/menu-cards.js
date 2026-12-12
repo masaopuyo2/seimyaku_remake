@@ -22,7 +22,7 @@ window.MenuCards = (() => {
     ['cure','治療',['cure']],
     ['growth','育成',['seed','levelMax']],
     ['travel','探索・戦闘',['return','guide','purify','blast']],
-    ['recruit','勧誘・配合',['meat','rare','recipeClue']],
+    ['recruit','勧誘・配合',['meat','rare','recipeClue','recipeManual']],
     ['key','重要品',['key']]
   ];
   const itemCategory = kind => itemGroups.find(([, ,kinds])=>kinds.includes(kind))?.[0] ?? 'key';

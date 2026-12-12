@@ -16,6 +16,20 @@ window.RecipeDiscovery=(()=>{
   const hiddenSpecies=Object.values(SPECIES).filter(m=>m.id>=1057&&m.id<=1074&&m.specialOnly&&!m.scout);
   const pick=(a,r)=>a[Math.floor(r()*a.length)];
   const notice='新しい特殊配合レシピを発見！　配合の手引きに記録した。';
+  // Retain the rank caps of books already held, or waiting at the altar, in R39-2b.
+  const secretRank=BattleData.RANKS.indexOf('S');
+  const oldManuals=BattleData.RANKS.slice(secretRank).map((rank,index)=>{
+    const cap=secretRank+index;
+    const id='recipeManual'+cap;
+    ITEMS[id]=Object.freeze({kind:'recipeManual',name:'配合の秘伝書（'+rank+'）',icon:'▤',
+      desc:rank+'ランクまでの特殊配合を1組発見する。候補がない時は消費しない。'});
+    return id;
+  });
+  const newManuals=['recipeAncient','recipeSecret'];
+  ITEMS.recipeAncient=Object.freeze({kind:'recipeManual',name:'配合の古文書',icon:'▤',
+    desc:'G〜Aランクの特殊配合を1組発見する。B・Aが出やすい。候補がない時は消費しない。'});
+  ITEMS.recipeSecret=Object.freeze({kind:'recipeManual',name:'配合の秘伝書',icon:'▤',
+    desc:'S〜★ランクの特殊配合を1組発見する。候補がない時は消費しない。'});
   function stream(){
     const local={rng:SessionRandom.fresh()};
     return ()=>BattleCore.randomDraw(local);
@@ -30,10 +44,16 @@ window.RecipeDiscovery=(()=>{
     }
     return found.size?{discoveredSpecialRecipes:[...found]}:{};
   }
-  function needsProtection(save){
+  function saveFormat(save){
     const b=save?.battle;
-    return !!(save?.story?.discoveredSpecialRecipes?.length || b?.shadowChart || b?.shadowOffer || b?.recipeRounds);
+    const story=save?.story;
+    const hasBook=ids=>ids.some(id=>Object.hasOwn(story?.bag??{},id)) ||
+      story?.fragments?.pending?.some(entry=>entry.kind==='item' && ids.includes(entry.id));
+    if(hasBook(newManuals))return 4;
+    if(hasBook(oldManuals))return 3;
+    return story?.discoveredSpecialRecipes?.length || b?.shadowChart || b?.shadowOffer || b?.recipeRounds ? 2 : 1;
   }
+  const needsProtection=save=>saveFormat(save)>1;
   function pool(story,source,cap=9,ids=null){
     const available=ids?[...ids].flatMap(id=>byChild.get(id)??[]):[...book.keys()];
     if(!available.length)return [];
@@ -60,10 +80,47 @@ window.RecipeDiscovery=(()=>{
   function chest(s,profile,upper,r=stream()){
     if(profile.fragmentTutorial)return '';
     const frag=Number.isInteger(profile.fragmentRank);
-    const rate=frag ? (upper ? .25 : .05) : (upper ? .10 : .01);
-    if(r()>=rate)return '';
+    const roll=r();
     const cap=frag ? profile.fragmentRank : Fragments.rewardRank(profile);
-    return award(s,pool(s,'chest',cap),r);
+    let id;
+    if(upper){
+      // Campaign routes start at 星脈の果て. One draw, at most one book.
+      const high=frag ? cap>=secretRank : !!CampaignDungeons.get(profile.routeId??profile.key);
+      if(roll<(frag ? .25 : .10))id=high?'recipeSecret':'recipeAncient';
+      else if(high && roll<(frag ? .35 : .15))id='recipeAncient';
+    }else if(roll<(frag ? .05 : .01)){
+      id=Object.keys(RecipeClueItems).find(key=>{
+        const band=RecipeClueItems[key];
+        return band.minRank<=cap && cap<=band.maxRank;
+      });
+    }
+    if(!id)return '';
+    const name=ITEMS[id].name,count=s.bag[id]??0;
+    if(count>=9999){
+      // A locked altar cannot hold pending rewards in a valid campaign.
+      if(!Fragments.unlocked(s))return '「'+name+'」は所持上限で入手できなかった。';
+      Fragments.state(s).pending.push({kind:'item',id,count:1});
+      return '「'+name+'」は調律台で受取待ち。';
+    }
+    s.bag[id]=count+1;
+    return '「'+name+'」を手に入れた！';
+  }
+  function readManual(s,id,preview=false){
+    const index=oldManuals.indexOf(id),count=s?.bag?.[id];
+    if((index<0&&!newManuals.includes(id))||!Number.isSafeInteger(count)||count<1)
+      return {ok:false,message:'道具の所持数を確認してください。'};
+    const cap=index>=0 ? secretRank+index : id==='recipeAncient' ? secretRank-1 : BattleData.RANKS.length-1;
+    const eligible=pool(s,'chest',cap);
+    const choices=id==='recipeSecret' ? eligible.filter(k=>SPECIES[book.get(k)[2]].rank>=secretRank) : eligible;
+    if(!choices.length)return {ok:false,message:'今は発見できるレシピがありません。'};
+    if(preview)return {ok:true};
+    // One extra ticket per eligible B/A recipe, never an extra reward or RNG draw.
+    const tickets=id==='recipeAncient' ? choices.concat(choices.filter(k=>
+      SPECIES[book.get(k)[2]].rank>=BattleData.RANKS.indexOf('B'))) : choices;
+    if(!award(s,tickets,stream()))return {ok:false,message:'今は発見できるレシピがありません。'};
+    if(count===1)delete s.bag[id];else s.bag[id]--;
+    const [a,b,child]=book.get(s.discoveredSpecialRecipes[s.discoveredSpecialRecipes.length-1]);
+    return {ok:true,message:'新しい特殊配合レシピを発見！　'+SPECIES[a].name+' × '+SPECIES[b].name+' → '+SPECIES[child].name};
   }
   function giants(chart){
     return chart&&!chart.tutorial&&chart.rank>=3&&chart.rank<=7 ?
@@ -81,13 +138,15 @@ window.RecipeDiscovery=(()=>{
   function openShadow(s,chart,id){
     if(!chart?.claimed||!giants(chart).includes(id))return null;
     const b=BattleCore.create(s,{kind:'boss',name:'謎の巨大な気配',firstClear:false,
+      dungeonId:FragmentDungeon.forRecord(chart).sourceId,floorNumber:chart.floors,
       enemies:[{species:id,lv:chart.level,scale:1}]},SessionRandom.fresh());
     if(b)b.shadowChart=chart.id;
     return b;
   }
   function validShadow(s,b){
     const c=Fragments.find(s,b.shadowChart);
-    return !!c?.claimed&&b.kind==='boss'&&b.firstClear===false&&b.dungeonId===undefined&&
+    return !!c?.claimed&&b.kind==='boss'&&b.firstClear===false&&
+      (b.dungeonId===undefined || (b.dungeonId===FragmentDungeon.forRecord(c).sourceId&&b.floorNumber===c.floors))&&
       !b.dungeonEvent&&b.shadowOffer===undefined&&b.enemies?.length===1&&
       giants(c).includes(b.enemies[0]?.species)&&b.enemies[0].lv===c.level;
   }
@@ -95,7 +154,13 @@ window.RecipeDiscovery=(()=>{
     const b=save.battle;
     if(!b)return true;
     if(b.recipeSettled!==undefined&&(b.recipeSettled!==true||b.outcome!=='win'))return false;
-    if(b.shadowChart!==undefined&&(save.world.area!=='town'||!validShadow(s,b)))return false;
+    if(b.shadowChart!==undefined){
+      // Only legacy R39-2 checkpoints have no dungeon ID and start in town.
+      if(!validShadow(s,b))return false;
+      if(b.dungeonId===undefined){
+        if(save.world.area!=='town')return false;
+      }else if(save.world.area!=='mine'||save.mine?.dungeonId!==b.shadowChart||save.world.floorNumber!==b.floorNumber)return false;
+    }
     if(b.shadowOffer!==undefined){
       const chart=Fragments.find(s,save.mine?.dungeonId);
       if(b.kind!=='boss'||!b.recipeSettled||b.firstClear!==false||!chart?.claimed||
@@ -151,5 +216,5 @@ window.RecipeDiscovery=(()=>{
     }
     return count>1?'新しい特殊配合レシピを'+count+'組発見！':count?notice:'';
   }
-  return Object.freeze({restore,needsProtection,pool,chest,repeat,victory,openShadow,validShadow,validCheckpoint,giants});
+  return Object.freeze({restore,needsProtection,saveFormat,pool,chest,readManual,repeat,victory,openShadow,validShadow,validCheckpoint,giants});
 })();

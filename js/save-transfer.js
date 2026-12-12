@@ -20,12 +20,13 @@
   }
   // The exploration loader can relocate a malformed position to the spawn.
   // Validate file imports against the actual room layout before replacing saves.
-  function importableWorld(world, area, dungeonEngine, context) {
+  function importableWorld(world, area, dungeonEngine, context, requireGuardian=false) {
     if (!validWorld(world,area) || (area === 'town' && world.floorNumber !== 1) ||
         (area === 'mine' && (!dungeonEngine || world.floorNumber > dungeonEngine.floorLimit(world.lootLayout ?? 1)))) return false;
     const maps = area === 'town' ? FixedMaps : area === 'mine' ? dungeonEngine : Dungeon;
     const floor = area === 'town' ? maps.create() : maps.generate(world.seed,world.floorNumber,world.lootLayout ?? 1,context);
     const room = floor.rooms[world.roomId];
+    if (requireGuardian && !dungeonEngine?.atGuardian?.({area,room,player:world.player})) return false;
     const position = area === 'town' ? FixedMaps.restorePosition(room,world.player) : world.player;
     return Boolean(room && maps.isWalkable(room,position.x,position.y) &&
       (!world.visited || world.visited.every(id => Boolean(floor.rooms[id]))));
@@ -50,11 +51,13 @@
     if (area === 'town' ? value.mine != null :
         !DungeonRoutes.validRun(value.mine,value.world,story) || !importableWorld(value.mine.returnWorld,'town') ||
         !DungeonRoutes.validEventCheckpoint(value.mine,value.world,value.battle)) return null;
-    if (!importableWorld(value.world,area,engine,{run:value.mine,story,resume:true})) return null;
+    const shadow=value.battle?.shadowChart!==undefined;
+    if (!importableWorld(value.world,area,engine,{run:value.mine,story,resume:true},area==='mine' && shadow)) return null;
     const result = {...copy(value),story};
     if (value.battle != null) {
       if(!RecipeDiscovery.validCheckpoint(value,story))return null;
-      const townBattle=value.battle.shadowChart!==undefined || value.battle.kind==='arena' || value.battle.kind==='training' && window.TrainingGround?.atWorld(value.world);
+      const townBattle=(shadow && value.battle.dungeonId===undefined) || value.battle.kind==='arena' ||
+        value.battle.kind==='training' && window.TrainingGround?.atWorld(value.world);
       if ((area === 'town') !== Boolean(townBattle)) return null;
       if(area==='mine' && !DungeonRoutes.validBattle(value.mine,value.world,value.battle,story))return null;
       result.battle = restoreBattle(value.battle,story);
@@ -88,8 +91,8 @@
     // Optional slots not present on this device are omitted from the transfer.
     const present = Object.fromEntries(Object.entries(records).filter(([,v]) => v != null));
     const validRecords=normalizedRecords(present);
-    const enhanced=Object.values(validRecords).some(slot=>RecipeDiscovery.needsProtection(slot.data??slot));
-    return JSON.stringify({format,version:enhanced?2:1,records:validRecords});
+    const version=Math.max(...Object.values(validRecords).map(slot=>RecipeDiscovery.saveFormat(slot.data??slot)));
+    return JSON.stringify({format,version,records:validRecords});
   }
   function parse(text, campaignValidator) {
     if (typeof text !== 'string') throw Error('セーブファイルを読み込めません。');
@@ -98,7 +101,7 @@
     catch {throw Error('JSON形式のセーブファイルを選んでください。');}
     if (!record(data)) throw Error('星脈2のセーブ形式を確認してください。');
     if (Object.hasOwn(data,'format')) {
-      if (data.format !== format || ![1,2].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
+      if (data.format !== format || ![1,2,3,4].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
       const records=data.records;
       if(!record(records) || Object.keys(records).some(id=>!Object.hasOwn(keys,id)))throw Error('この形式のセーブ枠を読み込めません。');
       const main=Object.fromEntries(Object.entries(records).filter(([id])=>id==='campaign'||id==='manualCampaign'));
