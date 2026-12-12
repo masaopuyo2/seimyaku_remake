@@ -57,6 +57,63 @@
     return routes[0];
   }
 
+  // In the standalone edition the CSS already contains the image. In the
+  // split edition start the shared request at reception, before the first wave.
+  let arenaImage=null;
+  async function arenaUrl(src) {
+    const signal=window.AbortSignal?.timeout?.(16000);
+    const response=await fetch(src,{signal});
+    if(!response.ok)throw Error('Arena background unavailable');
+    // A second CSS request can miss even a successfully decoded image when
+    // HTTP caching is disabled. Retain just this small PNG for this document.
+    const url=URL.createObjectURL(await response.blob());
+    try {
+      const image=new Image();
+      image.src=url;
+      await image.decode();
+      return url;
+    } catch(error) {
+      URL.revokeObjectURL(url);
+      throw error;
+    }
+  }
+  function prepareArena() {
+    if(arenaImage)return arenaImage;
+    const sheet=document.querySelector('link[href="css/battle.css"]');
+    if(!sheet || location.protocol==='file:' || !window.fetch ||
+       !URL.createObjectURL || !HTMLImageElement.prototype.decode)return null;
+    const src=new URL('../assets/battle/arena-g.png',sheet.href).href;
+    arenaImage=new Promise(resolve=>{
+      let finished=false,retried=false,failures=0;
+      function request(retry) {
+        arenaUrl(retry ? src+'?retry=1' : src).then(url=>{
+          if(finished){URL.revokeObjectURL(url);return;}
+          finished=true;
+          clearTimeout(timer);
+          resolve(url);
+        },()=>{
+          if(finished)return;
+          window.SeimyakuDiagnostics?.note('arena-image-error');
+          if(++failures===2)resolve(null);
+          else again();
+        });
+      }
+      function again() {
+        if(finished||retried)return;
+        retried=true;
+        clearTimeout(timer);
+        window.SeimyakuDiagnostics?.note('arena-image-retry');
+        request(true);
+      }
+      const timer=setTimeout(again,2000);
+      request(false);
+    }).then(image=>{
+      if(!image)arenaImage=null;
+      return image;
+    });
+    return arenaImage;
+  }
+
   const loads=new Map();
   function loadPainting(art) {
     if(!loads.has(art)){
@@ -66,7 +123,11 @@
         if(!src){resolve(null);return;}
         const image=new Image();
         image.onload=()=>resolve(image);
-        image.onerror=()=>resolve(null);
+        image.onerror=()=>{
+          loads.delete(art);
+          window.SeimyakuDiagnostics?.note('battle-image-error');
+          resolve(null);
+        };
         image.src=src;
       }));
     }
@@ -245,7 +306,19 @@
     const scene=resolve(battle,location);
     field.dataset.battleBackground=scene.id;
     field.dataset.battleEnvironment=scene.theme;
-    if(scene.art==='arena'){field.dataset.scene='arena';return scene;}
+    if(scene.art==='arena'){
+      field.dataset.scene='arena';
+      const prepared=prepareArena();
+      if(prepared){
+        field.style.backgroundImage='none';
+        prepared.then(url=>{
+          if(url && field.isConnected && field.dataset.scene==='arena'){
+            field.style.backgroundImage='url("'+url+'")';
+          }
+        });
+      }
+      return scene;
+    }
     if(scene.art==='mine')return scene;
     const layer=document.createElement('div');
     layer.className='bf-backdrop';
@@ -271,5 +344,5 @@
     }
     return scene;
   }
-  window.BattleBackgrounds=Object.freeze({apply,resolve,catalog});
+  window.BattleBackgrounds=Object.freeze({apply,resolve,catalog,prepareArena});
 })();

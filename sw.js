@@ -118,16 +118,22 @@ self.addEventListener('fetch', event => {
   })());
 });
 
+// The marker also remembers that this installation opted into offline updates.
+// Keep it across a partial eviction, but never treat it as proof of completeness.
+async function hasAllResources(cache) {
+  const cached = new Set((await cache.keys()).map(request => request.url));
+  for (const url of resources.keys()) if (!cached.has(url)) return false;
+  return true;
+}
+
 async function prepare(cache, offset) {
   const urls = [...resources.keys()];
   if (!Number.isInteger(offset) || offset < 0 || offset >= urls.length) throw Error('保存位置が無効です');
   const end = Math.min(offset + 36, urls.length);
   await fill(cache,urls.slice(offset,end));
-  if (end === urls.length) {
-    const cached = new Set((await cache.keys()).map(request=>request.url));
-    if (urls.every(url=>cached.has(url))) await cache.put(readyKey,new Response(OFFLINE_RELEASE));
-  }
-  return {next:end, total:urls.length, ready:!!await cache.match(readyKey)};
+  const ready = end === urls.length && await hasAllResources(cache);
+  if (ready) await cache.put(readyKey,new Response(OFFLINE_RELEASE));
+  return {next:end, total:urls.length, ready};
 }
 
 self.addEventListener('message', event => {
@@ -137,7 +143,8 @@ self.addEventListener('message', event => {
     try {
       const cache = await caches.open(cacheName);
       if (event.data?.type === 'offline-status') {
-        port.postMessage({ready:!!await cache.match(readyKey),total:resources.size,bytes:OFFLINE_BYTES});
+        const ready = !!await cache.match(readyKey) && await hasAllResources(cache);
+        port.postMessage({ready,total:resources.size,bytes:OFFLINE_BYTES});
       } else if (event.data?.type === 'offline-batch') {
         port.postMessage(await prepare(cache,event.data.offset));
       }

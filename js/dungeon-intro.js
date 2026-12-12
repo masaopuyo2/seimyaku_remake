@@ -39,7 +39,22 @@
     try {card.showModal();} catch {retire();return Promise.resolve();}
     return new Promise(resolve=>{
       const timer=setTimeout(()=>card.close(),duration);
-      card.addEventListener('close',()=>{clearTimeout(timer);retire();resolve();},{once:true});
+      // Opacity alone does not dismiss a modal. Only retire this instance
+      // when its fade has ended and the normal close is overdue.
+      let guard=null;
+      const faded=event=>{
+        if(event.target!==card || event.pseudoElement || event.animationName!=='dungeon-reveal' || guard!==null)return;
+        guard=setTimeout(()=>{
+          if(!card.open || getComputedStyle(card).opacity!=='0')return;
+          window.SeimyakuDiagnostics?.note('intro-overdue');
+          card.close();
+        },250);
+      };
+      card.addEventListener('animationend',faded);
+      card.addEventListener('close',()=>{
+        card.removeEventListener('animationend',faded);
+        clearTimeout(timer);clearTimeout(guard);retire();resolve();
+      },{once:true});
     });
   }
 

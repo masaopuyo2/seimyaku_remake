@@ -113,7 +113,8 @@
       this.mapSystem.prepareArt(()=>{
         if (this.floor===floor && this.roomImages.size) {
           this.roomImages.clear();
-          this.draw();
+          if(this.handlers.onArtReady)this.emit('onArtReady');
+          else this.draw();
         }
       });
     }
@@ -450,15 +451,35 @@
       }
     }
 
+    // Invalidate only render surfaces. Never regenerate the map, loot or actors.
+    invalidatePaint() {
+      this.roomImages.clear();
+      window.HeroArt.invalidateWalk(this.canvas);
+    }
+
     imageFor(room) {
       let image = this.roomImages.get(room.id);
-      if (!image) {
+      const width = room.w * TILE, height = room.h * TILE;
+      const previous = image?.getContext('2d');
+      // A reset 2D context returns to smoothing=true, even when its dimensions
+      // are unchanged. This check requires no synchronous pixel readback.
+      if (!previous || image.width !== width || image.height !== height ||
+          previous.imageSmoothingEnabled || previous.isContextLost?.()) {
         image = document.createElement('canvas');
-        image.width = room.w * TILE;
-        image.height = room.h * TILE;
+        image.width = width;
+        image.height = height;
         const ctx = image.getContext('2d');
+        if (!ctx || ctx.isContextLost?.()) throw new Error('Room canvas unavailable');
         ctx.imageSmoothingEnabled = false;
         if (!this.emit('drawDungeonRoom',ctx,room)) this.art.drawRoom(ctx, room, this.floorNumber);
+        if (ctx.isContextLost?.()) throw new Error('Room canvas lost');
+        const discard = () => {
+          if (this.roomImages.get(room.id) !== image) return;
+          this.roomImages.delete(room.id);
+          this.canvas.dispatchEvent(new Event('seimyaku-redraw'));
+        };
+        image.addEventListener('contextlost',discard,{once:true});
+        image.addEventListener('contextrestored',discard,{once:true});
         this.roomImages.set(room.id, image);
       }
       return image;

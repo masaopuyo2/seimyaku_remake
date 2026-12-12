@@ -109,6 +109,8 @@ window.HeroArt = (() => {
     const cv=document.createElement('canvas');
     cv.width=18; cv.height=23;
     const p=cv.getContext('2d');
+    if(!p || p.isContextLost?.()) throw new Error('Walker canvas unavailable');
+    p.imageSmoothingEnabled=false;
     const face=direction==='left'?'right':direction;
     if(direction==='left') { p.translate(18,0); p.scale(-1,1); }
     const side=face==='right';
@@ -153,15 +155,35 @@ window.HeroArt = (() => {
     }
     const reversedPony=isGirl && face==='up';
     bitmap(p,heads[gender][face],reversedPony?17:0,bob,reversedPony);
+    if(p.isContextLost?.()) throw new Error('Walker canvas lost');
     return cv;
   }
 
-  const walkers=new Map();
+  // Don't keep a discarded exploration canvas alive through a sprite listener.
+  const walkers=new WeakMap();
+  function invalidateWalk(canvas) { walkers.delete(canvas); }
   function drawWalk(ctx,gender,direction,frame,x,y) {
     const phase=((Math.floor(frame)%3)+3)%3;
     const key=gender+'/'+direction+'/'+phase;
-    if(!walkers.has(key)) walkers.set(key,makeWalk(gender,direction,phase));
-    ctx.drawImage(walkers.get(key),Math.round(x)-9,Math.round(y)-23);
+    const owner=ctx.canvas;
+    let cache=walkers.get(owner);
+    if(!cache) walkers.set(owner,cache=new Map());
+    let image=cache.get(key);
+    const previous=image?.getContext('2d');
+    // As for the room surface, reset restores smoothing=true.
+    if(!previous || image.width!==18 || image.height!==23 ||
+       previous.imageSmoothingEnabled || previous.isContextLost?.()) {
+      image=makeWalk(gender,direction,phase);
+      const discard=()=>{
+        if(walkers.get(owner)!==cache || cache.get(key)!==image)return;
+        cache.delete(key);
+        owner.dispatchEvent(new Event('seimyaku-redraw'));
+      };
+      image.addEventListener('contextlost',discard,{once:true});
+      image.addEventListener('contextrestored',discard,{once:true});
+      cache.set(key,image);
+    }
+    ctx.drawImage(image,Math.round(x)-9,Math.round(y)-23);
   }
-  return Object.freeze({drawWalk,walkWidth:18,walkHeight:23});
+  return Object.freeze({drawWalk,invalidateWalk,walkWidth:18,walkHeight:23});
 })();

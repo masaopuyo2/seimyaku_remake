@@ -79,6 +79,15 @@ window.AdventureMusic = (() => {
     return promise;
   }
 
+  function prepareArena() {
+    const mix=GameSound.settings;
+    if(!visible() || mix.muted || !mix.master || !mix.bgm)return;
+    const spec=catalog('arena',selectedMode),channel=GameSound.musicChannel();
+    if(!spec || !channel)return;
+    // Use the existing two-song cache. No playback or audio unlock at the desk.
+    score(channel.context,spec).catch(()=>window.SeimyakuDiagnostics?.note('arena-music-preload-error'));
+  }
+
   function position(clip) {
     const elapsed=clip.startAt+Math.max(0,clip.context.currentTime-clip.started);
     return elapsed<clip.loopEnd ? elapsed : clip.loopStart+(elapsed-clip.loopEnd)%(clip.loopEnd-clip.loopStart);
@@ -99,6 +108,7 @@ window.AdventureMusic = (() => {
 
   function halt({immediate=false,remember=false}={}) {
     if (remember && ticket && !recorded && !classicId && ticket.startAt>0) saved.set(ticket.id,ticket.startAt);
+    if (ticket?.fallback) clearTimeout(ticket.fallback);
     ticket=null;
     stopRetiring();
     if (classicId) {
@@ -128,6 +138,7 @@ window.AdventureMusic = (() => {
     stopRetiring();
     // Clear a faded classic voice before connecting the next source.
     classic?.stop(true);
+    classicId=null;
     const {context,output}=channel;
     const source=context.createBufferSource(),gain=context.createGain();
     source.buffer=track.buffer;
@@ -181,7 +192,17 @@ window.AdventureMusic = (() => {
       if (recorded || classicId) halt({immediate:true});
       const request={id,edition:selectedMode,context,startAt:saved.get(id) ?? 0};
       ticket=request;
+      // A pending download or decode is not a rejection. Use the existing
+      // classic score while waiting, only for the current audible scene.
+      if(id==='arena')request.fallback=setTimeout(()=>{
+        if(ticket!==request || !visible() || context.state!=='running' ||
+           target()!==id || selectedMode!==request.edition)return;
+        window.SeimyakuDiagnostics?.note('arena-music-wait');
+        try { playClassic(channel,id,true); }
+        catch { window.SeimyakuDiagnostics?.note('arena-music-error'); }
+      },800);
       score(context,specification).then(track=>{
+        if(request.fallback)clearTimeout(request.fallback);
         if (ticket!==request) return;
         if (!visible() || context.state!=='running' || target()!==id || selectedMode!==request.edition) {
           ticket=null;
@@ -191,7 +212,9 @@ window.AdventureMusic = (() => {
         if (ticket===request) ticket=null;
         saved.delete(id);
       }).catch(()=>{
+        if(request.fallback)clearTimeout(request.fallback);
         if (ticket!==request) return;
+        if(id==='arena')window.SeimyakuDiagnostics?.note('arena-music-error');
         ticket=null;
         failedId=id;
         sync();
@@ -242,7 +265,7 @@ window.AdventureMusic = (() => {
   window.addEventListener('pageshow',()=>{ pageHidden=false; sync(); });
 
   return Object.freeze({
-    setScene,
+    setScene,prepareArena,
     get status() {
       const current=recorded?.id ?? classicId ?? ticket?.id ?? null;
       const specification=catalog(target(),selectedMode) ?? catalog(target(),'remaster');

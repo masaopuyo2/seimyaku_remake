@@ -52,6 +52,7 @@
   }
   function staleDisk(key) {return key===campaignKey && Boolean(saveBlocked || saveAction);}
   function saveWarning(message,locked=false) {
+    diag.note('save-rejected',Number(locked));
     goodStorage=false;
     if(locked){saveBlocked=message;pendingSave=null;}
     el('saveStatus').textContent='保存停止';
@@ -76,9 +77,11 @@
       while(pendingSave && !saveBlocked){
         const {raw,data,elapsed}=pendingSave;pendingSave=null;
         try {
+          const begun=performance.now();diag.note('save-start');
           const entry=await vault.save(raw,data,head,elapsed,legacyTime);
-          campaign=JSON.parse(raw);saved(entry);
+          campaign=JSON.parse(raw);saved(entry);diag.note('save-end',performance.now()-begun);
         } catch(error){
+          diag.fault('save-error',error,10);
           const locked=error.message===CampaignVault.stale || error.message===CampaignVault.incompatible;
           saveWarning(locked?error.message:CampaignVault.storageError,locked);
           break;
@@ -96,11 +99,11 @@
       (before.fragments?.nextPieceId??0)<=(next.fragments?.nextPieceId??0);
   }
   function persist() {
-    if ((!isPlaying() && screen !== 'battleScreen') || loading || !game.floor || !saveReady || saveAction || saveBlocked || !vault)return;
+    if (stopped || (!isPlaying() && screen !== 'battleScreen') || loading || !game.floor || !saveReady || saveAction || saveBlocked || !vault)return;
     tickPlay();
-    const world=game.snapshot();
-    if(!story || !['town','mine'].includes(world.area)){saveWarning(CampaignVault.corrupt,true);return;}
     try {
+      const world=game.snapshot();
+      if(!story || !['town','mine'].includes(world.area)){saveWarning(CampaignVault.corrupt,true);return;}
       const value={version:2,world,story,mine,battle};
       let raw=JSON.stringify(value);
       if(!pendingSave && !saveTask && head?.raw===raw && playMs-(head?.playMs??0)<60000 && goodStorage)return;
@@ -110,7 +113,7 @@
       raw=JSON.stringify(value);
       pendingSave={raw,data,elapsed:playMs};
       return flushSave();
-    } catch {saveWarning(CampaignVault.corrupt,true);}
+    } catch(error) {diag.fault('save-error',error,10);saveWarning(CampaignVault.corrupt,true);}
   }
   function labelSound() {
     const b = el('sound'), on = GameSound.enabled;
@@ -127,6 +130,7 @@
     return template.cloneNode(false);
   }
   function setScreen(id) {
+    diag.note('transition',screens.indexOf(id));
     tickPlay();screen = id;tickPlay();for(const s of screens) el(s).hidden=s!==id;
     document.body.classList.toggle('playing',isPlaying()); window.scrollTo(0,0);
     syncMusic();
@@ -570,6 +574,8 @@
     return game.area==='town' && game.room?.key==='arenaInterior' && game.interaction()?.id==='arena';
   }
   function arenaDesk() {
+    window.BattleBackgrounds?.prepareArena?.();
+    window.AdventureMusic?.prepareArena?.();
     const owner=story;
     const list=textNode('div','','arena-rank-list');
     list.setAttribute('role','group');list.setAttribute('aria-label','格闘場ランク');
@@ -880,7 +886,7 @@
   function returnToField(notice) {
     setScreen('gameScreen');
     lastTime=null;redraw=true;mapSignature='';
-    resetInputs();syncDialogue();viewport();game.draw();persist();schedule();
+    resetInputs();syncDialogue();viewport();paintField();persist();schedule();
     showStepNotices(notice);
     el('gameCanvas').focus({preventScroll:true});
   }
@@ -1190,13 +1196,14 @@
       if(story && ['dungeonGate','synthesis'].includes(point.id) && Story.objectiveStep(story).point===point.id)return 'guide';
       return null;
     },
-    onRoom:g=>{showHeld(g.held);say('room');},onStairs:dungeonStairs,
+    onArtReady:()=>{redraw=true;schedule();},
+    onRoom:g=>{if(inFrame)stage=5;showHeld(g.held);say('room');},onStairs:dungeonStairs,
     dungeonNpc:(g,room)=>{
       const actor=DungeonEvents.masterActor(room,mine,g.floorNumber,patrolTick(),g.player);
       return actor && {...actor,frame:patrolTick()%3};
     },
     dungeonInteraction:g=>DungeonEvents.interaction(g,mine,patrolTick()),
-    onDungeonPatrol:()=>{hud();},
+    onDungeonPatrol:()=>{if(inFrame)stage=9;hud();},
     drawDungeonRoom:(g,ctx,room)=>{
       if(g.area!=='mine')return false;
       if(room.mineMark?.id==='mineBoss'){
@@ -1209,14 +1216,17 @@
       return DungeonEventArt.drawRoom(ctx,room,g.floorNumber,room.event?.kind);
     },
     onStep:g=>{
+      if(inFrame)stage=6;
       if(!mine || !isPlaying() || loading || locked())return;
       if(!staleDisk(campaignKey))Eggs.advance(story);
       if(inObservationHall())return;
       const lastPurifiedStep=mine.purifySteps===1;
+      if(inFrame)stage=7;
       const found=lootActive() && !staleDisk(campaignKey) ? FieldLoot.pickup(mine,g,story) : null;
       const trap=DungeonEvents.stepped(g,mine);
       const quiet=trap || ['treasure','ancient'].includes(eventSite()?.kind);
       if(quiet)countQuietStep(g);
+      if(inFrame)stage=8;
       const encounter=quiet?null:activeDungeon()?.engine.onStep(mine,g,story);
       if(found){
         if(found.amount)FieldLoot.spark(g.room,found.site);
@@ -1252,25 +1262,176 @@
       }
       if(isPlaying())showStepNotices();
     },
-    onChange:()=>{if(!loading){if(isPlaying())showStepNotices();hud();persist();}}
+    onChange:()=>{if(inFrame)stage=9;if(!loading){if(isPlaying())showStepNotices();hud();persist();}}
   });
   window.seimyakuGame=game;window.SeimyakuSession=Object.freeze({get story(){return story;},get battle(){return battle;},get mine(){return mine;}});
+  // Only request the next frame in one place. No catch-up movement on resume.
+  let away=false, lost=false, stopped=false, inFrame=false, retryPaint=false;
+  let stage=0, faultCount=0, faultStart=0, cacheBurst=0, cacheStart=0, cachePending=false, emptySize=false;
+  const diag=window.startFieldDiagnostics?.(()=>({
+    screen,hidden:document.hidden,away,framePending:frame!==null,inFrame,
+    motion:['slide','walk'].includes(game.motion?.kind)?game.motion.kind:null,script:!!game.script,pressed:!!game.held,
+    paused:game.paused,modal:modal.open,cinematic,loading,locked:locked(),stopped,
+    exploring:game.area==='mine',inBattle:!!battle,stage,
+    saving:!!saveTask||saveAction,queued:!!pendingSave,saveBlocked:!!saveBlocked,
+    width:game.canvas.width,height:game.canvas.height,
+    boxWidth:game.canvas.clientWidth,boxHeight:game.canvas.clientHeight,
+    lost:lost||!!game.ctx?.isContextLost?.(),redraw
+  })) || {note(){},fault(){},frame(){},painted(){},snapshot(){return null;}};
+  function downloadDiagnostics(){
+    try {
+      const data=diag.snapshot();
+      if(!data)throw Error();
+      exportFile(JSON.stringify(data,null,2),'Seimyaku2-diagnostics-'+Date.now()+'.json');
+    } catch {
+      const button=el('downloadDiagnostics');
+      if(button)button.textContent='診断記録を保存できませんでした';
+    }
+  }
+  const diagnosticsButton=()=>({id:'downloadDiagnostics',label:'診断記録を保存',stay:true,run:downloadDiagnostics});
+  function stopFrame(){
+    if(frame!==null)cancelAnimationFrame(frame);
+    frame=null;lastTime=null;
+  }
+  function schedule(){
+    if(frame===null && !inFrame && isPlaying() && !stopped && !lost && !away && !document.hidden)
+      frame=requestAnimationFrame(animate);
+  }
+  function stopField(error,phase){
+    if(stopped)return;
+    stopped=true;
+    stopFrame();resetInputs();game.setPaused(true);
+    diag.fault('safe-stop',error,phase);
+    // Never commit or automatically repeat an interrupted step.
+    sheet('fieldRecovery','探索を中断しました','SYSTEM',[
+      textNode('p','処理中にエラーが発生しました。以降の自動保存を止めています。開き直すと、最後に保存できた記録から再開できます。'),
+      textNode('p','診断記録にはセーブデータを含みません。自動送信はありません。','kbd-note')
+    ],[diagnosticsButton(),{id:'reopenGame',label:'ゲームを開き直す',primary:true,stay:true,run:()=>location.reload()}]);
+    el('modalX').hidden=true;
+  }
+  function allowRecovery(){
+    const now=performance.now();
+    if(!faultCount || now-faultStart>10000){faultStart=now;faultCount=0;}
+    return ++faultCount<=2;
+  }
+  function reportFieldError(error){
+    if(typeof window.reportError==='function')window.reportError(error);
+    else console.error(error);
+  }
+  function paintField(fromFrame=false){
+    if(stopped || lost || !game.floor || (retryPaint && !fromFrame))return;
+    try {
+      if(game.ctx?.isContextLost?.()){surfaceLost();return;}
+      if(retryPaint){
+        game.invalidatePaint();
+        game.canvas.width=game.canvas.width;
+      }
+      cachePending=false;
+      game.draw();
+      diag.painted();
+      if(retryPaint)showToast('マップの描画エラーから復帰しました。');
+      retryPaint=false;
+    } catch(error) {
+      diag.fault('paint-fault',error,3);
+      redraw=retryPaint=true;lastTime=null;
+      if(!allowRecovery())stopField(error,3);
+      else schedule();
+      reportFieldError(error);
+    }
+  }
   function viewport(){
-    if(!isPlaying())return;const box=el('gameCanvas').parentElement.getBoundingClientRect();if(box.width<4||box.height<4)return;
+    if(!isPlaying() || stopped || lost)return;
+    const box=game.canvas.parentElement.getBoundingClientRect();
+    if(box.width<4 || box.height<4)return;
     const compact=window.matchMedia('(max-width:720px) and (orientation:portrait)').matches;
     const scale=Math.max(box.width/(compact?192:272),box.height/(compact?207:192));
-    const c=el('gameCanvas'),w=Math.max(48,Math.round(box.width/scale)),h=Math.max(40,Math.round(box.height/scale));
-    if(c.width!==w || c.height!==h){c.width=w;c.height=h;redraw=true;}if(game.floor) game.draw();
+    const c=game.canvas,w=Math.max(48,Math.round(box.width/scale)),h=Math.max(40,Math.round(box.height/scale));
+    if(c.width!==w || c.height!==h){c.width=w;c.height=h;redraw=true;diag.note('canvas-size');}
+    paintField();
   }
-  const observer=new ResizeObserver(viewport);observer.observe(el('gameCanvas').parentElement);
-  function animate(t){frame=null;if(!isPlaying() || document.hidden)return;maybeShowHatch();const moving=game.motion;game.update(lastTime==null?0:t-lastTime);lastTime=t;
-    const nextLootFrame=lootActive()?FieldLoot.animationStamp(game.room,mine,t):0;
-    if(redraw||moving||game.motion||nextLootFrame!==lootFrame){game.draw();redraw=false;}
-    lootFrame=nextLootFrame;frame=requestAnimationFrame(animate);}
-  function schedule(){if(isPlaying()&&frame==null&&!document.hidden){lastTime=null;frame=requestAnimationFrame(animate);}}
+  const observer=new ResizeObserver(viewport);observer.observe(game.canvas.parentElement);
+  function animate(t){
+    frame=null;
+    if(!isPlaying() || document.hidden || away || stopped || lost)return;
+    inFrame=true;
+    let player,x,y,idle=false;
+    try {
+      const motion=game.motion;
+      player=game.player;x=player.x;y=player.y;
+      idle=!motion && !game.held && !game.pending && !game.script && !cinematic;
+      if(!game.canvas.width || !game.canvas.height){
+        if(!emptySize){emptySize=true;viewport();}
+        if(!game.canvas.width || !game.canvas.height || stopped || lost){lastTime=null;return;}
+      }
+      emptySize=false;
+      const dt=lastTime==null?0:t-lastTime;
+      if(dt>1500)diag.note('frame-gap',dt);
+      lastTime=t;
+      // Retry the paint alone. A completed step must never be executed twice.
+      if(!retryPaint){
+        stage=1;maybeShowHatch();
+        stage=2;game.update(dt);
+      }
+      if(!isPlaying() || away || document.hidden)return;
+      stage=4;
+      const next=lootActive()?FieldLoot.animationStamp(game.room,mine,t):0;
+      if(redraw || motion || game.motion || next!==lootFrame || retryPaint){
+        stage=3;redraw=false;paintField(true);
+      }
+      lootFrame=next;
+      if(!retryPaint && !lost && !stopped)diag.frame();
+    } catch(error) {
+      diag.fault('update-fault',error,stage);
+      lastTime=null;redraw=true;
+      // Known read-only work, or a failed idle tick before any arrival hook.
+      const safe=stage===4 || (stage===2 && idle && game.player===player &&
+        player.x===x && player.y===y && !game.motion && !game.script && !battle && isPlaying());
+      if(!safe || !allowRecovery())stopField(error,stage);
+      else showToast('探索の更新でエラーが発生しました。再試行します。');
+      reportFieldError(error);
+    } finally {
+      stage=0;inFrame=false;schedule();
+    }
+  }
+  function surfaceLost(){
+    if(lost)return;
+    lost=true;redraw=true;stopFrame();resetInputs();
+    diag.note('canvas-lost');
+    if(isPlaying())showToast('マップの描画が中断されました。復帰を待っています。');
+  }
+  function restoreField(){
+    if(stopped || away || document.hidden)return;
+    if(game.ctx?.isContextLost?.()){surfaceLost();return;}
+    lost=false;lastTime=null;redraw=true;
+    game.invalidatePaint();
+    if(isPlaying()){viewport();schedule();}
+  }
+  game.canvas.addEventListener('contextlost',surfaceLost);
+  game.canvas.addEventListener('contextrestored',()=>{diag.note('canvas-restored');restoreField();});
+  game.canvas.addEventListener('seimyaku-redraw',()=>{
+    if(!isPlaying() || stopped || document.hidden || lost || away || cachePending)return;
+    cachePending=true;
+    diag.note('cache-lost');
+    const now=performance.now();
+    if(now-cacheStart>2000){cacheStart=now;cacheBurst=0;}
+    if(++cacheBurst>12){stopField(Error('Repeated surface loss'),3);return;}
+    redraw=true;schedule();
+  });
+  function suspendField(){
+    stopFrame();resetInputs();persist();
+  }
+  window.addEventListener('pagehide',()=>{away=true;diag.note('pagehide');suspendField();});
+  window.addEventListener('pageshow',e=>{
+    away=false;diag.note('pageshow',Number(e.persisted));restoreField();
+  });
+  document.addEventListener('visibilitychange',()=>{
+    tickPlay();diag.note(document.hidden?'hidden':'visible');
+    if(document.hidden)suspendField();else restoreField();
+  });
+
   function syncDialogue() {
     const view=current();el('dialogue').hidden=!view||cinematic; syncPause();hud();
-    if(!view || cinematic){game.draw();return;}
+    if(!view || cinematic){paintField();return;}
     el('floorToast').classList.remove('show');el('speaker').textContent=view.speaker;el('pageNumber').textContent=`${view.page+1} / ${view.count}`;el('dialogText').textContent=view.text;
     el('starterChoices').hidden=!view.choices;el('nextGlyph').hidden=Boolean(view.choices);
     const list=el('starterChoices');list.replaceChildren();
@@ -1279,7 +1440,7 @@
       const desc=document.createElement('span');desc.append(textNode('b',s.name),textNode('small',`${s.element}属性`));b.title=s.description;b.setAttribute('aria-label',`${s.name}、${s.element}属性。${s.description}`);b.append(starterImage(s.id),desc);
       b.onfocus=()=>highlightChoice(i);
       b.onclick=e=>{e.stopPropagation();selectStarter(s.id);};list.append(b);
-    });game.draw();
+    });paintField();
   }
   function highlightChoice(index) {
     choiceIndex=index;
@@ -1320,6 +1481,7 @@
     el('starterNo').focus({preventScroll:true});
   }
   function act() {
+    if(stopped || lost)return;
     if(!isPlaying()||modal.open||cinematic)return;
     const view=current();
     if(view){if(view.choices){selectStarter(view.choices[choiceIndex].id);return;}
@@ -1376,7 +1538,7 @@
   function leave() {persist();resetInputs();sceneToken++;cinematic=false;finalePhase=null;starCaveFinaleMusic=false;DungeonFinale.dismiss();game.setPaused(true);if(frame!=null)cancelAnimationFrame(frame);frame=null;setScreen('startScreen');el('resume').focus({preventScroll:true});}
   function movementKey(e){if(keymap[e.key]&&e.key.startsWith('Arrow'))return e.key;if(keymap[e.code])return e.code;return {w:'KeyW',s:'KeyS',a:'KeyA',d:'KeyD'}[(e.key||'').toLowerCase()];}
   function updateHeld(){const a=[...held.values()];game.setDirection(a.at(-1)||null);showHeld(game.held);redraw=true;}
-  function press(id,dir){if(locked()||held.get(id)===dir)return;held.delete(id);held.set(id,dir);updateHeld();}
+  function press(id,dir){if(lost || stopped || locked()||held.get(id)===dir)return;held.delete(id);held.set(id,dir);updateHeld();}
   function release(id){if(held.delete(id)&&isPlaying())updateHeld();}
   window.addEventListener('keydown',e=>{
     if(finalePhase)return;
@@ -1398,11 +1560,11 @@
   for(const name of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(name,e=>release(e.pointerId));
   pad.addEventListener('touchstart',e=>{if(e.target.closest('[data-dir]'))e.preventDefault();},{passive:false});
   for(const name of ['contextmenu','selectstart','dragstart'])el('gameScreen').addEventListener(name,e=>e.preventDefault());
-  for(const b of all('.pad [data-dir]')) b.onclick=e=>{if(e.detail!==0)return;if(current()?.choices)changeChoice(b.dataset.dir);else if(!locked()){game.tapDirection(b.dataset.dir);redraw=true;}};
-  window.addEventListener('blur',resetInputs);window.addEventListener('pagehide',persist);
-  document.addEventListener('visibilitychange',()=>{tickPlay();if(document.hidden){resetInputs();persist();if(frame!=null)cancelAnimationFrame(frame);frame=null;}else schedule();});
+  for(const b of all('.pad [data-dir]')) b.onclick=e=>{if(e.detail!==0)return;if(current()?.choices)changeChoice(b.dataset.dir);else if(!lost&&!stopped&&!locked()){game.tapDirection(b.dataset.dir);redraw=true;}};
+  window.addEventListener('blur',resetInputs);
   setInterval(()=>{if(!document.hidden)persist();},60000);
   function sheet(id,title,kicker,body,buttons=[],back=null) {
+    if(stopped && id!=='fieldRecovery')return;
     const wasOpen=modal.open;
     if(wasOpen && modal.dataset.panel==='sound') SoundSettings.close();
     modal.dataset.panel=id;modalConfirm=null;modalBack=back;if(isPlaying()){resetInputs();game.setPaused(true);}
@@ -1830,15 +1992,15 @@
   async function writeCheckpoint(expected) {
     if(saveAction)return;
     if(saveBlocked){recordPage(saveBlocked);return;}
-    persist();saveAction=true;
+    persist();saveAction=true;diag.note('manual-start');
     try {
       await flushSave();
       if(saveBlocked || !goodStorage || !head)throw Error(saveBlocked || CampaignVault.storageError);
       const manualSlot=JSON.stringify({version:1,time:Date.now(),location:locationName(),data:JSON.parse(head.raw)});
       const result=await vault.replace({expected:head,expectedManual:expected,manualSlot,playMs,legacyTime});
-      protectedManual=result.manual;
+      protectedManual=result.manual;diag.note('manual-end');
       say('select');recordPage('手動セーブを記録しました。');
-    } catch(error){recordPage(saveMessage(error));}
+    } catch(error){diag.fault('manual-error',error,11);recordPage(saveMessage(error));}
     finally{saveAction=false;}
   }
   function requestSave(slot,expected) {
@@ -1865,7 +2027,7 @@
   }
   async function applyReplacement(options) {
     if(!vault || saveAction)return false;
-    saveAction=true;
+    saveAction=true;diag.note('restore-start');
     try {
       await flushSave();
       const output=await vault.replace({expected:head,expectedManual:protectedManual,legacyRaw:legacy?.campaign,...options});
@@ -1875,8 +2037,9 @@
         saveBlocked='';playMs=output.head.playMs;legacyTime=output.head.legacyTime;playTick=null;
         campaign=output.data;saved(output.head);
       }
-      return output;
-    } finally {saveAction=false;}
+      diag.note('restore-end');return output;
+    } catch(error){diag.fault('restore-error',error,12);throw error;}
+    finally {saveAction=false;}
   }
   function recoveryError(error,back) {
     sheet('recovery-error','セーブを復元できませんでした','SAVE',
@@ -2027,7 +2190,7 @@
   function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話・看板','相手や看板の隣でそちらを向き、中央の操作ボタン、Enter、Space。看板の前では「読む」と表示されます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。「現在の目的」の下に、次に通る出口が表示されます。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「つづきから」を選ぶと再開できます。']];
     const nodes=rows.map(([name,value])=>{const r=document.createElement('div');r.className='help-line';r.append(textNode('b',name),textNode('span',value));return r;});
     const back=fromSettings?settingsPage:null;
-    sheet('help','操作方法','FIELD GUIDE',nodes,back?[backButton(back)]:[{label:'閉じる',primary:true}],back);}
+    sheet('help','操作方法','FIELD GUIDE',nodes,[diagnosticsButton(),back?backButton(back):{label:'閉じる',primary:true}],back);}
   el('help').onclick=()=>help();el('mapButton').onclick=()=>mapSheet();el('menuButton').onclick=menu;
   el('observationDoorMenu').onclick=()=>openObservationDoors();
   fieldShortcuts[0].onclick=()=>{if(story && !locked())openInventory();};
@@ -2041,14 +2204,17 @@
     MenuCards.navigate(e);
   });
   el('modalX').onclick=()=>{
+    if(stopped)return;
     modalConfirm=null;
     if(modal.dataset.panel==='breed-training' && modalBack)modalBack();
     else modal.close();
   };
   modal.addEventListener('cancel',e=>{
+    if(stopped){e.preventDefault();return;}
     modalConfirm=null;if(modalBack && e.cancelable){e.preventDefault();modalBack();}
   });
   modal.addEventListener('close',()=>{
+    if(stopped){if(!modal.open)modal.showModal();return;}
     const actAfter=modalConfirm,previous=modal.dataset.panel;if(previous==='sound')SoundSettings.close();modalConfirm=null;modalBack=null;delete modal.dataset.panel;
     if(isPlaying()){syncPause();redraw=true;}
     if(previous==='shadowPrompt'){
