@@ -73,7 +73,7 @@
   }
 
   function randomDraw(battle) {
-    battle.rng = (battle.rng + 0x6D2B79F5) >>> 0;
+    battle.rng = (SessionRandom.take(battle) + 0x6D2B79F5) >>> 0;
     let x = battle.rng;
     x = Math.imul(x ^ (x >>> 15), x | 1);
     x ^= x + Math.imul(x ^ (x >>> 7), x | 61);

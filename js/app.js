@@ -428,7 +428,8 @@
     if (!state || state!==eventState() || battle || !mine ||
         state.status!==(nextWave?'active':'ready') || staleDisk(campaignKey)) return false;
     const encounter=DungeonEventCombat.encounter(story,activeDungeon(),game.floorNumber,state,game.lootLayout);
-    const opening=encounter && BattleCore.create(story,encounter,encounter.seed);
+    // Keep the event roster and receipts deterministic, not the turns.
+    const opening=encounter && BattleCore.create(story,encounter,SessionRandom.fresh());
     if (!opening) {
       if (!nextWave) showToast('戦える仲間がいない。出撃隊を確認しよう。');
       return false;
@@ -589,7 +590,7 @@
       if(!isPlaying() || story!==owner || !atArenaDesk() || battle || rank>story.arenaWins)return;
       if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
       if(!Arena.canStart(story,rank)){arenaContest(rank);return;}
-      const seed=globalThis.crypto?.getRandomValues?crypto.getRandomValues(new Uint32Array(1))[0]:Date.now()>>>0;
+      const seed=SessionRandom.fresh();
       const opening=Arena.start(story,seed,rank);
       if(!opening){showToast('出場できる仲間を編成してください');return;}
       battle=opening;mountCombat();
@@ -621,7 +622,7 @@
         buttons.push({id:'training-'+key,label:room.name+'へ入場（'+fee+'）',primary:true,run:()=>{
           if(story!==owner || !isPlaying() || battle || game.room?.key!=='trainingCourt' ||
               game.interaction()?.id!=='trainingHall' || staleDisk(campaignKey))return;
-          const seed=globalThis.crypto?.getRandomValues?crypto.getRandomValues(new Uint32Array(1))[0]:Date.now()>>>0;
+          const seed=SessionRandom.fresh();
           const opening=TrainingGround.start(owner,key,seed);
           if(opening){battle=opening;mountCombat();}
         }});
@@ -817,7 +818,7 @@
   function enterDungeonRoute(id,owner,startFloor=1) {
     if(story!==owner || mine || battle || cinematic || !isPlaying() || current())return;
     if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
-    const seed=globalThis.crypto?.getRandomValues?crypto.getRandomValues(new Uint32Array(1))[0]:Date.now()>>>0;
+    const seed=SessionRandom.fresh();
     loading=true;
     try{mine=DungeonRoutes.enter(id,game,story,seed,startFloor);}finally{loading=false;}
     if(!mine){
@@ -1303,6 +1304,7 @@
       loading=false;story=null;mine=null;battle=null;
       saveWarning(CampaignVault.corrupt,true);setScreen('startScreen');return;
     }
+    SessionRandom.resume(mine,battle);
     if(story){
       const owner=story;
       Companions.bindPartyLocation(owner,()=>owner===story && owner.flags.audienceComplete &&

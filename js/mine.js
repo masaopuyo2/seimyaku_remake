@@ -22,7 +22,7 @@
     return result>>>0;
   }
   function random(run) {
-    run.rng=(run.rng+0x6d2b79f5)>>>0;
+    run.rng=(SessionRandom.take(run)+0x6d2b79f5)>>>0;
     let t=Math.imul(run.rng^(run.rng>>>15),run.rng|1);
     t^=t+Math.imul(t^(t>>>7),t|61);
     return ((t^(t>>>14))>>>0)/4294967296;

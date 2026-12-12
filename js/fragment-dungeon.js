@@ -140,8 +140,7 @@ window.FragmentDungeon = (() => {
     function enter(game,story,expeditionSeed) {
       if(!canEnter(story) || !DungeonRoutes.atFragmentGate(game))return null;
       if(!isUint32(expeditionSeed)){
-        expeditionSeed=globalThis.crypto?.getRandomValues?.(new Uint32Array(1))[0] ??
-          Math.floor(Math.random()*uintRange);
+        expeditionSeed=SessionRandom.fresh();
       }
       const seed=record.seed;
       const run={version:1,dungeonId:id,seed,expeditionSeed,rng:seedState(id+'/encounters',expeditionSeed),

@@ -74,7 +74,7 @@ window.TrainingGround = (() => {
     return battle.kind==='training' && battle.training.wave<fights && ['win','enemy-fled','escape'].includes(battle.outcome);
   }
   function next(story,battle) {
-    return continuing(battle) ? wave(story,battle.training.key,battle.training.wave+1,battle.rng) : null;
+    return continuing(battle) ? wave(story,battle.training.key,battle.training.wave+1,SessionRandom.take(battle)) : null;
   }
   function valid(meta,story,units) {
     const room=Object.hasOwn(rooms,meta?.key)?rooms[meta.key]:null;

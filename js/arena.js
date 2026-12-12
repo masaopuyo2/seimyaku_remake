@@ -44,7 +44,7 @@
   function next(story, battle) {
     if (battle?.kind !== 'arena' || battle.outcome !== 'win' || !valid(battle.arena, story) || battle.arena.wave === 3) return null;
     const { rank, attempt, wave: stage } = battle.arena;
-    return wave(story, rank, attempt, stage + 1, battle.rng, battle.allies);
+    return wave(story, rank, attempt, stage + 1, SessionRandom.take(battle), battle.allies);
   }
 
   function returnAfterDefeat(story, battle, game) {
