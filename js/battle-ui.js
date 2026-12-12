@@ -4,7 +4,7 @@ window.BattleUI = (() => {
   'use strict';
   const ranks=window.BattleData.RANKS;
   const sizes=['','S','L','G','X'];
-  const statusNames={poison:'毒',freeze:'凍結',paralysis:'麻痺',stun:'怯み',weak:'守備低下',might:'攻撃上昇',shield:'守護',guard:'防御'};
+  const statusNames={poison:'毒',freeze:'凍結',paralysis:'麻痺',stun:'怯み',weak:'守備低下',might:'攻撃上昇',shield:'守護',guard:'防御',veil:'異常無効'};
   const actionKinds={physical:'物理',magic:'魔法',status:'妨害',heal:'回復',revive:'蘇生',shield:'守護',might:'強化',guard:'防御'};
   const resultNames={win:'勝利！',lose:'全滅した…',escape:'逃げきった！',scout:'仲間になった！','enemy-fled':'敵は逃げ出した'};
   const enemyStatusLabels={joined:'捕獲済み',held:'現在所持中'};

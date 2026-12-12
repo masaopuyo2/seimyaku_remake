@@ -1,7 +1,7 @@
 /* The workshop only previews the two individuals chosen from this save. */
 window.BreedingWorkshop = (() => {
   'use strict';
-  const {SPECIES, SKILLS, TRAITS, RANKS, SIZES, RECIPES} = window.BattleData;
+  const {SPECIES, SKILLS, TRAITS, RANKS, SIZES, RECIPES, HIDDEN} = window.BattleData;
   function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -317,13 +317,15 @@ window.BreedingWorkshop = (() => {
       }
       if(donorControls.length)skillBox.append(controls);
       const general = element('fieldset','br-donor br-common-schools');
-      general.append(element('legend','','一般・秘伝スキル'));
+      general.append(element('legend','','固有以外のスキル'));
       const schoolControls=[];
       for (const [index,item] of plan.options.filter(row=>!SKILLS[row.id].unique).entries()) {
         const label = element('label','br-skill'), box = element('input');
         box.type='checkbox';box.dataset.breedSkill=namedSkill(item.id)?item.id:'choice-'+index;box.checked=chosen.includes(item.id);
         const copy = element('span','br-school-copy',skillName(item.id));
-        const context = [item.id===plan.native?'先天':'',item.newly?'秘伝解放':'',namedSkill(item.id)?item.points+' SP':''].filter(Boolean).join(' · ');
+        const unlocked = item.newly && namedSkill(item.id)
+          ? (Object.hasOwn(HIDDEN,item.id)?'秘伝':SKILLS[item.id].category)+'解放' : '';
+        const context = [item.id===plan.native?'先天':'',unlocked,namedSkill(item.id)?item.points+'\u00a0SP':''].filter(Boolean).join(' · ');
         if(context)copy.append(element('small','',context));
         label.append(box,copy);
         box.onchange=()=>{
@@ -362,7 +364,7 @@ window.BreedingWorkshop = (() => {
           const source=row.sources.length?' · '+row.sources.join('＋'):'';
           list.append(element('li','',skillName(row.id)+skillPoints(row.id,row.points)+source));
         }
-        breakdown.replaceChildren(list,element('p','br-muted','未使用SP '+forecast.free+'（基礎 '+Breeding.SP_RULES.initial+'・親の未使用分 '+forecast.freeCarry+'・選外の一般／秘伝 '+forecast.unusedCarry+'）'));
+        breakdown.replaceChildren(list,element('p','br-muted','未使用SP '+forecast.free+'（基礎 '+Breeding.SP_RULES.initial+'・親の未使用分 '+forecast.freeCarry+'・選ばなかった系統 '+forecast.unusedCarry+'）※固有は除く'));
         warning.hidden=forecast.valid;
         review.disabled=!forecast.valid;
       }

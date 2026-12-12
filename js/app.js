@@ -445,6 +445,23 @@
     return true;
   }
 
+  // Called only on the turn that settles a win, before saving both the item and receipt.
+  function grantGuardianFragment(owner,route) {
+    if(owner.kind!=='boss' || !route || route.fragment || route.observation || route.campaign ||
+       owner.shadowChart || owner.dungeonEvent || !atFinalFloor(game,route) ||
+       owner.floorNumber!==game.floorNumber || (owner.dungeonId ?? 0)!==route.sourceId ||
+       !Fragments.unlocked(story))return;
+    const profile=OriginalRoutesData.dungeons[route.sourceId];
+    if(!profile || owner.enemies[0]?.species!==profile.boss)return;
+    const random=()=>BattleCore.randomDraw(owner);
+    if(random()>=.20)return;
+    const piece=Fragments.gain(story,Fragments.dropType(profile.theme,random),Fragments.rewardRank(profile),1,{
+      band:FragmentPoints.dropBand(Fragments.dropGrade(profile),false),
+      origin:['guardian',route.id,mine.seed,owner.rng]
+    });
+    if(piece)owner.reward.push(Fragments.rewardName({kind:'fragment',...piece})+' ×1');
+  }
+
   function grantDungeonBattlePrize(owner) {
     const event=owner.dungeonEvent, state=eventState();
     if (!event || !state || state.status!=='active' || owner.outcome!=='win') return;
@@ -1092,6 +1109,7 @@
             const wave=owner.kind==='arena'?owner.arena.wave:
               owner.dungeonEvent?.kind==='ancient'?owner.dungeonEvent.wave:0;
             discoveryNotice=RecipeDiscovery.victory(story,owner,wave);
+            grantGuardianFragment(owner,route);
           }
           if(route?.fragment && !owner.shadowChart && owner.kind==='boss' && owner.outcome==='win'){
             const chart=Fragments.find(story,route.id);

@@ -101,7 +101,7 @@
     catch {throw Error('JSON形式のセーブファイルを選んでください。');}
     if (!record(data)) throw Error('星脈2のセーブ形式を確認してください。');
     if (Object.hasOwn(data,'format')) {
-      if (data.format !== format || ![1,2,3,4].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
+      if (data.format !== format || ![1,2,3,4,5,6,7].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
       const records=data.records;
       if(!record(records) || Object.keys(records).some(id=>!Object.hasOwn(keys,id)))throw Error('この形式のセーブ枠を読み込めません。');
       const main=Object.fromEntries(Object.entries(records).filter(([id])=>id==='campaign'||id==='manualCampaign'));

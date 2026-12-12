@@ -61,7 +61,7 @@ window.FieldLoot = (() => {
     const roll=profile.unlock>=BattleData.RANKS.indexOf('C') || profile.deep ? random() : 1;
     if(roll<.05)return pick(seeds,random);
     if(profile.unlock>=BattleData.RANKS.indexOf('B') && roll<.06)return 'royalMeat';
-    if(profile.deep && roll>=.06 && roll<.07)return 'revivalStone';
+    if(profile.deep && roll>=.06 && roll<.07)return 'grandRevivalStone';
     return weighted(supplies(groundBase,groundUpgrades,profile.level,profile.groundExtras),random);
   }
   function makeSite(floor,room,x,y,kind,item=null) {
@@ -106,6 +106,11 @@ window.FieldLoot = (() => {
     }
     if(ancient)chestCount=0;
     const groundRate=vault || ancient ? 0 : lucky ? GROUND_RATE*2 : EARLIER_GROUND_RATES[layout] ?? GROUND_RATE;
+    // Keep all legacy floor draws and receipt coordinates. Among tiles left
+    // empty by the item roll, P(bag | empty) = p/(1-p), hence P(bag) = p.
+    const bagRate=groundRate/(1-groundRate);
+    const bagRoll=rng(['gold-sites',profile.key,String(seed),floor.floorNumber]);
+    const stoneRoll=rng(['stone-sites',profile.key,String(seed),floor.floorNumber]);
     const used=new Set();
     for(let i=0;i<chestCount && chestChoices.length;i++){
       const displayIndex=vault ? chestChoices.findIndex(point=>point.room.id===floor.startId &&
@@ -120,11 +125,19 @@ window.FieldLoot = (() => {
       contents(point.room).chests.push(Object.freeze(site));
     }
     for(const point of positions){
-      if(used.has(point) || random()>=groundRate)continue;
+      if(used.has(point))continue;
+      if(random()>=groundRate){
+        if(groundRate && bagRoll()<bagRate){
+          const bag=makeSite(floor,point.room,point.x,point.y,'gold');
+          contents(point.room).ground.push(Object.freeze(bag));
+        }
+        continue;
+      }
       const item=groundReward(profile,random);
       const site=makeSite(floor,point.room,point.x,point.y,'ground',item);
       // The existing high-grade ground results have no separate placement flag.
-      if(seeds.includes(item) || item==='royalMeat' || item==='revivalStone')site.upper=true;
+      if(seeds.includes(item) || item==='royalMeat' || item==='grandRevivalStone')site.upper=true;
+      else if(stoneRoll()<.01)site.item='revivalStone';
       contents(point.room).ground.push(Object.freeze(site));
     }
     for(const room of floor.rooms){
@@ -182,17 +195,22 @@ window.FieldLoot = (() => {
   function chestSupplies(profile) {
     return supplies(profile.rich ? vaultBase : chestBase,chestUpgrades,profile.level,profile.chestExtras);
   }
+  // Only the chest gets the multiplier. A purse pays the old base amount.
+  function baseGold(profile,floor,random) {
+    return Math.floor(20+15*random()+profile.level*1.7+5*floor);
+  }
+  function contentDepth(game,site) {
+    return game.mapSystem?.contentFloor?.(site.floorNumber,game.lootLayout ?? Mine.LEGACY_LAYOUT) ?? site.floorNumber;
+  }
   function drawChest(story,profile,floor,random) {
     const roll=random();
-    if(roll<.33){
-      return {kind:'gold',gain:Math.floor(20+15*random()+profile.level*1.7+5*floor)};
-    }
+    if(roll<.33)return {kind:'gold',gain:5*baseGold(profile,floor,random)};
     const lanternChance=profile.rich ? .006 : .001;
     const mirrorChance=profile.rich ? .005 : .0015;
     const itemRoll=roll-.33;
     let item;
     if(profile.unlock>=BattleData.RANKS.indexOf('B') && roll>=.50 && roll<.52)item='royalMeat';
-    else if(profile.deep && roll>=.52 && roll<.54)item='revivalStone';
+    else if(profile.deep && roll>=.52 && roll<.54)item='grandRevivalStone';
     else if(!story.bag.lantern && itemRoll<lanternChance)item='lantern';
     else if(profile.id>=3 && itemRoll>=lanternChance && itemRoll<lanternChance+mirrorChance)item='mirror';
     else if(roll>=(profile.rich ? .83 : .97)){
@@ -200,7 +218,12 @@ window.FieldLoot = (() => {
       if(id)return {kind:'weapon',id};
     }
     if(!item && profile.unlock>=BattleData.RANKS.indexOf('C') && roll>=.40 && roll<.50)item=pick(seeds,random);
-    if(!item)item=weighted(chestSupplies(profile),random);
+    if(!item){
+      // Consume the original supply draw even for the new 2% slot. A
+      // multi-draw chest must keep its subsequent rare candidates.
+      const supply=weighted(chestSupplies(profile),random);
+      item=roll>=.54 && roll<.56 ? 'revivalStone' : supply;
+    }
     return {kind:'item',id:item};
   }
   function receiveReward(story,outcome) {
@@ -274,7 +297,7 @@ window.FieldLoot = (() => {
 
   const itemQuality=Object.freeze({
     salve:1,tonic:1,meat:1,return:1.5,steak:2,greatSalve:2,groupSalve:2.5,
-    elixir:3,panacea:3,groupElixir:4,prime:4,royalMeat:5,revivalStone:6,mirror:7,lantern:8
+    elixir:3,panacea:3,groupElixir:4,prime:4,royalMeat:5,revivalStone:3.5,grandRevivalStone:6,mirror:7,lantern:8
   });
   function quality(outcome) {
     if(outcome.kind==='gold')return 0;
@@ -339,7 +362,7 @@ window.FieldLoot = (() => {
     if(!site || !matchesProfile(run,profile) || hasReceipt(run,site,'opened'))return null;
     const seed=lootSeed(run,profile);
     const roll=rng(['chest',profile.key,String(seed),site.id]);
-    const depth=game.mapSystem?.contentFloor?.(site.floorNumber,game.lootLayout ?? Mine.LEGACY_LAYOUT) ?? site.floorNumber;
+    const depth=contentDepth(game,site);
     const reward=receiveReward(story,sampleChest(story,profile,depth,roll,site));
     if(!reward)return null;
     state(run).opened.push(site.id);
@@ -357,6 +380,13 @@ window.FieldLoot = (() => {
     if(!matchesProfile(run,profile))return null;
     const site=contents(game.room).ground.find(site=>same(site,game.player.x,game.player.y));
     if(!site || hasReceipt(run,site,'picked'))return null;
+    if(site.kind==='gold'){
+      const roll=rng(['gold-bag',profile.key,String(lootSeed(run,profile)),site.id]);
+      const reward=receiveReward(story,{kind:'gold',gain:baseGold(profile,contentDepth(game,site),roll)});
+      if(!reward.amount)return {...reward,site,text:'所持金の上限で金袋をその場に残した。'};
+      state(run).picked.push(site.id);
+      return {...reward,site,text:'金袋を拾った！ '+reward.amount.toLocaleString('ja-JP')+' G を手に入れた。'};
+    }
     const reward=awardItem(story,site.item);
     if(!reward)return null;
     if(!reward.amount)return {...reward,site,text:'「'+reward.name+'」は所持上限。その場に残した。'};
@@ -426,6 +456,12 @@ window.FieldLoot = (() => {
     '..dhddaaaaaaad..','..daddddaaaad...','..dddddddddd....','..ddsssssddddd..',
     '..ddssssssddbd..','..ddsssssddbd...','..dbbdbddbbbd...','..dbcbbcbbdbd...',
     '..dcdddcddddd...','...ddddddddd....','....sssssssss...','................'
+  ];
+  const purse=[
+    '................','.....dd..dd.....','....dahddhad....','.....dahhad.....',
+    '......dddd......','.....dggggdd....','.....daahad.....','....dahhhhad....',
+    '...dahhHHhhad...','...dhhHggHhad...','..dahhHggHhaad..','..dahhhHHhaabd..',
+    '..dbahhhhaabbd..','...dbbaaaabbd...','....dddddddd....','.....ssssssss...'
   ];
   const tones={d:'#29262b',a:'#976142',b:'#795039',c:'#b68145',h:'#d5a45e',H:'#ffdc91',g:'#eec26a',s:'#283c38'};
   function sprite(ctx,pixels,x,y) {
@@ -535,6 +571,15 @@ window.FieldLoot = (() => {
     }
     for(const site of items.ground){
       if(hasReceipt(run,site,'picked'))continue;
+      if(site.kind==='gold'){
+        const x=offsetX+site.x*TILE,y=offsetY+site.y*TILE;
+        sprite(ctx,purse,x,y);
+        if(starFrame(time)===2){
+          ctx.fillStyle=gold.W;
+          ctx.fillRect(x+12,y+2,1,5);ctx.fillRect(x+10,y+4,5,1);
+        }
+        continue;
+      }
       const fragment=run && profile && fragmentBonus(story,profile,lootSeed(run,profile),site);
       paintStar(ctx,stars[starFrame(time)],offsetX+site.x*TILE+8,offsetY+site.y*TILE+9,fragment ? blue : gold);
     }

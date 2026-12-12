@@ -98,6 +98,18 @@
     return mon;
   }
 
+  // Only a successful recruitment opts into the new schools. Enemies,
+  // gifts, eggs, starters and existing individuals retain their own rules.
+  function newRecruit(uid, id, lv=1) {
+    const mon = newMonster(uid,id,lv);
+    if (!mon) return null;
+    mon.skills = BattleData.R7.roster[id].map((id, i) => ({id, points:i===0 ? 3 : 0}));
+    mon.sp = cumulativeSP(mon);
+    const stats = battleStats(mon);
+    mon.hp = stats.hp; mon.mp = stats.mp;
+    return mon;
+  }
+
   function newStarter(id, uid = 1) {
     if (!starters.some(row => row.id === id)) return null;
     const mon = newMonster(uid, id);
@@ -139,7 +151,8 @@
   function traitsOf(mon) {
     const result = [...species[mon.species].traits];
     const swap = mon.swap;
-    if (swap && [0, 1].includes(swap.slot) && Object.hasOwn(traits, swap.trait) && !traits[swap.trait].size && !traits[swap.trait].owner) {
+    if (swap && [0, 1].includes(swap.slot) && Object.hasOwn(traits, swap.trait) &&
+        !traits[swap.trait].size && !traits[swap.trait].owner && !traits[swap.trait].fixed) {
       result[swap.slot] = swap.trait;
       if (result[3] === swap.trait) result[3] = BattleData.summitTrait(species[mon.species].form, result);
     }
@@ -183,15 +196,21 @@
     const values = inheritedStats(mon);
     const perks = perksOf(mon), gear = weapons[mon.weapon]?.stats || {};
     const bonuses = {hp:0, mp:0, atk:0, def:0, spd:0, wis:0};
+    // Training has its own limit. It never consumes the legacy skill allowance
+    // and it is not included in inheritedStats or the child's birth stats.
+    let training;
     for (const row of mon.skills) {
-      for (const tier of skillTrees[row.id].tiers) {
+      const tree = skillTrees[row.id];
+      const pool = tree.training ? (training ??= {hp:0,mp:0,atk:0,def:0,spd:0,wis:0}) : bonuses;
+      for (const tier of tree.tiers) {
         if (tier.points > row.points) break;
-        if (tier.origin === 'new' && tier.kind === 'stat') bonuses[tier.key] += tier.amount;
+        if (tier.origin === 'new' && tier.kind === 'stat') pool[tier.key] += tier.amount;
       }
     }
     return Object.fromEntries(statKeys.map((id, i) => {
       const passive = perks.has(id) ? [18, 12, 8, 8, 8, 8][i] : 0;
-      const extra = Math.min(BattleData.SKILL_STAT_CAPS[id], bonuses[id]);
+      const extra = Math.min(BattleData.SKILL_STAT_CAPS[id], bonuses[id]) +
+        (training ? Math.min(BattleData.R7.trainingCaps[id], training[id]) : 0);
       return [id, Math.max(1, Math.floor((values[i] + passive + extra + (gear[id] || 0)) * scale))];
     }));
   }
@@ -341,7 +360,7 @@
       hp: mon.hp, maxHp: stats.hp, mp: mon.mp, maxMp: stats.mp, stats,
       tactic: {id: mon.tactic, name: tactic.name, description: tactic.desc},
       traits: traitsOf(mon).map(id => ({id, name: traits[id].name, description: traits[id].desc,
-        kind: traits[id].owner ? '固有特性' : traits[id].size ? 'サイズ特性' : '通常特性'})),
+        kind: traits[id].owner ? '固有特性' : traits[id].size ? 'サイズ特性' : traits[id].fixed ? '固定特性' : '通常特性'})),
       skills, skillCapacity: skillCapacity(def.size), reserveSkills: (mon.reserveSkills || []).map(skillView), moves, sp: mon.sp, weapon: mon.weapon ? { id: mon.weapon, name: weapons[mon.weapon].name,
         description: weapons[mon.weapon].effect || Object.entries(weapons[mon.weapon].stats).map(([key, value]) =>
           statNames[statKeys.indexOf(key)] + ' +' + value).join(' ／ ') } : null, parents: [...mon.parents],
@@ -433,7 +452,11 @@
   }
   function restoreSkillTransfer(transfer, record) {
     const native = transfer?.native;
-    if (transfer?.version !== 1 || !native || native.id !== species[record.child.species].skills[0] ||
+    // History is immutable even after the child is consumed. Match the
+    // recorded rules of its birth instead of re-deriving them on load.
+    const version=transfer?.version, id=record.child.species;
+    const schools = version===1 ? species[id].skills : version===2 ? BattleData.R7.roster[id] : null;
+    if (!schools || !native || native.id !== schools[0] ||
         !safeInt(native.minimum, 0, skillTrees[native.id].max) ||
         !Array.isArray(transfer.from) || transfer.from.length !== 2) return null;
     for (const [index, grant] of transfer.from.entries()) {
@@ -443,7 +466,7 @@
           !safeInt(grant.ratePercent, 0, 100)) return null;
     }
     if (transfer.request !== undefined && (typeof transfer.request !== 'string' || transfer.request.length > 2048)) return null;
-    return {version: 1, ...(transfer.request !== undefined ? {request:transfer.request} : {}),
+    return {version, ...(transfer.request !== undefined ? {request:transfer.request} : {}),
       native: {id: native.id, minimum: native.minimum},
       from: transfer.from.map(grant => grant && ({parentUid: grant.parentUid, id: grant.id,
         parentSP: grant.parentSP, ratePercent: grant.ratePercent}))};
@@ -546,6 +569,6 @@
   window.Companions = Object.freeze({ CAPACITY, slotCost, speciesSlots, skillCapacity, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
     bindPartyLocation, canArrangeParty,
     starters, starterBag: supply, preview, details, members, inventory,
-    emptyParty, restoreParty, observe, grant, newMonster, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,
+    emptyParty, restoreParty, observe, grant, newMonster, newRecruit, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,
     perksOf, traitsOf, xpRequired, levelCap, cumulativeSP, gainXP, spendSP, lose, rescue });
 })();

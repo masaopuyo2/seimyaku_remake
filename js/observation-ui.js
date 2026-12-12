@@ -260,7 +260,7 @@ window.ObservationBook = (() => {
         const skills=node('section','observation-detail-section');
         const names=node('ul');
         for(const skill of record.initialSkills)names.append(node('li','',skill));
-        skills.append(node('h3','','初期スキル'),names);
+        skills.append(node('h3','','種族のスキル候補'),names);
         body.append(skills);
       }
       if(record.traits?.length){

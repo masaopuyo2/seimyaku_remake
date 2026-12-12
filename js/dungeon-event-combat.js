@@ -115,7 +115,7 @@ window.DungeonEventCombat = (() => {
     const stats=Companions.battleStats(mon);
     const traits=Companions.traitsOf(mon);
     const statsPower=Object.entries(statWeights).reduce((total,[stat,weight])=>total+stats[stat]*weight,0);
-    const traitsPower=traits.reduce((total,trait)=>total+(traitWeights[trait]??(/^ai/.test(trait)?0:.045)),0);
+    const traitsPower=traits.reduce((total,trait)=>total+(traitWeights[trait]??(/^(ai|r6_)/.test(trait)?0:.045)),0);
     return statsPower*(1+traitsPower)*(1+(typicalActions(traits)-1)*.55)*
       (1+(SPECIES[mon.species].size-1)*.11);
   }

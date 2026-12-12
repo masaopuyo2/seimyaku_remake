@@ -156,7 +156,7 @@
     if (success) {
       const baseCap = window.Companions.levelCap({plus: 0});
       const level = Math.min(target.lv, scoutKind(battle) === 'master' ? baseCap : 99);
-      const mon = window.Companions.newMonster(story.nextUid, target.species, level);
+      const mon = window.Companions.newRecruit(story.nextUid, target.species, level);
       if (level > baseCap) mon.caughtLevel = level;
       mon.origin = 'scout';
       story.roster.push(mon);

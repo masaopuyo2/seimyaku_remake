@@ -44,9 +44,26 @@ window.RecipeDiscovery=(()=>{
     }
     return found.size?{discoveredSpecialRecipes:[...found]}:{};
   }
+  const newSkill=id=>typeof id==='string' && id.startsWith('r7');
+  const hasNewSchool=rows=>Array.isArray(rows) && rows.some(row=>newSkill(row?.id));
+  const hasNewMoves=team=>Array.isArray(team) && team.some(unit=>
+    Array.isArray(unit?.perks) && unit.perks.some(newSkill));
+  const grandStoneReward=row=>row?.kind==='item' && row.id==='grandRevivalStone';
   function saveFormat(save){
-    const b=save?.battle;
-    const story=save?.story;
+    const b=save?.battle,story=save?.story;
+    // R39-7 rejects unknown bag keys even at zero, and drops an unknown battle draft.
+    if(Object.hasOwn(story?.bag??{},'grandRevivalStone') || b?.pendingItem?.id==='grandRevivalStone' ||
+       story?.fragments?.pending?.some(grandStoneReward) ||
+       story?.fragments?.routes?.some(route=>route?.rewards?.some(grandStoneReward)))return 7;
+    // History can outlive both parents and the child. A battle snapshot may
+    // also retain a fallen member's moves after an iron-mode loss.
+    if ((Array.isArray(story?.breedingHistory) && story.breedingHistory.some(row=>row?.skillTransfer?.version===2)) ||
+        (Array.isArray(story?.roster) && story.roster.some(mon=>hasNewSchool(mon?.skills) || hasNewSchool(mon?.reserveSkills))) ||
+        hasNewMoves(b?.allies) || hasNewMoves(b?.enemies)) return 6;
+    // The roster resolves traits from species. Only a battle checkpoint
+    // needs a reader that understands the new, already assigned traits.
+    if(b && [b.allies,b.enemies].some(team=>Array.isArray(team) && team.some(unit=>
+      Array.isArray(unit?.traits) && unit.traits.some(id=>typeof id==='string' && id.startsWith('r6_')))))return 5;
     const hasBook=ids=>ids.some(id=>Object.hasOwn(story?.bag??{},id)) ||
       story?.fragments?.pending?.some(entry=>entry.kind==='item' && ids.includes(entry.id));
     if(hasBook(newManuals))return 4;

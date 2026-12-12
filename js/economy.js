@@ -23,9 +23,8 @@ window.TownEconomy = (() => {
     return '格闘場の'+RANKS[tier]+'ランク優勝で解放。';
   }
   function itemUnlock(story,def) {
-    if (def.kind==='revive') {
-      if (story.difficultyId==='iron') return '人生縛りでは蘇星石を使用できません。';
-      // The original finale gate remains unavailable until that route is registered in II.
+    if (def.kind==='revive' && story.difficultyId==='iron') return '人生縛りでは'+def.name+'を使用できません。';
+    if (def.afterFinale) {
       const finale=window.DungeonRoutes?.get('star-vein-finale');
       if (!finale?.cleared(story)) return '星脈の果てを踏破すると販売されます。';
     }
@@ -254,7 +253,7 @@ window.TownEconomy = (() => {
     for (const key of check.targets) {
       const mon=story.roster.find(row=>row.uid===key);
       if (item.kind==='revive') {
-        mon.hp=1;
+        mon.hp=item.reviveRatio ? Math.max(1,Math.floor(Companions.battleStats(mon).hp*item.reviveRatio)) : 1;
         continue;
       }
       const max=Companions.battleStats(mon);

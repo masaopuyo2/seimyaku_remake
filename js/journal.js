@@ -191,6 +191,12 @@
         const next=skill.tiers.find(tier=>!tier.learned);
         const progress=next?'次は '+next.points+' SP「'+next.name+'」':'全段階習得済み';
         fold.append(tag('p','jr-school-next',Observation.skillCategory(story,skill.category)+'　'+progress));
+        if(window.BattleData.SKILLS[skill.id].training){
+          const caps=window.BattleData.R7.trainingCaps;
+          const note=tag('p','jr-school-next','能力系の合計上限');
+          note.append(tag('br'), 'HP＋'+caps.hp+'、MP＋'+caps.mp+'、ほか各＋'+caps.atk);
+          fold.append(note);
+        }
         if(allocate)fold.append(allocate(skill,next));
       }
       const list=tag('ul','jr-notes jr-school-tiers');

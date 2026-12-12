@@ -31,13 +31,30 @@
   const rateFor = level => SP_RULES.byLevel.find(([min]) => level >= min)?.[1] || 0;
   const none = () => [null, null];
 
+  // New recipes use fully trained active schools. Two identical sources
+  // require one from each parent. Existing six secrets use their old cutoffs.
+  const evolution = Object.entries(window.BattleData.R7.recipes);
+  function addEvolutions(parents, unlocked) {
+    const mastered = new Set();
+    for (const parent of parents) {
+      for (const [id,points] of parent.active) if (points===SKILLS[id].max) mastered.add(id);
+    }
+    if (!mastered.size) return;
+    for (const [id,[left,right]] of evolution) {
+      if (!mastered.has(left) || !mastered.has(right)) continue;
+      if (left===right && !parents.every(p=>p.active.get(left)===SKILLS[left].max)) continue;
+      unlocked.push(id);
+    }
+  }
+
   function inheritance(a, b, species, special) {
     const totalLevel = a.lv + b.lv;
     const increment = 1 + [30, 50, 80, 120, 160].filter(threshold => totalLevel >= threshold).length;
     const plus = Math.max(a.plus, b.plus) + increment;
     const second = inheritedStats(b);
     const birth = inheritedStats(a).map((stat, i) => Math.floor((stat + second[i]) * .25));
-    const def = SPECIES[species], native = def.skills[0], capacity = Companions.skillCapacity(def.size);
+    const schools=window.BattleData.R7.roster[species];
+    const def = SPECIES[species], native = schools[0], capacity = Companions.skillCapacity(def.size);
     const nativeMinimum = !def.specialSkill ? 0 : !special ? SP_RULES.native :
       SKILLS[native].owner ? SP_RULES.specialSignature : SP_RULES.specialHeir;
     // Mon.skills contains only active rows. Archived schools never supply points, rights or hidden recipes.
@@ -48,8 +65,9 @@
     }));
     const unlocked = Object.keys(HIDDEN).filter(id => HIDDEN[id].every(required =>
       parents.some(parent => parent.active.get(required) >= SKILLS[required].legacyMax)));
+    addEvolutions(parents,unlocked);
     const candidates = [...new Set([native, ...unlocked, ...a.skills.map(row => row.id),
-      ...b.skills.map(row => row.id), ...def.skills])].filter(id => id === native || !SKILLS[id].unique);
+      ...b.skills.map(row => row.id), ...schools])].filter(id => id === native || !SKILLS[id].unique);
     const options = candidates.map(id => {
       const amount = SKILLS[id].unique ? 0 : parents.reduce((sum, p) => sum + (p.active.get(id) || 0) * p.rate, 0);
       return {id, points: Math.max(Math.floor(amount / 100), id === native ? nativeMinimum : 0), newly: unlocked.includes(id)};
@@ -155,7 +173,7 @@
     }
     const def = SPECIES[plan.species];
     const mirrorTraits = [...new Set([...traitsOf(first), ...traitsOf(second)])].filter(id =>
-      Object.hasOwn(TRAITS, id) && !TRAITS[id].owner && !TRAITS[id].size && !def.traits.includes(id) &&
+      Object.hasOwn(TRAITS, id) && !TRAITS[id].owner && !TRAITS[id].size && !TRAITS[id].fixed && !def.traits.includes(id) &&
       (def.size !== xSize || !actionTraits.has(id)));
     const party = window.Companions.activeParty(story);
     const slots = party.reduce((sum, mon) => sum + (mon.uid === uidA || mon.uid === uidB ? 0 : speciesSlots(mon.species)), 0);
@@ -207,7 +225,7 @@
 
     const parents = child.parents.map(uid => snapshot(story.roster.find(mon => mon.uid === uid)));
     const record = {child: snapshot(child), parents, special: plan.special, skillTransfer: {
-      version: 1, native: {id: plan.native, minimum: plan.nativeMinimum}, from: output.sources,
+      version: 2, native: {id: plan.native, minimum: plan.nativeMinimum}, from: output.sources,
       ...(request ? {request} : {}),
     }};
     if (selection !== undefined) {
