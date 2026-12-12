@@ -53,7 +53,8 @@
     if (!importableWorld(value.world,area,engine,{run:value.mine,story,resume:true})) return null;
     const result = {...copy(value),story};
     if (value.battle != null) {
-      const townBattle=value.battle.kind==='arena' || value.battle.kind==='training' && window.TrainingGround?.atWorld(value.world);
+      if(!RecipeDiscovery.validCheckpoint(value,story))return null;
+      const townBattle=value.battle.shadowChart!==undefined || value.battle.kind==='arena' || value.battle.kind==='training' && window.TrainingGround?.atWorld(value.world);
       if ((area === 'town') !== Boolean(townBattle)) return null;
       if(area==='mine' && !DungeonRoutes.validBattle(value.mine,value.world,value.battle,story))return null;
       result.battle = restoreBattle(value.battle,story);
@@ -86,7 +87,9 @@
   function pack(records) {
     // Optional slots not present on this device are omitted from the transfer.
     const present = Object.fromEntries(Object.entries(records).filter(([,v]) => v != null));
-    return JSON.stringify({format,version:1,records:normalizedRecords(present)});
+    const validRecords=normalizedRecords(present);
+    const enhanced=Object.values(validRecords).some(slot=>RecipeDiscovery.needsProtection(slot.data??slot));
+    return JSON.stringify({format,version:enhanced?2:1,records:validRecords});
   }
   function parse(text, campaignValidator) {
     if (typeof text !== 'string') throw Error('セーブファイルを読み込めません。');
@@ -95,7 +98,7 @@
     catch {throw Error('JSON形式のセーブファイルを選んでください。');}
     if (!record(data)) throw Error('星脈2のセーブ形式を確認してください。');
     if (Object.hasOwn(data,'format')) {
-      if (data.format !== format || data.version !== 1) throw Error('未対応のセーブファイル形式です。');
+      if (data.format !== format || ![1,2].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
       const records=data.records;
       if(!record(records) || Object.keys(records).some(id=>!Object.hasOwn(keys,id)))throw Error('この形式のセーブ枠を読み込めません。');
       const main=Object.fromEntries(Object.entries(records).filter(([id])=>id==='campaign'||id==='manualCampaign'));

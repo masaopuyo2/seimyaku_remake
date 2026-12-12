@@ -66,7 +66,7 @@ window.BreedingGuide = (() => {
     return validClueRecipes.flatMap(([a,b,child])=>{
       const rank=SPECIES[child].rank;
       const recipe=a<=b?a+':'+b+':'+child:b+':'+a+':'+child;
-      if(rank<minRank || rank>maxRank || completed.has(recipe) ||
+      if(rank<minRank || rank>maxRank || completed.has(recipe) || story.discoveredSpecialRecipes?.includes(recipe) ||
         earned.has(clueKey(a,b)) || earned.has(clueKey(b,a)))return [];
       const countA=held.get(a) ?? 0, countB=held.get(b) ?? 0;
       if(a===b ? countA!==1 : Boolean(countA)===Boolean(countB))return [];
@@ -112,7 +112,7 @@ window.BreedingGuide = (() => {
   }
 
   const title='特殊配合の手引き';
-  const stateLabels={paired:'素材がそろった',hint:'手がかり',completed:'作成済み'};
+  const stateLabels={discovered:'発見済み',paired:'素材がそろった',hint:'手がかり',completed:'作成済み'};
   const priority=recipe=>recipe.ready?0:recipe.state==='completed'?2:1;
   const displayName=id=>id===null?unknown:SPECIES[id].name;
   const searchKey=value=>value.normalize('NFKC').toLocaleLowerCase('ja').trim()

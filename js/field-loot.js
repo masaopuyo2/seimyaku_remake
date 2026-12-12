@@ -348,7 +348,8 @@ window.FieldLoot = (() => {
       : reward.capped ? '「'+reward.name+'」は所持上限で入手できなかった。'
         : label+'から「'+reward.name+'」を手に入れた！';
     const extras=extraDrops(story,profile,seed,site);
-    return {...reward,site,text:withExtras(text,extras),...(extras.length?{extras}:{})};
+    const discovery=RecipeDiscovery.chest(story,profile,!!site.upper);
+    return {...reward,site,text:withExtras(text,extras)+(discovery?'　'+discovery:''),...(extras.length?{extras}:{})};
   }
   function pickup(run,game,story) {
     if(!story?.bag || !run || game?.seed!==run.seed || game.paused || !playerHere(game))return null;

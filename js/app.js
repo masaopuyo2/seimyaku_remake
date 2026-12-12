@@ -424,7 +424,7 @@
     el(follow?'dungeonEventRetreat':'dungeonEventBack').focus({preventScroll:true});
   }
 
-  function startDungeonBattle(state,nextWave=false) {
+  function startDungeonBattle(state,nextWave=false,rounds) {
     if (!state || state!==eventState() || battle || !mine ||
         state.status!==(nextWave?'active':'ready') || staleDisk(campaignKey)) return false;
     const encounter=DungeonEventCombat.encounter(story,activeDungeon(),game.floorNumber,state,game.lootLayout);
@@ -435,6 +435,7 @@
       return false;
     }
     state.status='active';
+    if(rounds)opening.recipeRounds=rounds;
     battle=opening;
     mountCombat();
     return true;
@@ -464,7 +465,7 @@
     if (event.kind==='ancient' && owner.outcome==='win') {
       if (state.wave<3) {
         state.wave++;
-        if (startDungeonBattle(state,true)) return;
+        if (startDungeonBattle(state,true,owner.recipeRounds)) return;
       } else if (state.set<3) {
         state.set++;state.wave=1;state.status='ready';
         returnToField('古戦場の報酬を受け取った。');
@@ -536,7 +537,13 @@
     el('action').classList.toggle('ready',Boolean(view || interaction));
     redraw=true;
   }
-  function showToast(txt) {clearTimeout(toastTimer);const b=el('floorToast');b.textContent=txt;b.classList.add('show');toastTimer=setTimeout(()=>b.classList.remove('show'),1350);}
+  function showToast(txt) {
+    clearTimeout(toastTimer);
+    const b=el('floorToast'),discovery=String(txt).includes('特殊配合レシピを発見');
+    b.classList.toggle('has-recipe',discovery);
+    b.textContent=txt;b.classList.add('show');
+    toastTimer=setTimeout(()=>b.classList.remove('show'),discovery?4500:1350);
+  }
   let observationNoticeTimer;
   function announceObservationUnlocks(routes) {
     if(!routes.length)return;
@@ -1030,17 +1037,39 @@
     if(!battle)return;
     mountCombat();
   }
+  // Keep the winning battle alive until the player decides. A reload keeps the same offer.
+  let leaveShadowPrompt=null;
+  function offerShadow(owner,route){
+    function decide(accept){
+      if(battle!==owner)return;
+      const chart=Fragments.find(story,route.id);
+      combatView?.destroy();combatView=null;battle=null;
+      const returned=withdraw('clear');
+      if(accept && returned && !staleDisk(campaignKey)){
+        battle=RecipeDiscovery.openShadow(story,chart,owner.shadowOffer);
+        if(battle){mountCombat();return;}
+      }
+      returnToField(route.name+'を踏破した！');
+    }
+    leaveShadowPrompt=()=>decide(false);
+    sheet('shadowPrompt','謎の巨大な気配','星脈の断片',[
+      textNode('p','……！　星脈の奥から、とてつもなく巨大な気配を感じる。気配の正体を確かめますか？'),
+      textNode('p','踏破報酬は受け取り済みです。挑戦中に使用した道具は消費されます。','kbd-note')
+    ],[{id:'shadowAccept',label:'挑戦する',primary:true,run:()=>decide(true)},
+       {id:'shadowLeave',label:'帰還する',run:()=>decide(false)}]);
+  }
   function mountCombat({resumed=false}={}) {
     resetInputs();game.setPaused(true);
     if(frame!=null)cancelAnimationFrame(frame);frame=null;
     setScreen('battleScreen');
     const owner=battle,route=activeDungeon();
+    let discoveryNotice="";
     const chapterBoss=route?.campaign ? CampaignDungeons.phaseForBattle(owner) : null;
     const painted=route?.campaign ? CampaignDungeons.presentation(route,chapterBoss,game.floorNumber) : route;
     if(route)Observation.recordHabitat(story,battle,route.id);
     persist();
     combatView=BattleUI.mount(el('battleHost'),{
-      story,battle,resumed,label:battle.kind==='arena'||!route||chapterBoss?battle.name:
+      story,battle,resumed,discoveryNotice:()=>discoveryNotice,label:battle.kind==='arena'||!route||chapterBoss?battle.name:
         `${route.name}・${floorLabel(game.floorNumber,route)}`,mode:'field',fxMode:()=>BattleSettings.mode,
       background:{route:painted,area:game.area,room:game.room?.key,
         backgroundId:TrainingGround.rooms[battle.training?.key]?.backgroundId},
@@ -1050,7 +1079,14 @@
         const result=BattleCore.step(story,battle,command);
         if(result.ok){
           grantDungeonBattlePrize(owner);
+          if(owner.outcome==='win'){
+            const wave=owner.kind==='arena'?owner.arena.wave:
+              owner.dungeonEvent?.kind==='ancient'?owner.dungeonEvent.wave:0;
+            discoveryNotice=RecipeDiscovery.victory(story,owner,wave);
+          }
           if(route?.fragment && owner.kind==='boss' && owner.outcome==='win'){
+            const chart=Fragments.find(story,route.id);
+            if(chart?.claimed)discoveryNotice=RecipeDiscovery.repeat(story,owner,chart);
             owner.reward.push(...Fragments.claim(story,route.id));
           }
           if(route?.observation && owner.kind==='boss' && owner.outcome==='win'){
@@ -1082,7 +1118,12 @@
       },
       onFinish:()=>{
         if(battle!==owner || !owner.outcome)return;
+        if(owner.shadowOffer && route?.fragment && owner.outcome==='win'){offerShadow(owner,route);return;}
         combatView?.destroy();combatView=null;battle=null;
+        if(owner.shadowChart){
+          returnToField(owner.outcome==='win'?'巨大な気配が静まった。':'星脈から離れた。');
+          return;
+        }
         if(chapterBoss && owner.outcome==='win'){
           finishCampaignBattle(route,owner,chapterBoss);return;
         }
@@ -1100,6 +1141,7 @@
         }
         if(owner.kind==='arena'){
           battle=Arena.next(story,owner);
+          if(battle&&owner.recipeRounds)battle.recipeRounds=owner.recipeRounds;
           if(battle){mountCombat();return;}
           if(Arena.returnAfterDefeat(story,owner,game)){
             returnToField('灯台広場に帰還した');
@@ -1878,7 +1920,11 @@
         }
         if(typeof row.raw==='string'){
           const download=textNode('button','この記録をJSON保存','jr-row-button');
-          download.type='button';download.onclick=()=>exportFile(row.raw,'Seimyaku2_Recovery.json');card.append(download);
+          download.type='button';download.onclick=()=>{
+            const data=valid?vault.decode(row):null;
+            const text=RecipeDiscovery.needsProtection(data)?SaveTransfer.pack({campaign:data}):row.raw;
+            exportFile(text,'Seimyaku2_Recovery.json');
+          };card.append(download);
         }
         page.append(card);
       }
@@ -1979,7 +2025,9 @@
   modal.addEventListener('close',()=>{
     const actAfter=modalConfirm,previous=modal.dataset.panel;if(previous==='sound')SoundSettings.close();modalConfirm=null;modalBack=null;delete modal.dataset.panel;
     if(isPlaying()){syncPause();redraw=true;}
-    if(previous==='endgameEnding' || previous==='endgameTransition'){
+    if(previous==='shadowPrompt'){
+      const decide=actAfter||leaveShadowPrompt;leaveShadowPrompt=null;decide?.();
+    }else if(previous==='endgameEnding' || previous==='endgameTransition'){
       const after=campaignPanelClose;
       campaignPanelClose=null;
       after?.();

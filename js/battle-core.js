@@ -949,6 +949,8 @@
   }
 
   function settle(story,battle,random) {
+    // The optional challenge uses a detached party, like an exhibition match.
+    if(battle.shadowChart)return;
     if (battle.kind !== 'arena') syncMembers(story,battle);
     if (battle.outcome==='lose') {
       if (battle.kind==='arena' && story.difficultyId!=='iron') {
@@ -1152,19 +1154,19 @@
     if (command.type==='escape') {
       if (random()<.5) {
         battle.outcome='escape';
-        const lost=random()<.2?Math.floor(story.gold/10):0;
+        const lost=!battle.shadowChart && random()<.2?Math.floor(story.gold/10):0;
         story.gold-=lost;
         const text=lost?'逃げる途中で '+lost.toLocaleString('ja')+' G を落とした。':'無事に逃げ切った。';
         if (lost) battle.reward.push('所持金 −'+lost.toLocaleString('ja')+' G');
         logEvent(battle,text,lost?'note':'good'); events.push({type:'escape',success:true,text});
-        if (battle.kind !== 'arena') syncMembers(story,battle);
+        if (!battle.shadowChart && battle.kind !== 'arena') syncMembers(story,battle);
         return {ok:true,advanced:true,events};
       }
       const text='逃げ切れなかった！';
       logEvent(battle,text,'note'); events.push({type:'escape',success:false,text});
     }
     const faint = unit => {
-      if (unit.uid && story.difficultyId==='iron') {
+      if (unit.uid && !battle.shadowChart && story.difficultyId==='iron') {
         lose(story,unit.uid,battle.name);
         logEvent(battle,'人生縛り：'+unit.name+'を永久に失った。','danger');
       }

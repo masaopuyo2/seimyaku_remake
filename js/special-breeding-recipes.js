@@ -28,7 +28,7 @@ window.SpecialBreedingRecipes = (() => {
 
   function rows(story, earnedHint=()=>null) {
     if(!story)return [];
-    const completed=completedRecipes(story);
+    const completed=completedRecipes(story),discovered=new Set(story.discoveredSpecialRecipes || []);
     const records=Observation.entries(story);
     const owned=new Set(records.filter(record=>record.owned).map(record=>record.id));
     const named=new Set(records.filter(record=>record.owned || SPECIES[record.id].rank!==star).map(record=>record.id));
@@ -63,7 +63,7 @@ window.SpecialBreedingRecipes = (() => {
     }
 
     const available=new Map();
-    const statePriority={hint:0,paired:1,completed:2};
+    const statePriority={hint:0,paired:1,discovered:2,completed:3};
     function addAvailable(state,rank,child,a,b,ready=false) {
       // Route identity, sorting and deduplication use the projected record.
       if(a===null || (b!==null && a>b))[a,b]=[b,a];
@@ -76,8 +76,8 @@ window.SpecialBreedingRecipes = (() => {
     }
 
     for(const [recipe,[a,b,child]] of canonical) {
-      if(completed.has(recipe)) {
-        addAvailable('completed',SPECIES[child].rank,child,a,b,canCraft(a,b,child));
+      if(completed.has(recipe)||discovered.has(recipe)) {
+        addAvailable(completed.has(recipe)?'completed':'discovered',SPECIES[child].rank,child,a,b,canCraft(a,b,child));
         continue;
       }
       const heldA=roster.has(a),heldB=roster.has(b);
@@ -87,12 +87,12 @@ window.SpecialBreedingRecipes = (() => {
       // Like v152, a parent registered through acquisition opens a lead. A
       // mere sighting is enough for a name, but not to open the recipe itself.
       if(!owned.has(a) && !owned.has(b) && !fromA && !fromB)continue;
-      const rank=owned.has(child) ? SPECIES[child].rank : null;
+      // Hide the result before grouping, sorting, filtering or painting.
       // A clue item identifies the unowned side using a sighting already in
       // the journal. Otherwise a material must have joined before it fills in.
       const visibleA=owned.has(a) || (fromB?.partner===true && named.has(a));
       const visibleB=owned.has(b) || (fromA?.partner===true && named.has(b));
-      addAvailable(heldPair ? 'paired' : 'hint',rank,named.has(child) ? child : null,
+      addAvailable(heldPair ? 'paired' : 'hint',null,null,
         visibleA ? a : null,visibleB ? b : null,heldPair && canCraft(a,b,child));
     }
     return [...available.values()];

@@ -620,6 +620,8 @@ window.BattleUI = (() => {
       if(battle.outcome){
         const outcome=battle.outcome;deckHead(resultNames[outcome]||'戦闘終了');
         const reward=node('div','bf-rewards');
+        const notice=options.discoveryNotice?.();
+        if(notice)reward.append(node('p','',notice));
         const shown=new Set(growth?.rows.map(row=>row.name+'がLv.'+row.to+'に上がった。'));
         for(const r of Array.isArray(battle.reward)?battle.reward:[]){
           const text=r.text??r;
@@ -627,7 +629,7 @@ window.BattleUI = (() => {
         }
         if(reward.childNodes.length)panel.append(reward);
         const ironArenaDefeat=battle.kind==='arena' && outcome==='lose' && story.difficultyId==='iron';
-        const finishLabel=battle.kind==='training' ? (TrainingGround.continuing(battle)?'次の修練へ':outcome==='lose'?'街に戻る':'修練を終える') :
+        const finishLabel=battle.shadowOffer?'次へ':battle.kind==='training' ? (TrainingGround.continuing(battle)?'次の修練へ':outcome==='lose'?'街に戻る':'修練を終える') :
           battle.kind==='arena' && !ironArenaDefeat ? (outcome==='win'&&battle.arena.wave<3?'次の試合へ':'受付へ戻る') :
           outcome==='lose'||(outcome==='win'&&battle.kind==='boss')?'街に戻る':'探索へ戻る';
         const next=button('finish',finishLabel,'check','bf-primary bf-finish');

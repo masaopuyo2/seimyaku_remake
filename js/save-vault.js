@@ -67,20 +67,22 @@ window.CampaignVault = (() => {
 
     function decode(entry) {
       try {
-        if (!entry || entry.format!==format || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
+        if (!entry || ![format,2].includes(entry.format) || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
             !Number.isFinite(entry.time) || Math.abs(entry.time)>8640000000000000 || entry.id==='head' && !revision(entry)) return null;
         return validate(entry.raw);
       } catch {return null;}
     }
 
     function wrap(id, raw, data, playMs, detail={}, time=Date.now(), version=release) {
-      return {id,format,raw,checksum:checksum(raw),time,release:version,saveVersion:data?.version??null,
+      // Keep the IndexedDB version at 1. Older readers already refuse a newer record format.
+      const extended=RecipeDiscovery.needsProtection(data);
+      return {id,format:extended?2:format,raw,checksum:checksum(raw),time,release:extended?'R39-2':version,saveVersion:data?.version??null,
         playMs,info:data?describe(data):null,...detail};
     }
 
     function isFuture(entry) {
       if(!entry)return false;
-      if(Number.isInteger(entry.format) && entry.format>format)return true;
+      if(Number.isInteger(entry.format) && entry.format>2)return true;
       try {return JSON.parse(entry.raw)?.version>2;} catch {return false;}
     }
 
@@ -145,6 +147,8 @@ window.CampaignVault = (() => {
       await transaction('readwrite',async store=>{
         const old=await get(store,'head');
         protectPrevious(old,expected);
+        // Do not let an old client overwrite a protected manual slot after an older checkpoint is restored.
+        if(old?.format===2)head.format=2;
         if(distinct && old)await put(store,{...old,id:'lastGood'});
         if(periodic){
           const periods=(await request(store.getAll(IDBKeyRange.bound('period:','period;')))).sort((a,b)=>b.rev-a.rev);
@@ -173,6 +177,7 @@ window.CampaignVault = (() => {
         protectPrevious(old,expected);
         const manual=await get(store,'manual');
         if(manualSlot && manual?.slot!==expectedManual?.slot)throw Error(stale);
+        if(manualSlot && isFuture(manual))throw Error(incompatible);
         if(candidate){
           const fresh=await get(store,candidate.id);
           if(fresh?.raw!==candidate.raw || fresh?.checksum!==candidate.checksum || !decode(fresh))throw Error(corrupt);
@@ -186,11 +191,15 @@ window.CampaignVault = (() => {
           }
           const elapsed=playMs??candidate?.playMs??0;
           const head=wrap('head',raw,data,elapsed,{rev:revision(old)+1,lastPeriod:elapsed,legacyTime},Date.now(),candidate?.release??release);
+          if(old?.format===2||manual?.format===2||RecipeDiscovery.needsProtection(slot?.data))head.format=2;
           if(!await get(store,'anchor'))await put(store,{...head,id:'anchor'});
           if(!await get(store,'lastGood'))await put(store,{...head,id:'lastGood'});
           await put(store,head);
         }
         if(slot){
+          if(!data && old && old.format===1 && RecipeDiscovery.needsProtection(slot.data)){
+            await put(store,{...old,format:2});
+          }
           const manualRaw=JSON.stringify(slot.data);
           if(manual?.slot && manual.slot!==manualSlot)await put(store,{...manual,id:'manualBefore'});
           await put(store,wrap('manual',manualRaw,fromRaw(manualRaw),playMs??old?.playMs??0,{slot:manualSlot,legacyTime},slot.time));

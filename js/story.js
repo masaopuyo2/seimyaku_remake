@@ -806,6 +806,7 @@ window.CampaignStory = (() => {
     const restored = { version: 2, ...owned, ...window.Observation?.restoreSightings(raw,owned),
       ...window.Observation?.restoreHabitats(raw,owned,fragments),
       ...window.ObservationRewards?.restoreClaims(raw), ...window.BreedingGuide?.restoreHints?.(raw),
+      ...window.RecipeDiscovery?.restore(raw),
       ...window.FrontStory?.restore(raw), ...fragments, ...eggs,
       ...window.ObservationRoutes?.restore(raw,owned),
       mineCleared:raw.mineCleared === true, difficultyId: raw.difficultyId,
