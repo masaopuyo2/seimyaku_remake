@@ -4,13 +4,16 @@ window.Eggs = (() => {
   'use strict';
   const {SPECIES,RANKS,SIZES,RECIPES,SKILLS}=BattleData;
   const xSize=SIZES.indexOf('X');
-  const types=Object.freeze({
+  const ordinary=Object.freeze({
     monster:Object.freeze({name:'魔物の卵',steps:300,min:0,max:3,tiers:Object.freeze([90,10,0,0])}),
     giant:Object.freeze({name:'巨大な卵',steps:600,min:2,max:5,tiers:Object.freeze([30,60,10,0])}),
     calamity:Object.freeze({name:'厄災の卵',steps:1000,min:4,max:7,tiers:Object.freeze([10,30,55,5])}),
     mystic:Object.freeze({name:'神秘の卵',steps:1500,min:6,max:8,tiers:Object.freeze([0,10,40,50])}),
   });
-  const typeIds=Object.freeze(Object.keys(types));
+  // The medal egg never enters an ordinary roll or a chart reward.
+  const typeIds=Object.freeze(Object.keys(ordinary));
+  const types=Object.freeze({...ordinary,mystery:Object.freeze({name:'？？？？の卵',steps:3000})});
+  const mystery=Object.freeze({type:'mystery',species:1101,skill:null});
   // Permille within the egg category, from G through SS.
   const typeWeights=Object.freeze([
     [829,150,20,1], [799,170,30,1], [759,200,40,1], [696,240,60,4],
@@ -20,14 +23,14 @@ window.Eggs = (() => {
   const specialChildren=new Set(RECIPES.map(([, , child])=>child));
   const pool=Object.values(SPECIES).filter(def=>def.rank<RANKS.indexOf('★') && def.size!==xSize &&
     !def.rewardOnly && !def.trainingOnly && (specialChildren.has(def.id) || (def.scout && !def.boss)));
-  const pools=Object.fromEntries(Object.entries(types).map(([type,def])=>[
+  const pools=Object.fromEntries(Object.entries(ordinary).map(([type,def])=>[
     type,pool.filter(species=>species.rank>=def.min && species.rank<=def.max).map(species=>species.id),
   ]));
   const membership=Object.fromEntries(Object.entries(pools).map(([type,list])=>[type,new Set(list)]));
   const empty=()=>({walking:[],waiting:[],notices:[]});
   const state=story=>story.eggs ??= empty();
   const entries=list=>Array.isArray(list)?list:[];
-  const hasType=type=>typeof type==='string' && Object.hasOwn(types,type);
+  const hasType=type=>typeof type==='string' && Object.hasOwn(ordinary,type);
   const stepCount=value=>Number.isSafeInteger(value) && value>=0;
 
   function weightedIndex(weights,divisor,random) {
@@ -68,6 +71,13 @@ window.Eggs = (() => {
   }
   const grant=(story,type,random=Math.random)=>add(story,roll(type,random));
 
+  function grantMystery(story) {
+    if(!story || story.streak?.purchased?.mystery || !SPECIES[mystery.species])return null;
+    const egg={...mystery,steps:0};
+    state(story).walking.push(egg);
+    return egg;
+  }
+
   function freeSpace(story) {
     return Array.isArray(story.roster) && Number.isSafeInteger(story.nextUid+1) &&
       story.roster.length<TownEconomy.capacity(story);
@@ -79,7 +89,8 @@ window.Eggs = (() => {
     mon.origin='egg';
     // Keep the species' native tree first. A full set moves the last school
     // into the existing reserve so the egg school remains active and usable.
-    mon.skills.splice(1,0,{id:result.skill,points:0});
+    // The sealed egg hatches with the companion's own schools.
+    if(result.type!=='mystery')mon.skills.splice(1,0,{id:result.skill,points:0});
     const extra=mon.skills.splice(Companions.skillCapacity(SPECIES[mon.species].size));
     if(extra.length)mon.reserveSkills=extra;
     const stats=Companions.battleStats(mon);
@@ -132,14 +143,21 @@ window.Eggs = (() => {
   function restore(raw) {
     const data=raw?.eggs;
     if(!data)return {};
-    const walking=entries(data.walking).filter(row=>validResult(row) &&
+    const sealed=row=>row?.type==='mystery';
+    const special=['walking','waiting','notices'].flatMap(key=>entries(data[key]).filter(sealed));
+    if(special.length && (!raw.streak?.purchased?.mystery ||
+      special.some(row=>row.species!==mystery.species || row.skill!==null) ||
+      entries(data.walking).filter(sealed).length+entries(data.waiting).filter(sealed).length>1 ||
+      entries(data.walking).some(row=>sealed(row) && (!stepCount(row.steps) || row.steps>=types.mystery.steps))))return null;
+    const valid=row=>sealed(row)||validResult(row);
+    const walking=entries(data.walking).filter(row=>valid(row) &&
       stepCount(row.steps) && row.steps<types[row.type].steps
     ).map(row=>({...resultFields(row),steps:row.steps}));
-    const waiting=entries(data.waiting).filter(validResult).map(resultFields);
-    const notices=entries(data.notices).filter(row=>validResult(row) &&
+    const waiting=entries(data.waiting).filter(valid).map(resultFields);
+    const notices=entries(data.notices).filter(row=>valid(row) &&
       ['joined','waiting','claimed'].includes(row.phase)
     ).map(row=>({...resultFields(row),phase:row.phase}));
     return walking.length || waiting.length || notices.length ? {eggs:{walking,waiting,notices}} : {};
   }
-  return Object.freeze({types,typeIds,typeWeights,drawType,validResult,roll,add,grant,advance,collect,notifications,acknowledge,restore});
+  return Object.freeze({types,typeIds,typeWeights,drawType,validResult,roll,add,grant,grantMystery,advance,collect,notifications,acknowledge,restore});
 })();

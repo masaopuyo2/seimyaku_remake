@@ -6,6 +6,7 @@ window.HeroArt = (() => {
     s:'#d18d67', f:'#f7bc88', w:'#ffdbab', q:'#fff1cb', e:'#372326', i:'#734533',
     D:'#0e3b43', d:'#1b5260', t:'#2b8185', m:'#55a5a1',
     o:'#79502f', g:'#ca8639', y:'#f1c272', v:'#ede0bd',
+    J:'#9ef8fb', B:'#1463a3', V:'#fff9b7', Y:'#ffcf43',
     j:'#3c3e4f', u:'#6a5549', p:'#ab6461', n:'#a86f54'
   };
 
@@ -159,6 +160,50 @@ window.HeroArt = (() => {
     return cv;
   }
 
+  // The crown occupies the three pixels above the hair and its top fringe.
+  // It is independent of the original walker cache so changing it is instant.
+  let crown=false;
+  function setCrown(enabled){ crown=enabled===true; }
+  const crowns={
+    down:[
+      '     k     ',
+      ' k  kVk  k ',
+      'kVk kYk kYk',
+      'kYgkYVYkgYk',
+      ' kYVJBJYYk ',
+      ' kgyYBYggk ',
+      '  koogook  '
+    ],
+    up:[
+      '     k     ',
+      ' k  kYk  k ',
+      'kYk kYk kYk',
+      'kYgkYYYkgYk',
+      ' kYVYVYYYk ',
+      ' kgygogygk ',
+      '  koooook  '
+    ],
+    right:[
+      '    k    ',
+      ' k kVk k ',
+      'kYkkYkkVk',
+      'kgYYYYgYk',
+      ' kYVYYJYk',
+      ' kogygBk ',
+      '  koook  '
+    ]
+  };
+  function drawCrown(ctx,gender,direction,phase,x,y) {
+    const side=direction==='left'||direction==='right';
+    const rows=crowns[side?'right':direction];
+    const shift=side ? (gender==='female'?2:1)*(direction==='left'?-1:1) :
+      direction==='up' && gender==='female' ? 0 : -1;
+    ctx.save();
+    bitmap(ctx,rows,Math.round(x)+shift+(direction==='left'?4:side?-4:-5),
+      Math.round(y)-27+(phase===0?0:1),direction==='left');
+    ctx.restore();
+  }
+
   // Don't keep a discarded exploration canvas alive through a sprite listener.
   const walkers=new WeakMap();
   function invalidateWalk(canvas) { walkers.delete(canvas); }
@@ -184,6 +229,7 @@ window.HeroArt = (() => {
       cache.set(key,image);
     }
     ctx.drawImage(image,Math.round(x)-9,Math.round(y)-23);
+    if(crown)drawCrown(ctx,gender,direction,phase,x,y);
   }
-  return Object.freeze({drawWalk,invalidateWalk,walkWidth:18,walkHeight:23});
+  return Object.freeze({setCrown,drawWalk,invalidateWalk,walkWidth:18,walkHeight:23});
 })();

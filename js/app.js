@@ -92,6 +92,12 @@
   }
   function nonRegressing(value) {
     const before=campaign?.story, next=value.story;
+    const old=before?.streak,current=next.streak;
+    if(old && (!current || old.serial>current.serial || old.best>current.best ||
+      old.transactions>current.transactions ||
+      Object.keys(old.purchased).some(key=>!current.purchased[key]) ||
+      Object.entries(old.first).some(([n,row])=>!current.first[n] ||
+        Object.keys(row).some(key=>current.first[n][key]!==row[key]))))return false;
     return !before || (!before.starterId || before.starterId===next.starterId) &&
       (!before.flags.guardCleared || next.flags.guardCleared) && (!before.flags.audienceComplete || next.flags.audienceComplete) &&
       (before.nextUid??0)<=(next.nextUid??0) && (before.arenaWins??0)<=(next.arenaWins??0) &&
@@ -468,7 +474,8 @@
     const event=owner.dungeonEvent, state=eventState();
     if (!event || !state || state.status!=='active' || owner.outcome!=='win') return;
     const ancientSet=event.kind==='ancient' && state.wave===3 && state.rewarded<state.set;
-    if (event.kind!=='master' && !ancientSet) return;
+    if (event.kind!==state.kind || event.seed!==state.seed) return;
+    if (event.kind!=='master' && event.kind!=='nest' && !ancientSet) return;
     const rewards=FieldLoot.eventRewards(story,activeDungeon(),game.floorNumber,event.kind,state.seed,state.set ?? 0,game.lootLayout);
     if (ancientSet) state.rewarded=state.set;
     for (const entry of rewards) owner.reward.push(entry.text);
@@ -520,6 +527,7 @@
     return [FrontStory.location(event.person),event.lines[0].speaker].filter(Boolean).join('・');
   }
   function hud() {
+    window.HeroArt?.setCrown?.(Boolean(story?.streak?.crown));
     if(!game.room || !isPlaying())return;
     syncMusic();
     const town=game.area==='town', r=game.room;
@@ -608,12 +616,129 @@
       button.onclick=()=>{if(modal.open && modal.dataset.panel==='arenaRanks' && owner===story && atArenaDesk() && unlocked)arenaContest(rank);};
       list.append(button);
     }
+    if(StreakRewards.unlocked(owner)){
+      const desk=textNode('button','','arena-rank');
+      desk.id='streakDesk';desk.type='button';
+      const info=textNode('span','','arena-rank-copy');
+      info.append(textNode('b','無限勝ち抜きバトル'),textNode('small','参加無料　メダル交換所'));
+      desk.append(textNode('span','∞','arena-rank-chip'),info,
+        textNode('span','最高 '+(owner.streak?.best??0)+' 連勝','arena-rank-status'));
+      desk.onclick=()=>{if(modal.open && modal.dataset.panel==='arenaRanks' && owner===story && atArenaDesk())openStreak();};
+      list.prepend(desk);
+    }
     sheet('arenaRanks','格闘場','格闘場受付',[
       textNode('p','挑戦するランクを選んでください。'),
       list
     ],[{id:'arenaBack',label:'戻る'}]);
-    (list.querySelector('[data-arena-rank="'+Math.min(owner.arenaWins,Arena.contests.length-1)+'"]:not(:disabled)')||
+    (list.querySelector('#streakDesk')||list.querySelector('[data-arena-rank="'+Math.min(owner.arenaWins,Arena.contests.length-1)+'"]:not(:disabled)')||
       el('arenaBack')).focus();
+  }
+  // Streak rewards and each battle checkpoint are committed together. On a
+  // failed write the same immutable raw payload is retried, never the roll.
+  function streakRecovery(message,retry) {
+    return new Promise(resolve=>{
+      const box=document.createElement('dialog');
+      box.className='streak-recovery';
+      box.append(textNode('h2','勝ち抜きの記録'),textNode('p',message));
+      if(retry){
+        const again=textNode('button','同じ内容で保存を再試行','primary');
+        again.id='streakRetry';
+        again.onclick=()=>{box.close();box.remove();resolve();};
+        box.append(again);
+      }
+      const reload=textNode('button','保存済みの記録から開き直す','sub-action');
+      reload.onclick=()=>location.reload();
+      box.append(reload);box.oncancel=e=>e.preventDefault();
+      document.body.append(box);box.showModal();
+    });
+  }
+  async function streakWrite(mutate,accepted=Boolean) {
+    if(saveAction || !story || !saveReady || !vault || stopped)return null;
+    saveAction=true;
+    const curtain=modal.open?modal:el(screen);
+    curtain.inert=true;
+    try {
+      await flushSave();
+      if(saveBlocked)return await streakRecovery(saveBlocked,false);
+      const result=mutate();
+      if(!accepted(result))return result;
+      tickPlay();
+      const value={version:2,world:game.snapshot(),story,mine,battle};
+      const raw=JSON.stringify(value),data=validateCampaign(raw);
+      if(!data || !nonRegressing(value) || !sameData(story.streak,data.story.streak) ||
+          !sameData(battle?.streak,data.battle?.streak))throw Error(CampaignVault.corrupt);
+      const expected=head;
+      for(;;){
+        if(saveBlocked)return await streakRecovery(saveBlocked,false);
+        try {
+          const entry=await vault.save(raw,data,expected,playMs,legacyTime);
+          campaign=JSON.parse(raw);saved(entry);return result;
+        } catch(error){
+          const locked=error.message===CampaignVault.stale || error.message===CampaignVault.incompatible;
+          const message=locked?error.message:CampaignVault.storageError;
+          saveWarning(message,locked);
+          await streakRecovery(message,!locked);
+        }
+      }
+    } catch(error){
+      diag.fault('save-error',error,10);
+      saveWarning(CampaignVault.corrupt,true);
+      return await streakRecovery(CampaignVault.corrupt,false);
+    } finally {
+      curtain.inert=false;saveAction=false;
+    }
+  }
+  function openStreak(summary=null){
+    const owner=story;
+    const here=()=>owner===story && isPlaying() && !battle && atArenaDesk() && StreakRewards.unlocked(owner);
+    if(!here())return;
+    StreakUI.open(owner,{
+      show:(id,title,body,buttons,back)=>sheet(id,title,'無限勝ち抜きバトル',[body],buttons,back),
+      back:arenaDesk,
+      start:async()=>{
+        if(!here() || owner.streak?.run || saveAction)return;
+        const started=await streakWrite(()=>battle=Streak.start(owner,SessionRandom.fresh()));
+        if(started)mountCombat();
+        else {openStreak();showToast('出場できる仲間を編成してください');}
+      },
+      commit:async(mutate,success)=>{
+        const allowed=()=>here() && !owner.streak?.run && modal.open && modal.dataset.panel?.startsWith('streak-');
+        if(!allowed() || saveAction)return false;
+        const result=await streakWrite(()=>allowed() && mutate(),x=>Boolean(x) && x.ok!==false);
+        if(!result || result.ok===false)return false;
+        hud();redraw=true;
+        if(allowed())success(result);
+        return true;
+      }
+    },summary);
+  }
+  async function streakDecision(owner,action,auto=false) {
+    if(!owner.streak || battle!==owner || saveAction || !story?.streak?.run)return false;
+    const advance=action==='next';
+    const result=await streakWrite(()=>{
+      if(owner!==battle)return null;
+      if(advance){
+        const next=Streak.next(story,owner);
+        if(next)battle=next;
+        return next;
+      }
+      const summary=Streak.settle(story,owner);
+      if(!summary)return null;
+      battle=null;
+      Arena.returnAfterDefeat(story,owner,game);
+      return summary;
+    });
+    if(!result)return false;
+    combatView?.destroy();combatView=null;
+    if(advance){mountCombat({continueAuto:auto});return true;}
+    returnToField();
+    if(atArenaDesk())openStreak(result);
+    else sheet('streak-lost','勝ち抜きの記録','灯台広場',[
+      textNode('p',result.wins+' 連勝　最高 '+result.best+' 連勝'),
+      textNode('p','通常メダル ＋'+result.medals+' 枚　所持 '+result.total+' 枚'),
+      textNode('p','敗退しても、獲得した初回報酬は格闘場の受付で確認できます。','kbd-note')
+    ],[{label:'街へ戻る',primary:true}]);
+    return true;
   }
   function arenaContest(rank) {
     const owner=story,contest=Arena.contests[rank],name=BattleData.RANKS[rank];
@@ -1085,7 +1210,7 @@
     ],[{id:'shadowAccept',label:'挑戦する',primary:true,run:()=>decide(true)},
        {id:'shadowLeave',label:'帰還する',run:()=>decide(false)}]);
   }
-  function mountCombat({resumed=false}={}) {
+  function mountCombat({resumed=false,continueAuto=false}={}) {
     resetInputs();game.setPaused(true);
     if(frame!=null)cancelAnimationFrame(frame);frame=null;
     setScreen('battleScreen');
@@ -1098,13 +1223,19 @@
     if(route && !owner.shadowChart)Observation.recordHabitat(story,battle,route.id);
     persist();
     combatView=BattleUI.mount(el('battleHost'),{
-      story,battle,resumed,discoveryNotice:()=>discoveryNotice,label:battle.kind==='arena'||!route||chapterBoss||owner.shadowChart?battle.name:
+      story,battle,resumed,continueAuto,
+      onStreak:owner.streak?(action,auto)=>streakDecision(owner,action,auto):null,
+      discoveryNotice:()=>discoveryNotice,label:battle.kind==='arena'||!route||chapterBoss||owner.shadowChart?battle.name:
         `${route.name}・${floorLabel(game.floorNumber,route)}`,mode:'field',fxMode:()=>BattleSettings.mode,
       background:{route:painted,area:game.area,room:game.room?.key,
         backgroundId:TrainingGround.rooms[battle.training?.key]?.backgroundId},
       growthScope:{seed:game.seed,room:game.roomId,floor:game.floorNumber,x:game.player.x,y:game.player.y},
       onCommit:command=>{
         if(battle!==owner || battle.outcome)return {ok:false};
+        if(owner.streak){
+          return streakWrite(()=>BattleCore.step(story,owner,command),result=>result?.ok).then(
+            result=>result||{ok:false,reason:'勝ち抜きの記録を確認してください。'});
+        }
         const result=BattleCore.step(story,battle,command);
         if(result.ok){
           grantDungeonBattlePrize(owner);
@@ -1148,6 +1279,7 @@
       },
       onFinish:()=>{
         if(battle!==owner || !owner.outcome)return;
+        if(owner.streak){streakDecision(owner,owner.outcome==='win'?'next':'settle',false);return;}
         if(owner.shadowOffer && route?.fragment && owner.outcome==='win'){offerShadow(owner,route);return;}
         combatView?.destroy();combatView=null;battle=null;
         if(owner.shadowChart){
@@ -1534,7 +1666,7 @@
       loading=false;story=null;mine=null;battle=null;
       saveWarning(CampaignVault.corrupt,true);setScreen('startScreen');return;
     }
-    SessionRandom.resume(mine,battle);
+    if(!battle?.streak)SessionRandom.resume(mine,battle);
     if(story){
       const owner=story;
       Companions.bindPartyLocation(owner,()=>owner===story && owner.flags.audienceComplete &&
@@ -1665,7 +1797,7 @@
     const town=Boolean(story);
     const page=Journal.home({member:town?Companions.members(story)[0]:null,gold:town?story.gold:null,
       difficulty:difficultyName(),location:locationName(),starterImage,trialMode:!town,open:openJournal,
-      showEggs:Fragments.unlocked(story)});
+      showEggs:Fragments.unlocked(story) || Boolean(story.eggs?.walking?.length || story.eggs?.waiting?.length)});
     const endings=town && game.area==='town' ? CampaignStory.availableEndings(story) : [];
     sheet('menu','冒険メニュー','JOURNAL',[page],endings.length ?
       [{id:'endgameArchive',label:'物語を振り返る',stay:true,run:openEndingArchive}] : []);
@@ -1992,6 +2124,18 @@
       title:()=>closeThen(leave)});
     const recovery=textNode('button','セーブ復元','jr-row-button');
     recovery.type='button';recovery.onclick=()=>recoveryPage(settingsPage);
+    if(story.streak?.first?.[100]){
+      const crown=textNode('button','王冠を表示　'+(story.streak.crown?'ON':'OFF'),'jr-row-button');
+      crown.id='streakCrown';crown.type='button';crown.setAttribute('aria-pressed',String(story.streak.crown));
+      crown.onclick=async()=>{
+        if(!modal.open || !crown.isConnected || staleDisk(campaignKey))return;
+        if(await streakWrite(()=>{story.streak.crown=!story.streak.crown;return true;})){
+          hud();redraw=true;
+          if(crown.isConnected)settingsPage();
+        }
+      };
+      page.append(crown);
+    }
     sheet('settings','設定','SETTINGS',[page,recovery],[backButton(menu)],menu);
   }
   function soundPage(back=null) {

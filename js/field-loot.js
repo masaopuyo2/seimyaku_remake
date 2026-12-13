@@ -331,9 +331,18 @@ window.FieldLoot = (() => {
   function eventRewards(story,route,floor,kind,seed,stage=0,layout=window.Mine?.LEGACY_LAYOUT ?? 4) {
     const profile=route?.sourceId===0 ? mossMine : route?.definition ? {...route.definition,key:route.id} : null;
     if(!story?.bag || !story.weapons || !profile || !Number.isInteger(floor) ||
-      floor<1 || floor>profile.floors || !['master','ancient'].includes(kind))return [];
+      floor<1 || floor>profile.floors || !['master','ancient','nest'].includes(kind))return [];
     const depth=route.engine?.contentFloor?.(floor,layout) ?? floor;
     const random=rng(['event-payout',profile.key,String(seed),floor,kind,stage]);
+    if(kind==='nest'){
+      if(random()>=.25)return [];
+      const rank=profile.unlock;
+      const type=rank<BattleData.RANKS.indexOf('C')?'monster':
+        rank<BattleData.RANKS.indexOf('A')?(random()<.30?'giant':'monster'):
+        (random()<.30?'calamity':'giant');
+      const egg=Eggs.grant(story,type,random);
+      return egg?[{kind:'egg',type,text:Eggs.types[type].name+' ×1'}]:[];
+    }
     const awards=[];
     if(kind==='master' && random()<MASTER_WEAPON_RATE){
       // Only weapon tiers already appropriate to the surveyed route qualify.

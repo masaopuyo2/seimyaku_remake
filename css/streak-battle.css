@@ -1,0 +1,13 @@
+#streakDesk{border-color:#ccaf69;background:linear-gradient(112deg,#283e3e,#1b2e37)}
+#streakDesk .arena-rank-chip{color:#ffdf93;font-size:1.65rem}
+#streakDesk .arena-rank-status{color:#ffdf93}
+.bf-deck .streak-actions{display:flex;flex-wrap:wrap;gap:6px;flex:none}
+.bf-deck .streak-actions .bf-btn{flex:1 1 auto;min-width:0;max-width:270px}
+.bf-deck .streak-actions [data-bf="retire"],.bf-deck .streak-actions [data-bf="retire-yes"]{color:#ffb199}
+.bf-deck .streak-actions [data-bf="auto"][aria-pressed="true"]{border-color:#ecce92;color:#ffe3a0}
+.streak-progress{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin:0;color:#d8e8e1;font-size:clamp(12px,1.4vw,15px)}
+.streak-progress span:last-child{color:#92debf}
+.streak-recovery{padding:20px;width:min(90vw,430px);background:#16292c;color:#f8ebcb;border:1px solid #bd9f63;border-radius:12px}
+.streak-recovery::backdrop{background:#0a141bd6}
+.streak-recovery button{width:100%;margin-top:10px}
+@media(max-width:600px){.bf-deck .streak-actions{gap:4px}.bf-deck .streak-actions .bf-btn{font-size:12px;padding:7px 4px;gap:3px;min-height:44px}}

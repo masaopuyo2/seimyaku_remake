@@ -55,49 +55,49 @@ window.EndgameData = (() => {
       '折れた根に新しい足跡が残る。すべて潮の音がする同じ方角から来ていた。',
       [enemy(824,57,6800,1.05,['leafAll','nx_root_latch','nx_soft_ward'],'support',
         {actions:[1,2],statMultipliers:{mp:.62}}),
-       enemy(790,52,680,.82,['leaf','poison'],'trick'),enemy(835,53,900,.84,['leaf','nx_stone_wedge'])]],
+       enemy(790,52,3400,.82,['leaf','poison'],'trick'),enemy(835,53,3400,.84,['leaf','nx_stone_wedge'])]],
     ['鳴海の空殻','地下に聞こえる潮騒の出口で、異変が通る順番を調べる。',
       15,'water','volt',15,51,7,['snail','fish','crab','bird','bat'],
       '潮が運ぶ五つの音','空の殻を潮が叩く。五つの音がそろったとき、白潮宮シェルアークが口を閉ざした。',
       '潮が殻の溝を渡り、時刻の印が五つ浮く。最後の音だけ、洞窟の天井から返ってきた。',
       [enemy(839,60,7700,1.06,['tide','shield','fin_signature839'],'support',
         {actions:[1,2],statMultipliers:{mp:.61}}),
-       enemy(819,55,1500,.88,['volt','nx_spark_stitch','tide'],'trick')]],
+       enemy(819,55,3850,.88,['volt','nx_spark_stitch','tide'],'trick')]],
     ['暮翼の天井','第五の響きが返った天井で、消えた観測路を探す。',
       16,'night','shade',18,54,7,['bird','bat','dragon','ghost','cat'],
       '天井を照らす合図','天井から降った霜が星印を描く。天嵐鳥シエラネが羽ばたくたび、足元の印が滑っていく。',
       '霜の星印をつなぐと、古い巡回路が現れる。突き当たりの印は黒い祭壇を示している。',
       [enemy(825,63,8500,1.07,['tide','nx_ice_flight','fin_signature825'],'assault',
         {actions:[2,2],statMultipliers:{mp:.79}}),
-       enemy(836,58,1080,.86,['shade','stun'],'trick'),enemy(812,57,990,.83,['volt','rush'])]],
+       enemy(836,58,4250,.86,['shade','stun'],'trick'),enemy(812,57,4250,.83,['volt','rush'])]],
     ['黒壇の座','古い巡回路の終点で、七つの観測地点の関係を確かめる。',
       17,'quartz','stone',11,56,8,['beetle','golem','crab','ram','eye'],
       '黒壇の石板','黒壇の石板を抱えた星鋏帝カチヴァルが、爪先で足場へ溝を刻む。',
       '石板には七つの星印と閉じた門。五番目の赤い飛沫の印へ、潮の道が続いている。',
       [enemy(826,66,9400,1.08,['stone','sap','signature826','fin_signature826'],'trick',
         {actions:[1,2],statusRateScale:.66,statMultipliers:{mp:.72,def:1.09}}),
-       enemy(814,60,1900,.88,['stone','nx_bastion_cut','shield'],'balanced')]],
+       enemy(814,60,4700,.88,['stone','nx_bastion_cut','shield'],'balanced')]],
     ['赫潮の滝壺','赤い潮の流れを調べ、地上へ押し出される魔物の道筋を切り分ける。',
       18,'ember','tide',13,58,8,['fish','snail','crab','ifrit','golem'],
       '滝の下の逆流','滝壺の流れが逆向きになる。渦海皇ナナシェルが拍を合わせ、赤い潮を引き寄せた。',
       '渦が消えても、水面は上へ流れた。潮に映る影が、次々と地上へ向かう魔物の形を取る。',
       [enemy(833,69,10500,1.09,['tide','nx_rill_fang','fin_signature833'],'assault',
         {actions:[2,2],statusRateScale:.58,statMultipliers:{mp:.76}}),
-       enemy(816,63,1420,.91,['tide','shield'],'support')]],
+       enemy(816,63,5250,.91,['tide','shield'],'support')]],
     ['熔陽の空炉','潮を熱する炉を静め、逆流の熱と流れの向きを測る。',
       19,'ember','ember',2,60,9,['ifrit','dragon','golem','beetle','cat'],
       '炉心の観測針','炉心の火がいちど冷え、劫炉岩帝オルガロスが熱を押し返す。観測針が炉の下を指した。',
       '炉心は止まった。なお振れ続ける観測針は、この土地とは別の、はるか下の星庭を指している。',
       [enemy(829,72,11800,1.10,['ember','nx_furnace_arc','fin_signature829'],'assault',
         {actions:[2,2],statusRateScale:.54,statMultipliers:{mp:.81,atk:1.06}}),
-       enemy(799,66,1680,.93,['ember','sap','signature799'],'trick')]],
+       enemy(799,66,5900,.93,['ember','sap','signature799'],'trick')]],
     ['巡晶眼の星庭','七地点の記録が集まる星庭で、逆流の源への道を測る。',
       20,'sky','dawn',19,62,10,['eye','angel','devil','bird','ram','ghost'],
       '終焉への星図','七つの観測線が交わる。極光天セラフィネの翼が、まだ記録にない方向からの光を遮った。',
       '翼が静かに下がると、星図に地下五層の道が浮かぶ。最後の星印から、地上へ向かう黒い線が伸びる。',
       [enemy(801,75,12900,1.10,['dawn','nx_prism_pin','signature801'],'support',
         {actions:[1,2],statusRateScale:.52,statMultipliers:{mp:.54}}),
-       enemy(838,69,2550,.93,['shade','signature838','nx_night_screen'],'trick')]]
+       enemy(838,69,6450,.93,['shade','signature838','nx_night_screen'],'trick')]]
   ];
   const deep=deepData.map(([
     name,description,floors,theme,element,artId,level,levelSpan,forms,title,approach,victory,enemies
@@ -819,6 +819,11 @@ window.CampaignStory = (() => {
       ...(cap>50 ? {cap} : {}),
       dialogue: dlg && !isFrontScene(dlg.scene) && !isCampaignScene(dlg.scene) ? { scene: dlg.scene, page: dlg.page } : null };
     CampaignStory.restore(raw,restored);
+    if(raw.streak!==undefined){
+      const rewards=window.StreakRewards?.restore(raw);
+      if(!rewards?.streak || !StreakRewards.unlocked(restored))return null;
+      Object.assign(restored,rewards);
+    }
     window.TrainingGround?.restore(raw,restored);
     if(['trainingStandard','trainingAdvanced'].includes(dlg?.scene) &&
         dlg.scene!==window.TrainingGround?.pending(restored))restored.dialogue=null;

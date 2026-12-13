@@ -876,7 +876,34 @@
     scout:false, specialOnly:true, boss:true, ordinaryBreeding:false
   });
 
+  // Streak trophies join only through their first-clear receipt. In particular,
+  // neither is part of the additive R23 roster, arena pools or recipe tables.
+  SPECIES[1102] = Object.freeze({
+    id:1102,rank:9,family:'煤猫',form:'cat',variant:255,element:'ember',size:1,
+    base:[69,28,31,22,28,16],growth:[6.45,2.20,2.88,2.20,2.58,1.63],
+    name:'金獅闘士レオガルド',desc:'金のたてがみをなびかせる剣闘士。好敵手と刃を交えるたび、盾の星がひとつずつ灯る。',
+    traits:['ai3','feral','small'],skills:['signature1102','fang','grit'],
+    resistance:'ember',statusRes:false,tactic:'assault',specialties:[2,4],
+    specialSkill:'signature1102',scout:false,rewardOnly:true,boss:false,ordinaryBreeding:false
+  });
+  SPECIES[1103] = Object.freeze({
+    id:1103,rank:9,family:'天使族',form:'angel',variant:256,element:'dawn',size:4,
+    base:[166,52,34,32,22,43],growth:[16.86,3.25,2.92,2.78,2.22,3.34],
+    name:'戴冠戦神アルセフィル',desc:'幾重もの翼で闘技場の夜を払う戦神。誰も立てなくなった砂上に、明日の挑戦者のため一筋の光を残す。',
+    traits:['ward','conduct','colossal','ai4'],skills:['signature1103','mind','rhythm'],
+    resistance:'shade',statusRes:true,tactic:'assault',specialties:[0,5],
+    specialSkill:'signature1103',scout:false,rewardOnly:true,boss:false,ordinaryBreeding:false
+  });
+
   const ACTIONS = {
+    signature1102:{name:'獅子の火輪',kind:'physical',el:'ember',power:1.72,mp:15,pierce:.32,effect:'weak',rate:.4,special:true,
+      desc:'敵1体の守備を32%無視する火の物理攻撃。ときどき守備力を下げる。'},
+    fin_signature1102:{name:'金鬣双断',kind:'physical',el:'ember',power:1.12,hits:2,mp:26,pierce:.4,special:true,expanded:true,
+      conditional:{when:'target:weak',power:1.42},desc:'敵1体の守備を40%無視し、火の刃で2回斬る。守備力が低下した相手には威力が上がる。'},
+    signature1103:{name:'天冠の暁',kind:'magic',el:'dawn',power:1.44,mp:22,all:true,purge:true,special:true,
+      desc:'敵全体の強化を打ち消し、光の魔法ダメージを与える。'},
+    fin_signature1103:{name:'百翼星辰',kind:'magic',el:'dawn',power:1.78,mp:33,all:true,pierce:.42,special:true,expanded:true,
+      conditional:{when:'actor:hp<=1/2',power:2.2},desc:'百の光羽で敵全体の守備を42%無視する魔法攻撃。自分のHPが半分以下なら威力が上がる。'},
     "hit": {"name":"通常攻撃", "kind":"physical", "power":1, "mp":0, "desc":"敵1体を攻撃。"},
     "guard": {"name":"防御", "kind":"guard", "mp":0, "desc":"ターン中に受けるダメージを半減。"},
     "claw": {"name":"かぎ爪", "kind":"physical", "power":1.33, "mp":3, "desc":"敵1体に強い物理攻撃。"},
@@ -2992,6 +3019,26 @@
     ]}
   };
   // Only additional learned stat nodes count towards these per-monster limits.
+  // Both skill trees use the existing unique-school transfer and SP limits.
+  function streakSchool(owner,name,element,moves,bonuses,ward) {
+    const tree='signature'+owner;
+    const action=(points,id)=>({points,id,kind:'action',origin:'new'});
+    const stat=(points,[key,amount,label])=>({points,id:'boost:'+tree+':'+points,kind:'stat',origin:'new',key,amount,label:label+'＋'+amount});
+    const el=element==='ember'?'火':'光';
+    SKILLS[tree]={name,hidden:false,max:250,owner,category:'★級最強固有スキル',unique:true,legacyMax:34,
+      tiers:[action(3,moves[0]),action(10,moves[1]),action(24,tree),
+        {points:34,id:'res:'+element,label:el+'耐性',kind:'element_resist',origin:'existing',key:'res:'+element,amount:.72},
+        stat(46,bonuses[0]),action(66,moves[2]),
+        {points:87,id:'elemWard:'+element,kind:'element_resist',origin:'new',key:element,amount:.9,label:el+'の護り'},
+        stat(108,bonuses[1]),action(131,moves[3]),stat(156,bonuses[2]),
+        {points:180,id:'statusWard:'+ward[0],kind:'status_resist',origin:'new',key:ward[0],amount:.85,label:ward[1]+'への備え'},
+        action(203,moves[4]),stat(226,bonuses[3]),action(250,'fin_'+tree)]};
+  }
+  streakSchool(1102,'獅子の剣舞','ember',['claw','r7nmEdge','nx_cinder_hook','nx_forge_split','nx_furnace_arc'],
+    [['atk',4,'攻撃力'],['hp',8,'HP'],['atk',8,'攻撃力'],['spd',4,'素早さ']],['stun','ひるみ']);
+  streakSchool(1103,'戴冠の翼','dawn',['dawn','dawnAll','nx_prism_lance','nx_dawn_focus','nx_lens_sweep'],
+    [['wis',4,'賢さ'],['mp',4,'MP'],['wis',8,'賢さ'],['hp',8,'HP']],['freeze','凍結']);
+
   const SKILL_STAT_CAPS = Object.freeze({"hp":60,"mp":36,"atk":24,"def":24,"spd":24,"wis":24});
 
   const TRAITS = {
@@ -3073,6 +3120,10 @@
   };
 
   const WEAPONS = {
+    "nebula": {"name":"惑星剣・ネブラ","tier":7,"rewardOnly":true,"opening":["shield"],"turnShield":true,"stats":{"atk":25,"spd":20,"wis":25},"effect":"毎ターン開始時に自分に2ターンの障壁を張る"},
+    "slayer": {"name":"討伐者の剣","tier":7,"rewardOnly":true,"opening":["might"],"stats":{"atk":33},"effect":"戦闘開始時に自分の攻撃力を2ターン強化"},
+    "champion": {"name":"討伐王者の剣","tier":7,"rewardOnly":true,"recovery":0.02,"stats":{"hp":30,"mp":30,"atk":50,"def":30,"spd":30,"wis":30},"effect":"ターン終了時に最大HP・MPの2%を回復"},
+    "omniscient": {"name":"全知全能の剣","tier":7,"rewardOnly":true,"opening":["shield","might"],"perk":"statusImmune","stats":{"atk":99},"effect":"状態異常無効。戦闘開始時に自分に2ターンの障壁と攻撃強化を付与"},
     "copperBlade": {"name":"銅の小剣", "tier":0, "cost":540, "stats":{"atk":3}},
     "ashStaff": {"name":"梣の杖", "tier":0, "cost":660, "stats":{"wis":3, "mp":3}},
     "stoneMace": {"name":"石頭の槌", "tier":0, "cost":600, "stats":{"atk":2, "def":3}},
@@ -3799,6 +3850,8 @@
     "star1097": {"name":"雷帝の裁き","desc":"敵のMPが半分以下なら、単体の雷属性攻撃の威力が12%上がる。","fixed":true,"owner":1097},
     "star1098": {"name":"世界樹の息吹","desc":"毎ターン一度、葉属性の技が命中すると自分の毒を解く。","fixed":true,"owner":1098},
     "star1099": {"name":"琥珀の封針","desc":"毎ターン一度、単体の岩属性攻撃が命中すると敵のMPを3削る。","fixed":true,"owner":1099},
+    "star1102": {name:'闘砂の誇り',desc:'HPが半分以上ある間、単体への物理攻撃が15%強くなる。',fixed:true,owner:1102},
+    "star1103": {name:'不落の天冠',desc:'光属性の全体攻撃が14%強くなる。1ターン目に受ける攻撃のダメージが15%減る。',fixed:true,owner:1103},
     "star1100": {"name":"星環の輪廻","desc":"MPが半分以上なら光攻撃が8%強化。半分未満なら受ける魔法が10%減る。","fixed":true,"owner":1100}
   };
   const extraOwners = {
@@ -3852,6 +3905,8 @@
     "star1097": [1097],
     "star1098": [1098],
     "star1099": [1099],
+    "star1102": [1102],
+    "star1103": [1103],
     "star1100": [1100]
   };
   for (const [key, definition] of Object.entries(extraTraits)) {
@@ -5301,6 +5356,8 @@
     "1098": ["r7n28","r7n03"],
     "1099": ["r7n18","r7n30","fang"],
     "1100": ["r7n06","r7n57","mind"],
+    "1102": ["signature1102","fang","grit"],
+    "1103": ["signature1103","mind","rhythm"],
     "1101": ["aid","rhythm","bulwark"]
   })
   });

@@ -109,12 +109,13 @@ window.TownEconomy = (() => {
       const deltas=Object.entries(statNames).flatMap(([key,label])=>next[key]!==current[key]
         ? [{key,label,before:current[key],after:next[key],delta:next[key]-current[key]}] : []);
       return [{id,name:def.name,description:weaponSummary(def),effect:def.effect,stats:def.stats,count,stock,equipped,
-        enabled:acquired(story)&&(equipped||stock>0),image:weaponImage(id),score:weaponScore(def),deltas}];
+        enabled:acquired(story)&&!story.streak?.run&&(equipped||stock>0),image:weaponImage(id),score:weaponScore(def),deltas}];
     });
     const {name,hp,mp,weapon}=Companions.details(mon);
     return {member:{uid,name,hp,mp,weapon},rows,current:mon.weapon};
   }
   function equip(story,uid,id) {
+    if(story?.streak?.run)return reject('勝ち抜きバトルの精算後に装備を変更できます。');
     const mon=story?.roster.find(row=>row.uid===uid);
     if (!acquired(story) || !mon || (id!==null && !definition(WEAPONS,id))) return reject('装備を変更できません。');
     if (mon.weapon===id) return reject('すでにその装備です。');

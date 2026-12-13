@@ -45,9 +45,17 @@ window.DungeonEventCombat = (() => {
     return Boolean(route && window.DungeonEvents?.eligible(route,floor,{arenaWins:1},layout ?? mine.LOOT_LAYOUT));
   }
 
-  function validBattle(value,battle,layout) {
+  function validBattle(value,battle,layout,story) {
     const meta=readMeta(value);
     if(!meta || !battle || battle.kind!=='wild')return false;
+    const chart=window.FragmentDungeon?.forBattleId(story,battle.dungeonId);
+    if(chart){
+      const route=FragmentDungeon.forRecord(chart);
+      if(meta.kind!=='nest' || !DungeonEvents.eligible(route,battle.floorNumber,story,route.engine.LOOT_LAYOUT))return false;
+      const expected=route.engine.nestEncounter(battle.floorNumber,meta)?.enemies;
+      return !!expected && expected.length===battle.enemies?.length &&
+        expected.every((row,i)=>row.species===battle.enemies[i]?.species && FragmentDungeon.isWildSpecies(chart,row.species));
+    }
     const def=OriginalRoutesData.dungeons[battle.dungeonId];
     if(!eventAllowed(def,battle.floorNumber,meta.kind,layout) || !battle.enemies?.length)return false;
     if(!battle.enemies.every(unit=>{
@@ -164,8 +172,12 @@ window.DungeonEventCombat = (() => {
   }
 
   function encounter(story,route,floor,event,layout=window.Mine?.LEGACY_LAYOUT ?? 4) {
-    const def=OriginalRoutesData.dungeons[route?.sourceId];
     const meta=readMeta(event);
+    if(route?.fragment){
+      if(meta?.kind!=='nest' || !DungeonEvents.eligible(route,floor,story,route.engine.LOOT_LAYOUT))return null;
+      return route.engine.nestEncounter(floor,meta);
+    }
+    const def=OriginalRoutesData.dungeons[route?.sourceId];
     if(!meta || !eventAllowed(def,floor,meta.kind,layout))return null;
     const depth=route.engine?.contentFloor?.(floor,layout) ?? floor;
     const habitat=dataFor(def,depth);

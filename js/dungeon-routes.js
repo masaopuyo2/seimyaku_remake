@@ -715,7 +715,13 @@ window.DungeonRoutes = (() => {
     if(battle.varyAttackChoices!==undefined && (!route.fragment || battle.kind!=='wild' ||
         run.expeditionSeed===undefined || battle.varyAttackChoices!==true))return false;
     if(route.fragment) {
-      if(event || battle.dungeonId!==route.sourceId || battle.floorNumber!==world.floorNumber ||
+      if(event){
+        const state=window.DungeonEvents?.get(run,world.floorNumber);
+        if(state?.status!=='active' || state.kind!=='nest' || event.kind!=='nest' ||
+          event.seed!==state.seed || battle.shadowChart!==undefined ||
+          !window.DungeonEventCombat?.validBattle(event,battle,layout,story))return false;
+      }
+      if(battle.dungeonId!==route.sourceId || battle.floorNumber!==world.floorNumber ||
           !Array.isArray(battle.enemies) || !battle.enemies.length)return false;
       const finalFloor=world.floorNumber===route.engine.floorLimit();
       if(battle.shadowChart!==undefined)

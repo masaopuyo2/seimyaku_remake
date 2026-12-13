@@ -3,6 +3,7 @@ window.Observation = (() => {
   'use strict';
   const {SPECIES,RANKS,SIZES,ELEMENTS,TRAITS,SKILLS}=BattleData;
   const star=RANKS.indexOf('★');
+  const streakPrizes=new Set([1102,1103]);
   const stats=['hp','mp','atk','def','spd','wis'];
   const statNames=['HP','MP','攻撃力','守備力','素早さ','賢さ'];
   const validIds=ids=>Array.isArray(ids)?ids.filter(id=>Number.isSafeInteger(id) && Object.hasOwn(SPECIES,id)):[];
@@ -12,6 +13,8 @@ window.Observation = (() => {
     const held=new Set(validIds(story?.roster?.map(mon=>mon.species)));
     for(const id of held)owned.add(id);
     const observed=new Set([...validIds(story?.observed),...owned]);
+    // No preview or imported sighting may identify an unclaimed trophy.
+    for(const id of streakPrizes)if(!owned.has(id))observed.delete(id);
     const ranks=new Set([...owned].map(id=>SPECIES[id].rank));
     return {owned,held,observed,ranks};
   }
@@ -93,7 +96,7 @@ window.Observation = (() => {
       aptitude:def.specialties.map(index=>statNames[index]),
       resistance:def.resistance?ELEMENTS[def.resistance]?.name:null,
       initialSkills:BattleData.R7.roster[id].map(id=>SKILLS[id]?.name).filter(Boolean),
-      acquisition:def.rewardOnly?'観測帖報酬':def.specialOnly || def.rank===star?'特殊配合':def.scout?'勧誘可能':'配合で獲得'};
+      acquisition:streakPrizes.has(def.id)?'勝ち抜き初回報酬':def.id===1101?'専用卵':def.rewardOnly?'観測帖報酬':def.specialOnly || def.rank===star?'特殊配合':def.scout?'勧誘可能':'配合で獲得'};
   }
 
   function progress(story) {

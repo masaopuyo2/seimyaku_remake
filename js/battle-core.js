@@ -104,7 +104,8 @@
       traits:[...traitsOf(mon)], perks:[...perksOf(mon)], tactic:mon.tactic, stats,
       hp:mon.uid > 0 ? Math.min(stats.hp,mon.hp ?? stats.hp) : stats.hp,
       mp:mon.uid > 0 ? Math.min(stats.mp,mon.mp ?? stats.mp) : stats.mp,
-      effects:{}, ...(recovery ? {recovery} : {})
+      effects:{}, ...(recovery ? {recovery} : {}),
+      ...(WEAPONS?.[mon.weapon]?.opening ? {openingWeapon:mon.weapon} : {})
     };
   }
 
@@ -112,7 +113,7 @@
     if (!story || !encounter || !Array.isArray(encounter.enemies) || !encounter.enemies.length) return null;
     const dungeonEvent = encounter.dungeonEvent === undefined ? null : window.DungeonEventCombat?.readMeta(encounter.dungeonEvent);
     if (encounter.dungeonEvent !== undefined && (!dungeonEvent || !(story.arenaWins>=1) ||
-        !window.DungeonEventCombat.validBattle(dungeonEvent,encounter))) return null;
+        !window.DungeonEventCombat.validBattle(dungeonEvent,encounter,undefined,story))) return null;
     if (!encounter.enemies.every(entry => entry && speciesSlots(entry.species) !== null &&
         Number.isSafeInteger(entry.lv) && entry.lv >= 1 && entry.lv <= 99) ||
         fitFormation(encounter.enemies).length !== encounter.enemies.length) return null;
@@ -160,7 +161,10 @@
       name:encounter.name || (kind === 'boss'?'坑道の主':'野生の魔物'),
       floorNumber:encounter.floorNumber ?? 1, firstClear:encounter.firstClear !== false, rng:seed>>>0,
       turn:1, itemTurn:0, allies, enemies, log:[], reward:[], outcome:null};
-    if (window.Observation) {
+    if (kind==='arena' && encounter.streak) {
+      battle.streak={...encounter.streak};
+      battle.observationHidden=true;
+    } else if (window.Observation) {
       if (kind==='wild' && (encounter.kind!=='wild' || encounter.observationHidden===true))battle.observationHidden=true;
       window.Observation.encounter(story,battle);
     } else for (const unit of enemies) window.Companions.observe(story, unit.species);
@@ -174,6 +178,11 @@
         if (!has(unit,id)) continue;
         unit.effects[key] = 1;
         logEvent(battle,unit.name+'の'+window.BattleData.TRAITS[id].name+'！','note');
+      }
+      const blade=WEAPONS[unit.openingWeapon];
+      if(blade?.opening){
+        for(const key of blade.opening)unit.effects[key]=Math.max(2,unit.effects[key] ?? 0);
+        logEvent(battle,unit.name+'の'+blade.name+'が輝いた！','good');
       }
     }
     return battle;
@@ -332,6 +341,8 @@
       case 'r6_star1092': return single && action.el==='ember' && fraction(unit)>=.75 ? 1.12 : 1;
       case 'r6_star1093': return action.el==='shade' && target.effects.weak ? 1.16 : 1;
       case 'r6_star1097': return single && action.el==='volt' && target.mp*2<=target.stats.mp ? 1.12 : 1;
+      case 'r6_star1102': return single && action.kind==='physical' && fraction(unit)>=.5 ? 1.15 : 1;
+      case 'r6_star1103': return action.el==='dawn' && action.all ? 1.14 : 1;
       case 'r6_star1100': return action.el==='dawn' && unit.mp*2>=unit.stats.mp ? 1.08 : 1;
       default: return 1;
     }
@@ -348,6 +359,7 @@
       case 'r6_mana': return physical ? 1.12 : 1;
       case 'r6_steel': return physical ? .9 : 1;
       case 'r6_star1094': return physical && !action.all && !action.purge && target.effects.shield ? .85 : 1;
+      case 'r6_star1103': return turn===1 ? .85 : 1;
       case 'r6_star1100': return action.kind==='magic' && target.mp*2<target.stats.mp ? .90 : 1;
       default: return 1;
     }
@@ -618,6 +630,12 @@
     const duel=isDuel(battle), fox=duel ? foxFor(battle) : null;
     const interrupt=()=>duel && (!fox.hp || battle.amaterasuSpeechPending===true);
     const campaignPhase=window.CampaignDungeons?.phaseForBattle(battle);
+    // Turn one was prepared on entry. Later rounds refresh before actions,
+    // never while resolving a purge or restoring a checkpoint.
+    if(battle.turn>1)for(const unit of battle.allies){
+      if(unit.hp>0 && WEAPONS[unit.openingWeapon]?.turnShield)
+        unit.effects.shield=Math.max(2,unit.effects.shield ?? 0);
+    }
     const opportunities = teams.flatMap((team, side) => alive(team).flatMap(unit => {
       const colossal = isColossal(unit);
       const count = actionCount(unit, random, colossal);
@@ -1082,8 +1100,13 @@
     for (const [i,unit] of survivors.entries()) {
       const mon=story.roster.find(member => member.uid===unit.uid);
       if (mon && gainXP(mon,shares[i])) {
+        const previous=unit.stats;
         unit.stats = battleStats(mon);
-        unit.hp=mon.hp; unit.mp=mon.mp; unit.lv=mon.lv;
+        // An arena team is detached from the town roster. Carry its deficits
+        // across a level-up rather than reading healed town vitals into it.
+        unit.hp=battle.streak ? unit.hp+unit.stats.hp-previous.hp : mon.hp;
+        unit.mp=battle.streak ? unit.mp+unit.stats.mp-previous.mp : mon.mp;
+        unit.lv=mon.lv;
         const text=unit.name+'がLv.'+mon.lv+'に上がった。';
         logEvent(battle,text,'good');
         battle.reward.push(text);
@@ -1109,7 +1132,7 @@
     if (battle.kind !== 'arena') syncMembers(story,battle);
     if (battle.outcome==='lose') {
       if (battle.kind==='arena' && story.difficultyId!=='iron') {
-        battle.reward.push('参加費以外の損失はありません。');
+        battle.reward.push(battle.streak?'敗退による損失はありません。':'参加費以外の損失はありません。');
         return;
       }
       const before=story.gold;
@@ -1120,6 +1143,11 @@
         battle.reward.push('重要品以外の道具を喪失');
       }
     } else if (battle.outcome==='win') {
+      if (battle.streak) {
+        applyExperience(story,battle);
+        Streak.win(story,battle);
+        return;
+      }
       if (battle.kind === 'arena') { Arena.win(story,battle,random); return; }
       applyExperience(story,battle);
       if (battle.kind === 'training') return;
@@ -1260,6 +1288,10 @@
     const events=[];
     if (!battle || !story || battle.outcome) return {ok:false,advanced:false,events,reason:'戦闘は終了しています。'};
     if (battle.amaterasuSpeechPending)return {ok:false,advanced:false,events,reason:'神巫女の言葉を聞いてください。'};
+    if (battle.streak && (command.type!=='round' || Object.keys(command.orders ?? {}).length ||
+        battle.pendingItem || !Streak.isCurrent(story,battle))) {
+      return {ok:false,advanced:false,events,reason:'勝ち抜きでは現在の試合を作戦に任せて進めます。'};
+    }
     if (command.turn !== undefined && command.turn !== battle.turn) {
       return {ok:false,advanced:false,events,reason:'このターンの行動は確定済みです。'};
     }
@@ -1345,6 +1377,8 @@
         !unit.effects || Array.isArray(unit.effects) || typeof unit.effects!=='object' ||
         !Object.values(unit.effects).every(n=>Number.isSafeInteger(n)&&n>0) ||
         !['support','assault','balanced','trick','conserve'].includes(unit.tactic)) return false;
+    if(unit.openingWeapon!==undefined && (!isAlly || typeof unit.openingWeapon!=='string' ||
+        !WEAPONS[unit.openingWeapon]?.opening))return false;
     const range=unit.actionRange;
     if (range!=null && !(Array.isArray(range) && range.length===2 && range.every(n=>Number.isInteger(n)&&n>=1&&n<=6) && range[1]>=range[0]))return false;
     return true;
@@ -1353,7 +1387,9 @@
   function restore(raw, story) {
     if (!raw || raw.version!==1 || !['wild','boss','arena','training'].includes(raw.kind) ||
         (raw.dungeonId !== undefined && (['arena','training'].includes(raw.kind) || !validDungeonId(raw.dungeonId,story))) ||
-        (raw.kind === 'arena' && !Arena.valid(raw.arena, story)) || typeof raw.name!=='string' ||
+        (raw.streak!==undefined ? !window.Streak?.valid(story,raw) :
+          (story?.streak?.run || (raw.kind==='arena' && !Arena.valid(raw.arena,story)))) ||
+        typeof raw.name!=='string' ||
         !Number.isSafeInteger(raw.rng) || raw.rng<0 || raw.rng>0xffffffff ||
         !Number.isSafeInteger(raw.turn) || raw.turn<1 || !Number.isInteger(raw.itemTurn) || raw.itemTurn<0 || raw.itemTurn>raw.turn ||
         !Array.isArray(raw.allies) || !raw.allies.length || !raw.allies.every(u=>validUnit(u,true)) ||
@@ -1367,7 +1403,7 @@
     if (raw.varyAttackChoices!==undefined && (raw.varyAttackChoices!==true || raw.kind!=='wild' ||
         raw.dungeonEvent!==undefined || !fragmentForBattle(story,raw.dungeonId))) return null;
     if (raw.dungeonEvent !== undefined && (!dungeonEvent || !(story?.arenaWins>=1) ||
-        !window.DungeonEventCombat.validBattle(dungeonEvent,raw) ||
+        !window.DungeonEventCombat.validBattle(dungeonEvent,raw,undefined,story) ||
         fitFormation(raw.enemies).length!==raw.enemies.length)) return null;
     const units=[...raw.allies,...raw.enemies];
     if (new Set(units.map(u=>u.key)).size!==units.length) return null;
@@ -1412,6 +1448,7 @@
     }
     if(restored.campaignInterlude!==true || !phase || restored.outcome || restored.turn!==1)
       delete restored.campaignInterlude;
+    if(restored.streak)return restored;
     window.Recruitment.normalizeBattle(restored, story);
     // Old saves have no draft. An obsolete draft may reference a party member
     // omitted by formation migration; drop just the draft in that case.

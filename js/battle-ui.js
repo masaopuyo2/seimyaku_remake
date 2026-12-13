@@ -337,7 +337,7 @@ window.BattleUI = (() => {
       for(const u of units()){const v=copyUnit(u);visible.set(u.key,v);paintUnit(v);}
       turn.textContent='第 '+battle.turn+' ターン';
     }
-    function autoStop(){auto=false;clearTimeout(timer);timer=null;}
+    function autoStop(){chained=false;auto=false;clearTimeout(timer);timer=null;}
     function queueAuto(){
       if(!auto||dead||busy||battle.outcome||drawer)return;
       clearTimeout(timer);timer=setTimeout(()=>{if(auto&&!dead&&!busy&&!drawer)commit({type:'round'});},540);
@@ -607,6 +607,58 @@ window.BattleUI = (() => {
       const action=panel.querySelector('[data-bf-action]:not(:disabled),[data-bf-target]:not(:disabled),[data-bf-item]:not(:disabled),[data-bf="start"],[data-bf="finish"]:not(:disabled),[data-bf="skip"]');
       (action||root).focus({preventScroll:true});
     }
+    // The run lives in the save. Automatic progression is a local preference
+    // for this sitting only, never carried across a reload.
+    let chained=false,leaving=false;
+    const checkpoint=n=>n%10===0 || (n>=55 && n<=95 && n%5===0);
+    const streakActions=(...actions)=>{
+      const group=node('div','bf-commands streak-actions');
+      group.append(...actions);panel.append(group);
+    };
+    function streakHead(){
+      const {wins,medals}=story.streak.run;
+      const next=wins+1, win=battle.outcome==='win', lost=battle.outcome==='lose';
+      const label=lost?'敗退':win?'勝利！':'勝ち抜き';
+      deckHead(label+'　'+wins+'連勝','最高 '+story.streak.best+' 勝　通常 '+medals+' 枚');
+      if(!lost){
+        const detail=node('p','streak-progress');
+        const pending=StreakRewards.status(story).pending;
+        const hint=win?'次は 第 '+next+' 戦'+(next%10===0?'・強化戦':''):pending?'受取待ち '+pending+' 件':'作戦におまかせ';
+        detail.append(node('span','',hint),
+          node('span','','全回復まで あと '+(10-wins%10)+' 勝'));
+        panel.append(detail);
+      }
+    }
+    async function streakChoice(action,keepAuto=false){
+      if(dead || finished || leaving || !battle.streak || drawer || busy)return;
+      leaving=true;chained=false;autoStop();panel.inert=true;
+      const changed=await options.onStreak(action,keepAuto);
+      if(dead || changed)return;
+      leaving=false;panel.inert=false;notice='記録を確認してください。';renderDeck();
+    }
+    function streakResult(){
+      const next=button('finish',battle.outcome==='win'?'次へ':'精算へ','check','bf-primary');
+      const group=[next];
+      if(battle.outcome==='win'){
+        group.push(button('cashout','ここで精算','back'));
+        if(chained)group.push(button('pause-chain','オート停止','pause'));
+      }
+      for(const btn of group)btn.disabled=!finishReady;
+      streakActions(...group);
+    }
+    function showStreakCommands(){
+      if(view==='retire'){
+        deckHead('ここで棄権しますか？');
+        panel.append(node('p','bf-notice','この試合は数えず、'+story.streak.run.wins+'連勝で精算します。'));
+        streakActions(button('back','戦闘に戻る','back','bf-primary'),button('retire-yes','棄権して精算','check'));
+        return;
+      }
+      streakHead();
+      const chain=button('auto',auto?'オート停止':'連続オート',auto?'pause':'auto');
+      chain.setAttribute('aria-pressed',String(auto));
+      streakActions(button('start','行動開始','check','bf-primary'),chain,button('retire','棄権','back'));
+      noticeLine();
+    }
     function renderDeck(){
       if(dead)return;
       if(panel.contains(document.activeElement))queueMicrotask(()=>{if(document.activeElement===document.body)focusCommand();});
@@ -618,7 +670,8 @@ window.BattleUI = (() => {
         group.append(button('skip','このターンの演出を送る','skip'));panel.append(group);return;
       }
       if(battle.outcome){
-        const outcome=battle.outcome;deckHead(resultNames[outcome]||'戦闘終了');
+        const outcome=battle.outcome;
+        if(battle.streak)streakHead();else deckHead(resultNames[outcome]||'戦闘終了');
         const reward=node('div','bf-rewards');
         const notice=options.discoveryNotice?.();
         if(notice)reward.append(node('p','',notice));
@@ -628,6 +681,7 @@ window.BattleUI = (() => {
           if(!shown.has(text))reward.append(node('p','',text));
         }
         if(reward.childNodes.length)panel.append(reward);
+        if(battle.streak){streakResult();return;}
         const ironArenaDefeat=battle.kind==='arena' && outcome==='lose' && story.difficultyId==='iron';
         const finishLabel=outcome==='win' && battle.campaignPhase==='surface-wardens' ? '決戦へ進む' :
           battle.shadowOffer?'次へ':battle.kind==='training' ? (TrainingGround.continuing(battle)?'次の修練へ':outcome==='lose'?'街に戻る':'修練を終える') :
@@ -636,6 +690,7 @@ window.BattleUI = (() => {
         const next=button('finish',finishLabel,'check','bf-primary bf-finish');
         next.disabled=!finishReady;panel.append(next);return;
       }
+      if(battle.streak){showStreakCommands();return;}
       switch(view){
         case 'actions':{
           const party=liveAllies();source=party[groupIndex];
@@ -930,6 +985,15 @@ window.BattleUI = (() => {
       finishTimer=setTimeout(()=>{
         if(dead||recruitPanel||growthPanel)return;
         box.inert=false;finishReady=true;
+        if(battle.streak){
+          for(const btn of panel.querySelectorAll('.streak-actions button'))btn.disabled=false;
+          if(chained && !drawer){
+            timer=setTimeout(()=>{
+              if(chained && !document.hidden)streakChoice('next',true);
+              else if(!dead){autoStop();renderDeck();}
+            },1600);
+          }
+        }
         const next=panel.querySelector('[data-bf="finish"]');
         if(next){
           next.disabled=false;
@@ -1019,7 +1083,8 @@ window.BattleUI = (() => {
         await animate(response.events||[],locked.turn);
         if(dead)return;
         if(battle.outcome){
-          autoStop();
+          const carry=auto && battle.streak && battle.outcome==='win' && !checkpoint(battle.streak.n);
+          autoStop();chained=Boolean(carry);
           options.onOutcome?.(battle.outcome);
           if(battle.outcome==='win')sound('reward');
           else if(battle.outcome==='lose')sound('defeat');
@@ -1044,7 +1109,7 @@ window.BattleUI = (() => {
       // Ignore the second tap even when it lands on the new turn's button.
       const now=performance.now();if(now<nextStartAt)return;
       nextStartAt=now+400;
-      auto=plan==='auto';
+      auto=plan==='auto' || Boolean(battle.streak && auto);
       commit({type:plan==='escape'?'escape':'round',orders:plan==='party'?{...orders}:{}});
     }
     function click(e){
@@ -1057,6 +1122,17 @@ window.BattleUI = (() => {
       if(b.dataset.bf==='auto'&&auto){autoStop();renderDeck();return;}
       if(b.dataset.bf==='skip'){skip();return;}
       if(busy)return;
+      if(battle.streak){
+        if(leaving)return;
+        if(b.dataset.bf==='finish'){if(finishReady)streakChoice(battle.outcome==='win'?'next':'settle');return;}
+        if(b.dataset.bf==='cashout'){if(finishReady)streakChoice('settle');return;}
+        if(b.dataset.bf==='pause-chain'){autoStop();renderDeck();return;}
+        if(!battle.outcome){
+          if(b.dataset.bf==='retire'){autoStop();view='retire';renderDeck();return;}
+          if(b.dataset.bf==='retire-yes' && view==='retire'){streakChoice('settle');return;}
+          if(b.dataset.bf==='auto'){plan='auto';nextStartAt=0;start();return;}
+        }
+      }
       if(b.dataset.bf==='finish'){if(finishReady)finish();return;}
       if(b.dataset.battleUnit||b.dataset.bfUnitKey){
         const t=unit(b.dataset.battleUnit||b.dataset.bfUnitKey);if(!t)return;
@@ -1119,9 +1195,14 @@ window.BattleUI = (() => {
       cue?.cancel();cue=null;closeAccord?.();
       recruitPanel?.destroy();recruitPanel=null;
       growthPanel?.destroy();growthPanel=null;
+      if(battle.streak)document.removeEventListener('visibilitychange',pauseOnHide);
       root.removeEventListener('click',click);root.removeEventListener('keydown',keydown);
       formation.destroy();root.remove();if(!document.querySelector('.bf-screen'))document.body.classList.remove('bf-active');
     }
+    function pauseOnHide(){
+      if(document.hidden && (auto || chained)){autoStop();renderDeck();}
+    }
+    if(battle.streak)document.addEventListener('visibilitychange',pauseOnHide);
     root.addEventListener('click',click);root.addEventListener('keydown',keydown);
     sync();if(!presentRecruits())presentGrowth();renderDeck();
     if(battle.amaterasuSpeechPending){
@@ -1135,9 +1216,12 @@ window.BattleUI = (() => {
       // The mounting caller first needs its view handle to run the normal exit.
       queueMicrotask(finish);
     }else if(!options.resumed&&!battle.outcome){
-      playCue(battle.kind==='boss'?'boss':'encounter').then(()=>{if(!dead&&!busy)focusCommand();});
+      if(battle.streak && options.continueAuto){auto=true;renderDeck();}
+      playCue(battle.kind==='boss'?'boss':'encounter').then(()=>{
+        if(!dead&&!busy){focusCommand();if(battle.streak && auto)queueAuto();}
+      });
     }else focusCommand();
-    if(!battle.outcome&&battle.turn===1&&battle.log?.length===1){note(battle.log[0].text);bannerTimer=setTimeout(()=>note(''),1600);}
+    if(!battle.streak&&!battle.outcome&&battle.turn===1&&battle.log?.length===1){note(battle.log[0].text);bannerTimer=setTimeout(()=>note(''),1600);}
     return Object.freeze({destroy,skip,field,formation,refresh:()=>{if(!busy&&!dead){sync();renderDeck();}}});
   }
   return Object.freeze({mount,mountField});

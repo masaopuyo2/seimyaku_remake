@@ -51,6 +51,8 @@ window.RecipeDiscovery=(()=>{
   const grandStoneReward=row=>row?.kind==='item' && row.id==='grandRevivalStone';
   function saveFormat(save){
     const b=save?.battle,story=save?.story;
+    // Do not allow a reader unaware of streaks to discard receipts or the run.
+    if(story?.streak!==undefined || b?.streak!==undefined)return 8;
     // R39-7 rejects unknown bag keys even at zero, and drops an unknown battle draft.
     if(Object.hasOwn(story?.bag??{},'grandRevivalStone') || b?.pendingItem?.id==='grandRevivalStone' ||
        story?.fragments?.pending?.some(grandStoneReward) ||

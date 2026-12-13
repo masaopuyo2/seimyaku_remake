@@ -151,7 +151,12 @@ window.FragmentDungeon = (() => {
       } else Dungeon.placeNearbyStairs(floor);
       // Older in-progress expeditions must retain the sites they already visited.
       const lootSeed=context?.run?.expeditionSeed ?? seed;
-      return FieldLoot.decorate(floor,lootSeed,definition,layout,{upper:true});
+      FieldLoot.decorate(floor,lootSeed,definition,layout,{upper:true});
+      // Decorate the fixed chart last. Never replace rooms or move existing loot.
+      const run=context?.run,events=window.DungeonEvents;
+      if(!run || !events || (run.eventPolicy===undefined && (number!==1 || context.resume)))return floor;
+      events.enterFloor(run,route,number,context.story,{layout,resume:context.resume});
+      return events.apply(floor,run,route,layout);
     }
 
     function prepareArt(onReady) {
@@ -200,7 +205,13 @@ window.FragmentDungeon = (() => {
           game.room.tiles[y][x]==='>' || entryGate(game))return null;
       const random=()=>BattleCore.randomDraw(run);
       if(random()>=Mine.RATE)return null;
-      const lv=Math.min(99,record.level+game.floorNumber-1);
+      const encounter=wildEncounter(game.floorNumber,random,run.expeditionSeed!==undefined);
+      if(encounter)run.fights++;
+      return encounter;
+    }
+
+    function wildEncounter(number,random,vary) {
+      const lv=Math.min(99,record.level+number-1);
       const scale=modern ? strength.scale : 1+record.rank*.024;
       let formation;
       if(rare.length){
@@ -213,10 +224,15 @@ window.FragmentDungeon = (() => {
       }
       const enemies=formation.map(species=>({species,lv,scale}));
       if(!enemies.length)return null;
-      run.fights++;
-      return {kind:'wild',name:'野生の魔物',dungeonId:numericId,floorNumber:game.floorNumber,enemies,
-        ...(run.expeditionSeed===undefined ? {} : {varyAttackChoices:true}),
+      return {kind:'wild',name:'野生の魔物',dungeonId:numericId,floorNumber:number,enemies,
+        ...(vary ? {varyAttackChoices:true} : {}),
         seed:Math.floor(random()*uintRange)};
+    }
+
+    function nestEncounter(number,meta) {
+      const stream={rng:meta.seed};
+      const encounter=wildEncounter(number,()=>BattleCore.randomDraw(stream),false);
+      return encounter && {...encounter,name:'魔物の巣',observationHidden:true,dungeonEvent:meta};
     }
 
     function boss(run,game,story) {
@@ -256,7 +272,7 @@ window.FragmentDungeon = (() => {
     }
 
     function valid(run,world) {
-      return Boolean(run?.dungeonId===id && run.seed===record.seed && run.floorEvents===undefined &&
+      return Boolean(run?.dungeonId===id && run.seed===record.seed && (run.floorEvents===undefined || run.eventPolicy!==undefined) &&
         (run.expeditionSeed===undefined || isUint32(run.expeditionSeed)) &&
         Mine.valid({...run,loot:undefined}) && FieldLoot.valid(run,world,record.floors) &&
         (!world || (matches(run,world) && world.gender===run.returnWorld.gender && world.lootLayout===layout &&
@@ -268,7 +284,7 @@ window.FragmentDungeon = (() => {
       prepareArt,drawRoom,isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction:Mine.fieldAction,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
       enter,canEnter,entryGate,atGuardian,onStep,boss,guardianEscort,returnTown,valid,
-      wildCandidates
+      wildCandidates,nestEncounter
     });
     const route=Object.freeze({
       id,sourceId:numericId,fragment:true,record,rank:record.rank,definition,engine,canEnter,

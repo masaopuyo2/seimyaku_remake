@@ -23,7 +23,7 @@
     const def = SPECIES[species];
     if (!def || def.rank>=star || def.size===xSize) return false;
     const fragment=window.FragmentDungeon?.forBattleId(story,battle.dungeonId);
-    if(fragment)return battle.kind==='wild' && !battle.dungeonEvent &&
+    if(fragment)return battle.kind==='wild' && (!battle.dungeonEvent || battle.dungeonEvent.kind==='nest') &&
       window.FragmentDungeon.isWildSpecies(fragment,species);
     if(!inHabitat(battle,species))return false;
     const kind = scoutKind(battle);
