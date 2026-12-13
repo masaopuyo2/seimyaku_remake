@@ -286,6 +286,8 @@ window.BattleUI = (() => {
     }
     return Object.freeze({arena,field,views,paint,select,layout,destroy,refreshEnemyStatus});
   }
+  // Display preference for this page only. Never part of a save or order.
+  let showMoveText=true;
   function mount(host,options){
     const {story,battle}=options,core=window.BattleCore;
     if(!host||!battle||!core)throw new Error('戦闘画面を開くためのデータがありません。');
@@ -536,7 +538,7 @@ window.BattleUI = (() => {
         if(view==='home')row.append(button('change-item','変更','','bf-top-btn'));
         row.append(button('cancel-item','取消','','bf-top-btn'));
       }
-      panel.insertBefore(row,panel.querySelector('.bf-commands,.bf-options'));
+      panel.insertBefore(row,panel.querySelector('.bf-basics,.bf-commands,.bf-options'));
     }
     function targetKeys(){
       if(!choice)return [];
@@ -659,6 +661,21 @@ window.BattleUI = (() => {
       streakActions(button('start','行動開始','check','bf-primary'),chain,button('retire','棄権','back'));
       noticeLine();
     }
+    function applyTextMode(toggle,list){
+      toggle.setAttribute('aria-pressed',String(showMoveText));
+      toggle.querySelector('.bf-text-state').textContent=showMoveText?'ON':'OFF';
+      list.classList.toggle('bf-explained',showMoveText);
+    }
+    function toggleMoveText(toggle){
+      // Keep the technique in view across different column counts.
+      const list=panel.querySelector('.bf-move-list'),top=list.getBoundingClientRect().top;
+      const anchor=[...list.children].find(el=>el.getBoundingClientRect().bottom>top+2);
+      const atEnd=list.scrollTop>0&&list.scrollHeight-list.scrollTop<=list.clientHeight+1;
+      showMoveText=!showMoveText;applyTextMode(toggle,list);
+      if(atEnd)list.scrollTop=list.scrollHeight;
+      else if(anchor)list.scrollTop+=anchor.getBoundingClientRect().top-top;
+      moveScroll.clear();moveScroll.set(source.key,list.scrollTop);
+    }
     function renderDeck(){
       if(dead)return;
       if(panel.contains(document.activeElement))queueMicrotask(()=>{if(document.activeElement===document.body)focusCommand();});
@@ -695,18 +712,34 @@ window.BattleUI = (() => {
         case 'actions':{
           const party=liveAllies();source=party[groupIndex];
           if(!source){view='home';renderDeck();return;}
-          deckHead(source.name+'の命令',party.length>1?(groupIndex+1)+' / '+party.length+'体目':'',true);
-          const list=node('div','bf-options bf-move-list'),actorKey=source.key;
-          for(const a of sourceActions(source)){
+          const heading=deckHead(source.name+'の命令',party.length>1?(groupIndex+1)+' / '+party.length+'体目':'',true);
+          heading.querySelector('h2').title=source.name;
+          const actorKey=source.key,actions=sourceActions(source);
+          const basics=node('div','bf-basics'),list=node('div','bf-options bf-move-list');
+          const toggle=button('move-text','技説明',null,'bf-text-toggle');
+          const state=node('span','bf-text-state');
+          state.setAttribute('aria-hidden','true');toggle.append(state);
+          applyTextMode(toggle,list);
+          for(const id of ['hit','guard']){
+            const a=actions.find(x=>x.id===id);
+            if(!a)continue;
+            const b=actionButton('bfAction',id,a.name,'',a.usable!==false);
+            b.title=a.desc;b.setAttribute('aria-description',a.desc);
+            basics.append(b);
+          }
+          basics.append(toggle);
+          for(const a of actions){
+            if(a.id==='hit'||a.id==='guard')continue;
             let hint=(actionKinds[a.kind]||'技')+' · '+describeTarget(a)+' · MP '+(a.mp||0);
             if(!a.usable)hint+=' ／ '+(source.mp<a.mp?'MP不足':a.kind==='revive'&&story.difficultyId==='iron'?'人生縛り':'対象なし');
             const b=actionButton('bfAction',a.id,a.name,hint,a.usable!==false);
-            if(a.desc)b.title=a.desc;list.append(b);
+            if(a.desc){b.title=a.desc;b.append(node('span','bf-move-text',a.desc));}
+            list.append(b);
           }
           if(party.length>1)list.append(button('order-ai','この仲間はおまかせ','auto'));
-          panel.append(list);
+          panel.append(basics,list);
           list.scrollTop=moveScroll.get(actorKey)||0;
-          list.onscroll=()=>moveScroll.set(actorKey,list.scrollTop);
+          list.onscroll=()=>{if(list.isConnected)moveScroll.set(actorKey,list.scrollTop);};
           break;
         }
         case 'target':showTargets();break;
@@ -1141,6 +1174,7 @@ window.BattleUI = (() => {
       }
       if(battle.outcome)return;
       notice='';sound('select');
+      if(b.dataset.bf==='move-text'){toggleMoveText(b);return;}
       if(b.dataset.bfItemTab){updateItemTab(b.dataset.bfItemTab);return;}
       if(b.dataset.bfAction){chooseAction(sourceActions(source).find(a=>a.id===b.dataset.bfAction));return;}
       if(b.dataset.bfTarget){chooseTarget(b.dataset.bfTarget);return;}

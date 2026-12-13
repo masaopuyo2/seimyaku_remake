@@ -283,3 +283,51 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-tactic-row strong { overflow-wrap:anywhere; }
 .bf-tactic-choice { min-height:44px;flex:none;padding:5px 8px;color:#f2e7c9;background:#1e393b;border:1px solid #687e74; }
 .bf-tactics-status:not(:empty) { padding:4px 8px;color:#efcd8a;font-size:.82rem; }
+
+/* Keep the two basic orders out of the scrolling techniques. */
+.bf-deck:has(>.bf-basics){height:min(42dvh,360px)}
+.bf-deck:has(>.bf-basics) .bf-deck-head h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bf-deck:has(>.bf-basics) .bf-deck-head p{white-space:nowrap}
+.bf-basics{display:grid;grid-template-columns:1fr 1fr minmax(96px,.84fr);gap:5px;flex:none}
+.bf-basics button{min-width:0;min-height:44px;align-items:center;padding:4px;white-space:nowrap}
+.bf-basics .bf-option{border-color:#928361;color:#ffe5ab;background:linear-gradient(#314344,#213238)}
+.bf-basics .bf-option:hover{border-color:#e6c88a;background:#394c4c}
+.bf-basics .bf-text-toggle{font-size:13px;gap:5px}
+.bf-text-state{font:700 10px/1.4 system-ui,sans-serif;padding:1px 4px;border-radius:3px;color:#c2ccc5;background:#122229}
+.bf-text-toggle[aria-pressed=true] .bf-text-state{color:#112b2a;background:#9ad6bd}
+.bf-deck>.bf-move-list{flex:1 1 auto;max-height:none;grid-auto-rows:max-content;overflow-anchor:none}
+.bf-move-list .bf-move-text{display:none}
+.bf-move-list.bf-explained{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bf-explained .bf-option{flex-flow:row wrap;align-content:flex-start;align-items:baseline;justify-content:flex-start;gap:3px 8px;padding:7px 10px}
+.bf-explained .bf-option strong{color:#f9dfaa}
+.bf-explained .bf-option small{margin-left:auto}
+.bf-explained .bf-move-text{display:block;flex:0 0 100%;min-width:0;color:#e0eae3;font:500 13px/1.5 var(--sans,system-ui),sans-serif;line-break:strict}
+.bf-explained .bf-option:disabled{opacity:1;background:#18292f;border-color:#37484b}
+.bf-explained .bf-option:disabled strong,.bf-explained .bf-option:disabled .bf-move-text{color:#a1b2b2}
+.bf-explained .bf-option:disabled small{color:#e0ad95}
+@media(max-width:700px){
+ .bf-deck:has(>.bf-basics){height:44dvh}
+ .bf-move-list.bf-explained{grid-template-columns:minmax(0,1fr)}
+ .bf-explained .bf-option{padding:6px 8px}
+ .bf-deck:has(>.bf-basics) .bf-deck-head{gap:5px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .bf-container .bf-deck:has(>.bf-basics){height:auto}
+ .bf-basics{gap:3px}
+ .bf-basics button{min-height:34px;font-size:12px}
+ .bf-move-list.bf-explained{grid-template-columns:minmax(0,1fr)}
+ .bf-deck:has(>.bf-basics) .bf-deck-head h2{flex:1}
+ .bf-deck:has(>.bf-basics) .bf-deck-head{flex-wrap:nowrap}
+}
+/* In a short landscape rail a fixed row can leave less than one skill
+   visible. Give the technique list its own column under the field. */
+@media(max-height:500px) and (orientation:landscape){
+ .bf-container:has(.bf-basics){grid-template-rows:30px minmax(0,1fr) minmax(0,1fr) auto}
+ .bf-container:has(.bf-basics)>.bf-arena>.bf-field{grid-row:2/4}
+ .bf-container:has(.bf-basics)>.bf-arena>.bf-roster{min-height:0}
+ .bf-container:has(.bf-basics) .bf-roster-cards{overflow:auto;overscroll-behavior:contain}
+ .bf-container .bf-deck:has(>.bf-basics){grid-column:1/-1;grid-row:4;display:grid;grid-template-columns:minmax(238px,.82fr) minmax(0,1fr);grid-template-rows:repeat(3,auto);align-items:center;align-content:center;gap:3px 6px;max-height:48dvh}
+ .bf-deck:has(>.bf-basics)>:is(.bf-deck-head,.bf-reserved,.bf-basics){grid-column:1}
+ .bf-deck>.bf-basics{grid-row:3}
+ .bf-deck>.bf-move-list{grid-column:2;grid-row:1/4;height:43dvh}
+}
