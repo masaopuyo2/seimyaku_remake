@@ -119,12 +119,7 @@ window.BreedingGuide = (() => {
     .replace(/[ぁ-ゖ]/g,kana=>String.fromCharCode(kana.charCodeAt(0)+0x60));
   const pageSize=8;
 
-  function catalogueImage(id) {
-    const starters=document.getElementById('starterImages')?.content;
-    const catalogue=document.getElementById('battleImages')?.content;
-    const src=starters?.querySelector('[data-id="'+id+'"]') || catalogue?.querySelector('[data-species="'+id+'"]');
-    return src?.cloneNode(false) || null;
-  }
+  function catalogueImage(id) { return MonsterArt.image(id); }
 
   function open(story,{show,back,image=catalogueImage,earnedHint=clues.parts}) {
     if(!story || typeof show!=='function')return;

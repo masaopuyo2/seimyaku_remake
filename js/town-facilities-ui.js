@@ -333,7 +333,7 @@ window.TownFacilities = (() => {
       const current=view.rows.find(row=>row.equipped);
       const header=element('section',null,'town-gear-head');
       const identity=element('div',null,'town-member-panel');
-      const portrait=image?.(member.species);
+      const portrait=image?.(member.species,member.uid);
       if(portrait){portrait.alt='';identity.append(portrait);}
       const person=element('div',null,'town-gear-person');
       const name=element('strong',memberName(member));
@@ -465,7 +465,7 @@ window.TownFacilities = (() => {
     }
 
     function ranchPortrait(mon) {
-      const portrait=image(mon.species);
+      const portrait=image(mon.species,mon.uid);
       portrait.classList.add('ranch-icon');
       portrait.alt='';
       portrait.draggable=false;
@@ -557,6 +557,11 @@ window.TownFacilities = (() => {
       const team=Companions.activeParty(story),active=team.some(row=>row.uid===mon.uid);
       message(body,notice);
       body.append(ranchDetailIdentity(mon,member,active));
+      if(tab==='overview')body.append(Journal.artOptions(story,{
+        uid:mon.uid,readOnly,save,
+        canCommit:()=>liveRanchPanel(body) && story.roster.includes(mon) && canCommit?.()!==false,
+        refresh:()=>body.querySelector('.ranch-detail-portrait').replaceChildren(ranchPortrait(mon))
+      }));
       const returnToDetails=(feedback='',focus=null)=>ranchDetail(mon,returnFocus,tab,feedback,focus);
       const marks=element('div',null,'ranch-actions ranch-marks');
       for(const [key,label,id] of [['favorite','お気に入り','ranchFavorite'],['breedProtected','配合保護','ranchProtect']]){

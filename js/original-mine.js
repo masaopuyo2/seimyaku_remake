@@ -60,12 +60,7 @@ window.OriginalMine = (() => {
 
     function prepareArt(onReady) {
       if (typeof Image==='undefined') return;
-      const source = BattleData.sprite(definition.boss);
-      if (!source) return;
-      if (!guardian) {
-        guardian = new Image();
-        guardian.src = source;
-      }
+      guardian=MonsterArt.guardian(definition.boss);
       if (!guardian.complete) guardian.addEventListener('load',onReady,{once:true});
     }
 

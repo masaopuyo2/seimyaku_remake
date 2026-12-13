@@ -161,12 +161,7 @@ window.FragmentDungeon = (() => {
 
     function prepareArt(onReady) {
       if(typeof Image==='undefined')return;
-      const sprite=BattleData.sprite(record.boss);
-      if(!sprite)return;
-      if(!guardian) {
-        guardian=new Image();
-        guardian.src=sprite;
-      }
+      guardian=MonsterArt.guardian(record.boss);
       if(!guardian.complete)guardian.addEventListener('load',onReady,{once:true});
     }
 

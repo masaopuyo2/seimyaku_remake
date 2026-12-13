@@ -444,10 +444,7 @@ window.CampaignDungeons = (() => {
       for(const item of route.stages.values()){
         const id=item[0].enemies[item[0].leadIndex ?? 0].species;
         if(guardianImages.has(id))continue;
-        const image=new Image(),src=BattleData.sprite(id);
-        if(!src)continue;
-        guardianImages.set(id,image);
-        image.src=src;
+        guardianImages.set(id,MonsterArt.guardian(id));
       }
       for(const image of guardianImages.values())if(!image.complete)image.addEventListener('load',onReady,{once:true});
     }

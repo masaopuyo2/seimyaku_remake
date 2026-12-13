@@ -24,7 +24,7 @@ window.LevelUpPanel = (() => {
 
   function image(row, resolve) {
     const img=el('img','lu-creature');
-    const source=resolve?.(row) || window.BattleData?.sprite?.(row.species);
+    const source=resolve?.(row) || window.BattleData?.sprite?.(row.species,row.uid);
     const url=typeof source==='string' ? source : source?.getAttribute?.('src') || source?.currentSrc;
     if (url) img.src=url;
     img.alt='';

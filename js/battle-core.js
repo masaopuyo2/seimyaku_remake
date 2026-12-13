@@ -344,6 +344,17 @@
       case 'r6_star1102': return single && action.kind==='physical' && fraction(unit)>=.5 ? 1.15 : 1;
       case 'r6_star1103': return action.el==='dawn' && action.all ? 1.14 : 1;
       case 'r6_star1100': return action.el==='dawn' && unit.mp*2>=unit.stats.mp ? 1.08 : 1;
+      case 'r6_star1105': return action.el==='ember' && fraction(unit)>=.5 ? 1.12 : 1;
+      case 'r6_star1106': return !action.purge && action.el==='shade' && target.effects.shield ? 1.2 : 1;
+      case 'r6_star1107': return action.el==='ember' && fraction(target)<=.5 ? 1.16 : 1;
+      case 'r6_star1108': return single && action.el==='volt' && effectiveSpeed(unit)>effectiveSpeed(target) ? 1.14 : 1;
+      case 'r6_star1110': return action.kind==='physical' && target.effects.poison ? 1.16 : 1;
+      case 'r6_star1112': return action.el==='stone' && target.effects.weak ? 1.18 : 1;
+      case 'r6_star1114': return single && !action.purge && (target.effects.might || target.effects.shield) ? 1.16 : 1;
+      case 'r6_star1228': return action.el==='volt' && target.effects.paralysis ? 1.18 : 1;
+      case 'r6_star1230': return action.kind==='physical' && fraction(target)>=.75 ? 1.12 : 1;
+      case 'r6_star1232': return action.el==='tide' && fraction(target)>=.5 ? 1.12 : 1;
+      case 'r6_star1234': return action.el==='shade' && fraction(unit)<=.5 ? 1.18 : 1;
       default: return 1;
     }
   }
@@ -361,6 +372,10 @@
       case 'r6_star1094': return physical && !action.all && !action.purge && target.effects.shield ? .85 : 1;
       case 'r6_star1103': return turn===1 ? .85 : 1;
       case 'r6_star1100': return action.kind==='magic' && target.mp*2<target.stats.mp ? .90 : 1;
+      case 'r6_star1104': return action.all && !action.purge && target.effects.shield ? .82 : 1;
+      case 'r6_star1111': return action.kind==='magic' && fraction(target)>=.5 ? .84 : 1;
+      case 'r6_star1229': return !action.all && fraction(target)<=.5 ? .84 : 1;
+      case 'r6_star1231': return physical && action.all && !target.effects.weak ? .80 : 1;
       default: return 1;
     }
   }
@@ -390,11 +405,14 @@
     return incoming * .70;
   }
 
-  function healingEstimate(unit, action, target, power = powerFor(unit,target,action)) {
+  function healingEstimate(unit, action, target, power = powerFor(unit,target,action), wasAfflicted) {
     let amount = (unit.stats.wis * power + 8) * (has(unit, 'calm') ? 1.25 : 1);
     if (has(target, 'r6_risk')) amount *= .80;
     if (has(unit, 'star827') && target.effects.shield) amount *= 1.2;
     if (has(unit, 'star856') && fraction(target) <= .5) amount *= 1.22;
+    if (has(unit, 'r6_star1109') && (wasAfflicted ?? HARMFUL_EFFECTS.some(key=>target.effects[key]))) amount *= 1.2;
+    if (has(unit, 'r6_star1113') && fraction(target)>=.5) amount *= 1.15;
+    if (has(unit, 'r6_star1233') && target.key===unit.key && fraction(target)<=.5) amount *= 1.18;
     return Math.floor(amount);
   }
 
@@ -789,6 +807,8 @@
       if (canTargetAlly(action)) {
         for (const friend of affected) {
           const power = powerFor(unit,friend,action);
+          // The pearl tests the same pre-cleanse state as the AI's estimate.
+          const wasAfflicted = healing && has(unit,'r6_star1109') && HARMFUL_EFFECTS.some(key=>friend.effects[key]);
           if (action.cleanse && clearEffects(friend, HARMFUL_EFFECTS)) {
             note(friend.name + 'の状態異常が解除された。', 'good');
             if (action.expanded) cue('state',friend,{cleared:true,effects:{...friend.effects}});
@@ -808,7 +828,7 @@
             if (has(unit,'r6_star1091') && friend===unit)
               clearWithTrait(unit,unit,['poison','paralysis']);
             // Only an existing shield increases the healing from this move.
-            const healingPower=foxAttendant ? 3333 : healingEstimate(unit, action, friend, power);
+            const healingPower=foxAttendant ? 3333 : healingEstimate(unit, action, friend, power, wasAfflicted);
             const amount = Math.min(friend.stats.hp - friend.hp, healingPower);
             if (amount > 0) {
               if (has(unit, 'star801') && friend !== unit && fraction(friend) <= .5) {

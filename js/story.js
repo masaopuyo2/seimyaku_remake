@@ -769,6 +769,41 @@ window.CampaignStory = (() => {
     return id !== 'gateGuard' || Boolean(state?.flags.guardCleared);
   }
 
+  // Art belongs to this adventure. Never trust the UID keys of an imported
+  // preference map, and never carry pins for consumed or lost companions.
+  const validArt=value=>value==='remaster' || value==='classic';
+  function savedArt(raw,roster){
+    const result={};
+    if(validArt(raw.monsterArt))result.monsterArt=raw.monsterArt;
+    const pins=raw.artPins;
+    if(pins && typeof pins==='object' && !Array.isArray(pins)){
+      for(const {uid} of roster){
+        if(Object.hasOwn(pins,uid) && validArt(pins[uid]))(result.artPins??={})[uid]=pins[uid];
+      }
+    }
+    return result;
+  }
+  function pruneArt(state){
+    if(!state.artPins)return;
+    const owned=new Set(state.roster.map(mon=>String(mon.uid)));
+    for(const uid of Object.keys(state.artPins))if(!owned.has(uid))delete state.artPins[uid];
+    if(!Object.keys(state.artPins).length)delete state.artPins;
+  }
+  function setArt(state,uid,mode){
+    if(uid==null){
+      if(!validArt(mode))return false;
+      state.monsterArt=mode;
+    }else{
+      if(!state.roster.some(mon=>mon.uid===uid))return false;
+      if(validArt(mode))(state.artPins??={})[uid]=mode;
+      else if(mode==='default'){
+        if(state.artPins)delete state.artPins[uid];
+        pruneArt(state);
+      }else return false;
+    }
+    return true;
+  }
+
   function restore(raw) {
     if (!raw || ![1, 2].includes(raw.version) || !getDifficulty(raw.difficultyId)) return null;
     const flags = raw.flags;
@@ -818,6 +853,7 @@ window.CampaignStory = (() => {
       ...(dungeonClears?.length ? {dungeonClears:[...dungeonClears]} : {}),
       ...(cap>50 ? {cap} : {}),
       dialogue: dlg && !isFrontScene(dlg.scene) && !isCampaignScene(dlg.scene) ? { scene: dlg.scene, page: dlg.page } : null };
+    Object.assign(restored,savedArt(raw,owned.roster));
     CampaignStory.restore(raw,restored);
     if(raw.streak!==undefined){
       const rewards=window.StreakRewards?.restore(raw);
@@ -847,7 +883,7 @@ window.CampaignStory = (() => {
     return restored;
   }
 
-  window.Story = Object.freeze({ difficulties: Object.freeze(difficulties), starters: Object.freeze(starters),
+  window.Story = Object.freeze({ setArt,pruneArt,difficulties: Object.freeze(difficulties), starters: Object.freeze(starters),
     arrivalText, starterBag, initialState, restore, current, advance, choose, objective, objectiveStep, guidance, enter, interact, marker, canExit, getDifficulty });
 })();
 

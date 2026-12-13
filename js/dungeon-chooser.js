@@ -32,6 +32,9 @@ window.ObservationRoutes = (() => {
     species.rank<RANKS.indexOf('★') && species.size<SIZES.indexOf('X') &&
     !Object.hasOwn(OriginalRoutesData.localScouts,species.id));
   const thresholds=stages.map(row=>row[0]);
+  // Keep the seeded guardian roster from R40-6. Mid-battle saves and the
+  // victory receipt both derive its ID from the door, seed and pool length.
+  const lastOriginalGuardian=1103;
   const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
   const badges=['第1星路','第2星路','第3星路','第4星路','第5星路','第6星路'];
   const doorDigits=['010110010010111','111001111100111','111001111001111',
@@ -52,7 +55,7 @@ window.ObservationRoutes = (() => {
       if(!wild.length || !wild.some(species=>species.rank===rankMax))throw Error(name+' の扉に候補がありません');
       return Object.freeze({
         wild:Object.freeze(wild.map(species=>species.id)),
-        guardians:Object.freeze(wild.filter(species=>species.rank===rankMax).map(species=>species.id))
+        guardians:Object.freeze(wild.filter(species=>species.rank===rankMax && species.id<=lastOriginalGuardian).map(species=>species.id))
       });
     });
     const route={
@@ -254,10 +257,7 @@ window.ObservationRoutes = (() => {
 
     function prepareArt(onReady) {
       if(!door || typeof Image==='undefined')return;
-      if(!guardianImage){
-        guardianImage=new Image();
-        guardianImage.src=BattleData.sprite(definition.boss);
-      }
+      guardianImage=MonsterArt.guardian(definition.boss);
       if(!guardianImage.complete)guardianImage.addEventListener('load',onReady,{once:true});
     }
 

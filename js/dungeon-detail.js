@@ -64,8 +64,7 @@ window.DungeonDetail = (() => {
   }
 
   function portrait(id) {
-    const images = document.getElementById('battleImages')?.content;
-    const picture = images?.querySelector('img[data-species="'+id+'"]')?.cloneNode(false);
+    const picture = MonsterArt.image(id);
     if (!picture) return null;
     picture.alt = '';
     picture.draggable = false;

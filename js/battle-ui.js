@@ -44,19 +44,12 @@ window.BattleUI = (() => {
     const index=matches.findIndex(enemy=>enemy.key===unit.key);
     return matches.length>1&&index>=0?unit.name+' '+String.fromCharCode(65+index):unit.name;
   }
-  function paintSource(u,resolver){
-    const from=resolver?.(u)||window.BattleData?.sprite?.(u.species);
+  function paintSource(u,resolver,owned=false){
+    const from=resolver?.(u);
     if(from?.nodeType)return from;
-    const id=String(u.species),templates=['battleSprites','battleImages','monsterImages','starterImages'];
-    if(!from&&/^\d+$/.test(id)){
-      for(const name of templates){
-        const template=document.getElementById(name);
-        const entry=template?.content?.querySelector('[data-species="'+id+'"],[data-id="'+id+'"]');
-        if(entry)return entry.cloneNode(false);
-      }
-    }
-    const img=node('img');img.alt='';img.draggable=false;
+    const img=from?node('img'):MonsterArt.image(u.species,owned?u.uid:undefined);
     if(typeof from==='string')img.src=from;
+    img.alt='';img.draggable=false;
     return img;
   }
   // Roster cost is a battle rule. Body extent is a staging property, expressed
@@ -131,7 +124,7 @@ window.BattleUI = (() => {
         const showRank=side==='ally'||(wild&&window.Observation.hasOwned(story,u.species));
         const rs={rank:showRank?ranks[rankIndex]||'':'',size:(typeof size==='string'?size:sizes[size])||''};
         card.dataset.bodySize=rs.size||'S';hud.dataset.bodySize=card.dataset.bodySize;
-        const fig=node('span','bf-figure'),shadow=node('i','bf-shadow'),art=paintSource(u,portrait);
+        const fig=node('span','bf-figure'),shadow=node('i','bf-shadow'),art=paintSource(u,portrait,side==='ally');
         art.classList.add('bf-creature');art.setAttribute('aria-hidden','true');fig.dataset.bfSide=side;
         const fx=node('span','bf-values');fig.append(shadow,art,fx);card.append(fig);row.append(card);
         const title=node('span','bf-unit-title'),name=node('strong','bf-name',formationName(battle,u));
@@ -572,7 +565,7 @@ window.BattleUI = (() => {
         const card=window.MenuCards.member({
           speciesId:target.species,name:formationName(battle,target),...views.get(target.key).labels,level:target.lv,
           hp:target.hp,maxHp:target.stats.hp,mp:target.mp,maxMp:target.stats.mp,status,
-        },{image:()=>paintSource(target,options.portrait),selected:reserved?reserved.target===target.key:undefined,reason});
+        },{image:()=>paintSource(target,options.portrait,choice.targetSide==='ally'),selected:reserved?reserved.target===target.key:undefined,reason});
         card.dataset.bfTarget=target.key;
         list.append(card);
       }
@@ -1042,7 +1035,7 @@ window.BattleUI = (() => {
       finishReady=false;
       box.inert=true;
       growthPanel=window.LevelUpPanel.mount(root,{
-        rows:growth.rows,portrait:member=>paintSource(member,options.portrait),reward,
+        rows:growth.rows,portrait:member=>paintSource(member,options.portrait,true),reward,
         reduced:!fxAllowed(),onSound:()=>sound('level-up'),
         onClose:()=>{
           if(dead)return;

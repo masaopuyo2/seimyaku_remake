@@ -67,8 +67,8 @@ window.MenuCards = (() => {
 
     const portrait = element('span','mc-portrait');
     if(data.speciesId != null){
-      const img = image ? image(data.speciesId) : document.createElement('img');
-      if(!image)img.src = BattleData.sprite(data.speciesId);
+      const img = image ? image(data.speciesId,data.uid) : document.createElement('img');
+      if(!image)img.src = BattleData.sprite(data.speciesId,data.uid);
       img.alt = '';
       img.draggable = false;
       img.loading = 'lazy';

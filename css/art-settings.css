@@ -1,0 +1,31 @@
+/* Monster artwork controls share the journal's palette and touch targets. */
+.jr-art {
+  min-width:0; padding:8px 10px 10px;
+  border:1px solid var(--jr-border); background:#162e34;
+}
+.jr-member>.jr-art { margin-top:-1px; }
+.jr-settings>.jr-art { margin-top:8px; }
+.jr-art-head {
+  display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between;
+  gap:2px 6px; margin-bottom:6px; font-size:14px;
+}
+.jr-art-status { color:var(--jr-gold); font-size:12px; }
+.jr-art-choices { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:5px; }
+.jr-art-choices button {
+  color:var(--jr-ink); border:1px solid #687f79; background:#213c3f;
+  font:inherit; font-size:14px; font-weight:650; line-height:1.4;
+  min-width:0; min-height:44px; padding:4px 1px; margin:0;
+}
+.jr-art-choices button[aria-pressed=true] {
+  background:#e2c385; color:#192c2e; border-color:#f0e0ba;
+}
+.jr-art-choices button:focus-visible { outline:2px solid #ffedc7; outline-offset:1px; }
+.jr-art-choices button>span { display:inline-block; font-size:12px; }
+.jr-art>p { margin-top:6px; color:var(--jr-muted); font-size:12px; }
+@media (max-width:460px) {
+  .jr-art { padding:6px; }
+  .jr-art-head { font-size:13px; }
+  .jr-art-choices { gap:4px; }
+  .jr-art-choices button { font-size:13px; }
+  .jr-art-choices button>span { display:block; }
+}

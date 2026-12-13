@@ -107,7 +107,7 @@ window.StreakUI=(()=>{
       const roster=node('div','sk-party');
       for(const mon of team){
         const info=MenuCards.companion(mon),portrait=node('img');
-        portrait.alt='';portrait.src=BattleData.sprite(info.speciesId);
+        portrait.alt='';portrait.src=BattleData.sprite(info.speciesId,info.uid);
         const text=node('span','sk-copy');
         text.append(strong(info.name),node('small','',info.size+'　Lv.'+info.level+'　'+BattleData.TACTICS[mon.tactic].name));
         roster.append(row(portrait,text));

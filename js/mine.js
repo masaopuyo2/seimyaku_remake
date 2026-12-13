@@ -59,12 +59,7 @@
   let guardianImage;
   function prepareArt(onReady) {
     if(typeof Image === 'undefined' || !window.BattleData) return;
-    const source=BattleData.sprite(BattleData.mine.boss);
-    if(!source)return;
-    if(!guardianImage) {
-      guardianImage=new Image();
-      guardianImage.src=source;
-    }
+    guardianImage=MonsterArt.guardian(BattleData.mine.boss);
     if(!guardianImage.complete)guardianImage.addEventListener('load',onReady,{once:true});
   }
   function drawRoom(ctx,room,floorNumber) {

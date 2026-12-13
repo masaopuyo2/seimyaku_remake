@@ -74,7 +74,7 @@
   function picture(member,imageFor) {
     const box=tag('span','jr-portrait');
     box.dataset.element=member.elementId;
-    const img=imageFor(member.speciesId);
+    const img=imageFor(member.speciesId,member.uid);
     img.alt='';img.draggable=false;box.append(img);
     return box;
   }
@@ -145,7 +145,7 @@
   function information(member,imageFor,confirm) {
     const node=page(confirm?'jr-member jr-confirm':'jr-member');
     if(confirm) node.append(tag('p','jr-question','このモンスターを最初の仲間にしますか？'));
-    node.append(header(member,imageFor));
+    node.append(header(confirm ? {...member,uid:undefined} : member,imageFor));
     if(member.description)node.append(tag('p','jr-description',member.description));
 
     const vital=tag('div','jr-gauges');
@@ -364,9 +364,62 @@
     box.append(buttons);node.append(box);
     return node;
   }
-  function party(member,imageFor,trialMode=false) {
-    return member ? information(member,imageFor,false) : empty('仲間はまだいません',
+  // Only the affected portrait changes. Keep focus, scroll, the active tab
+  // and any opened skill/trait details intact.
+  function artOptions(story,{uid,canCommit,save,refresh,readOnly=false}){
+    const personal=uid!=null;
+    const box=tag('div','jr-art');
+    const title=personal?'この仲間の絵柄':'モンスターの絵柄';
+    const modes=[['remaster','リマスター'],['classic','クラシック']];
+    if(personal)modes.unshift(['default','全体設定']);
+    const heading=tag('div','jr-art-head'),status=tag('span','jr-art-status');
+    status.setAttribute('aria-live','polite');
+    heading.append(tag('strong','',title),status);
+    const choices=tag('div','jr-art-choices');
+    choices.setAttribute('role','group');
+    choices.setAttribute('aria-label',title);
+    box.dataset.artScope=personal?'member':'global';
+    if(personal)box.dataset.artUid=uid;
+    function update(){
+      const pin=personal && story.artPins?.[uid];
+      const effective=MonsterArt.mode(uid,story);
+      status.textContent=(effective==='classic'?'クラシック':'リマスター')+
+        (personal?(pin?'・固定':'・全体設定'):'');
+      const selected=personal?(pin||'default'):effective;
+      for(const button of choices.children)
+        button.setAttribute('aria-pressed',String(button.dataset.artMode===selected));
+    }
+    for(const [mode,label] of modes){
+      const option=tag('button','',label);
+      option.type='button';
+      option.dataset.artMode=mode;
+      option.disabled=readOnly;
+      if(personal)option.append(tag('span','',mode==='default'?'に従う':'に固定'));
+      option.onclick=()=>{
+        if(readOnly || !box.isConnected || canCommit?.()===false || !Story.setArt(story,uid,mode))return;
+        MonsterArt.use(story);
+        update();
+        refresh?.();
+        save?.();
+      };
+      choices.append(option);
+    }
+    box.append(heading,choices);
+    if(!personal)box.append(tag('p','','個別に固定した仲間は、その絵柄を優先します。'));
+    update();
+    return box;
+  }
+  function party(member,imageFor,trialMode=false,story,actions) {
+    if(!member)return empty('仲間はまだいません',
       trialMode?'仲間の記録は物語の冒険メニューで確認できます。':'星灯城の謁見の間で、飼育係ナギから最初の仲間を迎えられます。','party');
+    const node=information(member,imageFor,false);
+    if(story && actions){
+      const head=node.querySelector('.jr-member-head');
+      head.after(artOptions(story,{...actions,uid:member.uid,refresh:()=>{
+        head.querySelector('.jr-portrait').replaceWith(picture(member,imageFor));
+      }}));
+    }
+    return node;
   }
   function starter(member,imageFor) { return information(member,imageFor,true); }
   function equipment(member,imageFor,trialMode=false,weapons={}) {
@@ -456,15 +509,16 @@
     if(transfer)node.append(rowButton('recordTransfer','セーブデータの引き継ぎ','ファイルに書き出す・取り込む','save',transfer));
     return node;
   }
-  function settings({difficulty,audio,fxPreference,help,returnTown,title}) {
+  function settings({difficulty,audio,fxPreference,help,returnTown,title,art}) {
     const node=page('jr-settings');
     if(difficulty)node.append(facts([['現在の難易度',modeName(difficulty)]]));
     if(audio)node.append(rowButton('settingsAudio','サウンド設定',null,'sound',audio));
+    if(art)node.append(art);
     if(fxPreference)node.append(fxPreference());
     if(help)node.append(rowButton('menuHelp','操作方法',null,'help',help));
     if(returnTown)node.append(rowButton('returnTown','物語に戻る',null,'home',returnTown));
     if(title)node.append(rowButton('toTitle','タイトルへ',null,'home',title));
     return node;
   }
-  window.Journal=Object.freeze({home,party,starter,items,equipment,settings,record,memberPicker,itemTargets,skillRoster,skillDetail,townShortcuts});
+  window.Journal=Object.freeze({home,artOptions,party,starter,items,equipment,settings,record,memberPicker,itemTargets,skillRoster,skillDetail,townShortcuts});
 })();

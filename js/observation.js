@@ -96,7 +96,9 @@ window.Observation = (() => {
       aptitude:def.specialties.map(index=>statNames[index]),
       resistance:def.resistance?ELEMENTS[def.resistance]?.name:null,
       initialSkills:BattleData.R7.roster[id].map(id=>SKILLS[id]?.name).filter(Boolean),
-      acquisition:streakPrizes.has(def.id)?'勝ち抜き初回報酬':def.id===1101?'専用卵':def.rewardOnly?'観測帖報酬':def.specialOnly || def.rank===star?'特殊配合':def.scout?'勧誘可能':'配合で獲得'};
+      acquisition:streakPrizes.has(def.id)?'勝ち抜き初回報酬':def.id===1101?'専用卵':def.rewardOnly?'観測帖報酬':
+        (def.specialOnly || def.rank===star) ? (def.id>1103 && !BattleData.RECIPES.some(row=>row[2]===def.id)?'入手方法未設定':'特殊配合'):
+        def.scout?'勧誘可能':'配合で獲得'};
   }
 
   function progress(story) {

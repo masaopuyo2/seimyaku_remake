@@ -6,7 +6,6 @@
   const screens = ['startScreen','difficultyScreen','heroScreen','gameScreen','battleScreen'];
   const campaignKey = CampaignVault.name;
   const keymap = {ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
-  const starterImages = el('starterImages').content;
   const modal = el('modal');
   const fieldShortcuts = [el('inventory-shortcut'),el('skill-shortcut')];
   let screen = 'startScreen', difficulty = null, gender = 'male', story = null;
@@ -110,6 +109,7 @@
     try {
       const world=game.snapshot();
       if(!story || !['town','mine'].includes(world.area)){saveWarning(CampaignVault.corrupt,true);return;}
+      Story.pruneArt(story);
       const value={version:2,world,story,mine,battle};
       let raw=JSON.stringify(value);
       if(!pendingSave && !saveTask && head?.raw===raw && playMs-(head?.playMs??0)<60000 && goodStorage)return;
@@ -131,10 +131,7 @@
   labelSound();
   const say = kind => GameSound.play(kind);
   function textNode(tag,txt,cls) {const n=document.createElement(tag);if(cls)n.className=cls;n.textContent=txt;return n;}
-  function starterImage(id) {
-    const template=starterImages.querySelector(`[data-id="${id}"]`) || el('battleImages').content.querySelector(`[data-species="${id}"]`);
-    return template.cloneNode(false);
-  }
+  function starterImage(id,uid) { return MonsterArt.image(id,uid); }
   function setScreen(id) {
     diag.note('transition',screens.indexOf(id));
     tickPlay();screen = id;tickPlay();for(const s of screens) el(s).hidden=s!==id;
@@ -663,6 +660,7 @@
       const result=mutate();
       if(!accepted(result))return result;
       tickPlay();
+      Story.pruneArt(story);
       const value={version:2,world:game.snapshot(),story,mine,battle};
       const raw=JSON.stringify(value),data=validateCampaign(raw);
       if(!data || !nonRegressing(value) || !sameData(story.streak,data.story.streak) ||
@@ -1662,10 +1660,11 @@
     mine=null;battle=null;stepNotices.length=0;
     setScreen('gameScreen');resetInputs();
     story=Story.restore(save.story);
+    MonsterArt.use(story);
     mine=save.mine?JSON.parse(JSON.stringify(save.mine)):null;
     battle=save.battle?SaveTransfer.restoreBattle(save.battle,story):null;
     if(!story || (save.battle && !battle) || !game.restore(save.world,activeDungeon()?.engine,{run:mine,story})){
-      loading=false;story=null;mine=null;battle=null;
+      loading=false;story=null;MonsterArt.use(null);mine=null;battle=null;
       saveWarning(CampaignVault.corrupt,true);setScreen('startScreen');return;
     }
     if(!battle?.streak)SessionRandom.resume(mine,battle);
@@ -1691,7 +1690,7 @@
     if(current()?.scene==='audience' && current().page===0 && (game.player.x!==9||game.player.y!==5))performApproach();
     el('gameCanvas').focus({preventScroll:true});
   }
-  function leave() {persist();resetInputs();sceneToken++;cinematic=false;finalePhase=null;starCaveFinaleMusic=false;DungeonFinale.dismiss();game.setPaused(true);if(frame!=null)cancelAnimationFrame(frame);frame=null;setScreen('startScreen');el('resume').focus({preventScroll:true});}
+  function leave() {persist();MonsterArt.use(null);resetInputs();sceneToken++;cinematic=false;finalePhase=null;starCaveFinaleMusic=false;DungeonFinale.dismiss();game.setPaused(true);if(frame!=null)cancelAnimationFrame(frame);frame=null;setScreen('startScreen');el('resume').focus({preventScroll:true});}
   function movementKey(e){if(keymap[e.key]&&e.key.startsWith('Arrow'))return e.key;if(keymap[e.code])return e.code;return {w:'KeyW',s:'KeyS',a:'KeyA',d:'KeyD'}[(e.key||'').toLowerCase()];}
   function updateHeld(){const a=[...held.values()];game.setDirection(a.at(-1)||null);showHeld(game.held);redraw=true;}
   function press(id,dir){if(lost || stopped || locked()||held.get(id)===dir)return;held.delete(id);held.set(id,dir);updateHeld();}
@@ -1859,7 +1858,11 @@
         tactics.onclick=()=>openPartyTactics(selected.uid);
         body.push(tactics);
       }
-      body.push(party ? Journal.party(member,starterImage,!town) : Journal.equipment(member,starterImage,!town,story?.weapons));
+      const owner=story;
+      body.push(party ? Journal.party(member,starterImage,!town,owner,{
+        canCommit:()=>owner===story && canCommitJournal('party') &&
+          Companions.activeParty(owner).includes(selected),save:persist
+      }) : Journal.equipment(member,starterImage,!town,story?.weapons));
     }
     sheet(route,party?'仲間':'装備',party?'COMPANION':'EQUIPMENT',body,[backButton(back)],back);
     const first=el('dialogBody').querySelector('[data-member-uid]:not(:disabled)');
@@ -2120,7 +2123,9 @@
     return used;
   }
   function settingsPage() {
+    const owner=story;
     const page=Journal.settings({difficulty:difficultyName(),fxPreference:BattleSettings.selector,
+      art:Journal.artOptions(owner,{canCommit:()=>owner===story && canCommitJournal('settings'),save:persist}),
       audio:()=>soundPage(settingsPage),
       help:()=>help(true),
       title:()=>closeThen(leave)});
@@ -2343,7 +2348,7 @@
             if(!applied)throw Error(CampaignVault.storageError);
             game.setPaused(true);resetInputs();sceneToken++;cinematic=false;
             if(frame!=null){cancelAnimationFrame(frame);frame=null;}
-            story=null;mine=null;battle=null;setScreen('startScreen');
+            story=null;MonsterArt.use(null);mine=null;battle=null;setScreen('startScreen');
             closeThen(()=>{el('resume').focus();});
           } catch(error){
             const problem=textNode('p',saveMessage(error),'save-feedback');

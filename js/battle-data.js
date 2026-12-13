@@ -3647,9 +3647,8 @@
     ITEMS['permit'+rank] = {name:'星路の通行証（'+rank+'）',icon:'▣',kind:'key',
       desc:'格闘場の'+rank+'ランクを制した証。'};
   }
-  function sprite(id) {
-    if (!Object.hasOwn(SPECIES, id)) return null;
-    return document.getElementById('battleImages')?.content.querySelector('[data-species="' + Number(id) + '"]')?.src || null;
+  function sprite(id,uid) {
+    return Object.hasOwn(SPECIES,id) ? MonsterArt.sprite(id,uid) : null;
   }
   // An egg tree occupies an ordinary skill slot and is inherited like other
   // non-unique schools. No species or recipe lists these trees as innate.
@@ -3909,6 +3908,79 @@
     "star1103": [1103],
     "star1100": [1100]
   };
+  // R40-7 bound traits. New species only.
+  Object.assign(extraTraits, {
+    star1104: {"name":"天翼の盾","desc":"結界を張っている間、受ける全体攻撃の直撃を18%軽減。","owner":1104,"fixed":true},
+    star1105: {"name":"舞扇の初炎","desc":"HPが半分以上ある間、火属性で与えるダメージが12%増える。","owner":1105,"fixed":true},
+    star1106: {"name":"蝕の瞳","desc":"結界中の敵に影属性で与えるダメージが20%増える。強化を消す技は対象外。","owner":1106,"fixed":true},
+    star1107: {"name":"焔雲の昇竜","desc":"HPが半分以下の相手に火属性で与えるダメージが16%増える。","owner":1107,"fixed":true},
+    star1108: {"name":"稲妻の跳躍","desc":"自分より行動順の素早さが低い相手への雷属性の単体攻撃が14%強くなる。","owner":1108,"fixed":true},
+    star1109: {"name":"真珠のしずく","desc":"守備低下か状態異常を受けた相手へのHP回復量が20%増える。","owner":1109,"fixed":true},
+    star1110: {"name":"蘭花の大鎌","desc":"毒を受けた敵に物理攻撃で与えるダメージが16%増える。","owner":1110,"fixed":true},
+    star1111: {"name":"晶鱗の鎧","desc":"HPが半分以上ある間、受ける魔法の直撃を16%軽減。","owner":1111,"fixed":true},
+    star1112: {"name":"大鐘の余韻","desc":"守備が低下した敵に岩属性で与えるダメージが18%増える。","owner":1112,"fixed":true},
+    star1113: {"name":"暁の蓄え","desc":"HPが半分以上ある相手へのHP回復量が15%増える。","owner":1113,"fixed":true},
+    star1114: {"name":"宝箱の奇襲","desc":"攻撃強化か結界がある敵への単体攻撃が16%強くなる。強化を消す技は対象外。","owner":1114,"fixed":true},
+    star1228: {"name":"鳴管の残響","desc":"麻痺した相手への雷属性ダメージが18%増える。","owner":1228,"fixed":true},
+    star1229: {"name":"若芽の盾","desc":"自分のHPが半分以下の間、受ける単体攻撃の直撃を16%軽減。","owner":1229,"fixed":true},
+    star1230: {"name":"三首の門番","desc":"HPが4分の3以上の相手に物理で与えるダメージが12%増える。","owner":1230,"fixed":true},
+    star1231: {"name":"晶砦の大角","desc":"自分に守備低下がない間、物理の全体攻撃の直撃を20%軽減。","owner":1231,"fixed":true},
+    star1232: {"name":"満潮の鉾","desc":"HPが半分以上の相手への水属性ダメージが12%増える。","owner":1232,"fixed":true},
+    star1233: {"name":"結び直す星糸","desc":"自身のHPが半分以下のとき、自分へのHP回復技の回復量が18%増える。","owner":1233,"fixed":true},
+    star1234: {"name":"断星の玉座","desc":"自分のHPが半分以下の間、影属性で与えるダメージが18%増える。","owner":1234,"fixed":true}
+  });
+  Object.assign(extraOwners, {
+    star1104: [1104],
+    star1105: [1105],
+    star1106: [1106],
+    star1107: [1107],
+    star1108: [1108],
+    star1109: [1109],
+    star1110: [1110],
+    star1111: [1111],
+    star1112: [1112],
+    star1113: [1113],
+    star1114: [1114],
+    star1228: [1228],
+    star1229: [1229],
+    star1230: [1230],
+    star1231: [1231],
+    star1232: [1232],
+    star1233: [1233],
+    star1234: [1234]
+  });
+  extraOwners.cinder.push(1143);
+  extraOwners.dusk.push(1120,1140,1181,1215,1227);
+  extraOwners.edge_ember.push(1117,1164,1170,1186,1199,1217);
+  extraOwners.edge_shade.push(1185);
+  extraOwners.edge_stone.push(1220);
+  extraOwners.edge_tide.push(1150,1162,1210);
+  extraOwners.edge_volt.push(1125,1197,1202,1211);
+  extraOwners.first.push(1123,1128,1136,1147,1154,1190,1218);
+  extraOwners.hearth.push(1131,1142,1175,1192,1204);
+  extraOwners.hunt_paralysis.push(1141);
+  extraOwners.hunt_poison.push(1168);
+  extraOwners.hunt_weak.push(1148);
+  extraOwners.knot.push(1127,1137,1166,1184);
+  extraOwners.mana.push(1152,1159,1209,1224);
+  extraOwners.might.push(1126,1160,1177,1188,1196,1206,1225);
+  extraOwners.rage.push(1146,1158,1171,1189,1213,1223);
+  extraOwners.res_freeze.push(1201);
+  extraOwners.res_paralysis.push(1118);
+  extraOwners.res_poison.push(1122,1193,1212);
+  extraOwners.res_stun.push(1167);
+  extraOwners.res_weak.push(1132,1174);
+  extraOwners.risk.push(1183,1198);
+  extraOwners.share.push(1115,1135,1149,1153,1200,1214);
+  extraOwners.shield.push(1161,1169,1195,1219);
+  extraOwners.siphon.push(1138,1151,1163,1180,1191,1203,1208,1221);
+  extraOwners.steel.push(1121,1129,1134,1139,1155,1165,1172,1178,1182,1216);
+  extraOwners.thaw.push(1130,1144);
+  extraOwners.veil.push(1124,1133,1145,1157,1179,1187,1194,1207,1222);
+  extraOwners.ward_dawn.push(1119);
+  extraOwners.ward_ember.push(1173);
+  extraOwners.ward_leaf.push(1226);
+  extraOwners.ward_tide.push(1116,1156,1176,1205);
   for (const [key, definition] of Object.entries(extraTraits)) {
     const id = 'r6_' + key;
     TRAITS[id] = definition;
@@ -4256,6 +4328,138 @@
     "r7s32": ["r7s12","r7s19"]
   }),
     roster: Object.freeze({
+      // R40-7 recruits and innate breeding schools.
+      "1104": ["r7n36","bulwark","r7n47"],
+      "1105": ["r7n48","ember","r7n46"],
+      "1106": ["r7n07","ruse","shade"],
+      "1107": ["r7n15","ember","r7n01"],
+      "1108": ["r7n19","r7n39","r7n22"],
+      "1109": ["r7n26","aid","r7n09"],
+      "1110": ["r7n42","r7n10","r7n22"],
+      "1111": ["r7n30","r7n32","r7n24"],
+      "1112": ["r7n18","r7n48","r7n41"],
+      "1113": ["r7n27","r7n29","r7n57"],
+      "1114": ["r7n21","r7n24","r7n33"],
+      "1115": ["r7n28","leaf"],
+      "1116": ["r7n53","r7n33"],
+      "1117": ["ember","r7n01"],
+      "1118": ["r7n39","r7n33"],
+      "1119": ["r7n13","mind"],
+      "1120": ["r7n43","r7n14"],
+      "1121": ["r7n41","stone"],
+      "1122": ["r7n10","r7n03"],
+      "1123": ["r7n50","r7n16"],
+      "1124": ["r7n44","r7n14"],
+      "1125": ["r7n12","volt"],
+      "1126": ["r7n15","r7n23"],
+      "1127": ["r7n29","bulwark"],
+      "1128": ["r7n55","r7n25"],
+      "1129": ["r7n17","r7n54"],
+      "1130": ["r7n26","tide"],
+      "1131": ["r7n08","r7n34"],
+      "1132": ["r7n21","r7n14"],
+      "1133": ["r7n48","r7n12"],
+      "1134": ["r7n32","r7n33"],
+      "1135": ["r7n28","r7n03"],
+      "1136": ["r7n16","grit"],
+      "1137": ["r7n57","dawn"],
+      "1138": ["r7n07","r7n43"],
+      "1139": ["stone","r7n30"],
+      "1140": ["r7n53","r7n31"],
+      "1141": ["r7n56","r7n39"],
+      "1142": ["r7n51","r7n34"],
+      "1143": ["r7n01","ember"],
+      "1144": ["r7n50","r7n26"],
+      "1145": ["r7n14","r7n25"],
+      "1146": ["r7n17","r7n24","r7n60"],
+      "1147": ["r7n05","rhythm","r7n12"],
+      "1148": ["r7n24","r7n18"],
+      "1149": ["r7n46","r7n29"],
+      "1150": ["r7n09","r7n31"],
+      "1151": ["r7n44","r7n14"],
+      "1152": ["r7n01","r7n15"],
+      "1153": ["r7n25","r7n28"],
+      "1154": ["r7n12","r7n05"],
+      "1155": ["r7n32","r7n33"],
+      "1156": ["r7n26","tide"],
+      "1157": ["r7n57","r7n27"],
+      "1158": ["r7n15","r7n23"],
+      "1159": ["r7n43","r7n07"],
+      "1160": ["r7n19","r7n39"],
+      "1161": ["r7n47","r7n17"],
+      "1162": ["r7n16","r7n38"],
+      "1163": ["r7n14","r7n09"],
+      "1164": ["r7n52","r7n08"],
+      "1165": ["r7n30","r7n33"],
+      "1166": ["r7n27","r7n49"],
+      "1167": ["r7n48","r7n12","r7n45"],
+      "1168": ["r7n17","r7n10","r7n60"],
+      "1169": ["r7n07","r7n44","r7n13"],
+      "1170": ["r7n01","r7n14","r7n39"],
+      "1171": ["r7n53","r7n24"],
+      "1172": ["r7n30","r7n18","r7n47"],
+      "1173": ["r7n28","r7n55","r7n25"],
+      "1174": ["r7n03","r7n30","r7n28"],
+      "1175": ["r7n51","r7n23","r7n34"],
+      "1176": ["r7n02","r7n35","r7n26"],
+      "1177": ["r7n19","r7n40","r7n23"],
+      "1178": ["r7n42","r7n30","r7n33"],
+      "1179": ["r7n06","r7n36","r7n44"],
+      "1180": ["r7n58","r7n43","r7n21"],
+      "1181": ["r7n53","r7n35","r7n26"],
+      "1182": ["r7n18","r7n40","r7n33"],
+      "1183": ["r7n19","r7n22","r7n39"],
+      "1184": ["r7n57","r7n29","r7n36"],
+      "1185": ["r7n37","r7n21","r7n14"],
+      "1186": ["r7n01","r7n08","r7n52"],
+      "1187": ["r7n03","r7n46","r7n25"],
+      "1188": ["r7n24","r7n53","r7n16"],
+      "1189": ["r7n18","r7n41","r7n23"],
+      "1190": ["r7n56","r7n20","r7n50"],
+      "1191": ["r7n43","r7n44","r7n07"],
+      "1192": ["r7n51","r7n30"],
+      "1193": ["r7n10","leaf"],
+      "1194": ["r7n29","r7n49"],
+      "1195": ["r7n53","r7n35"],
+      "1196": ["r7n55","grit"],
+      "1197": ["r7n05","r7n39"],
+      "1198": ["r7n58","r7n22"],
+      "1199": ["r7n15","ember"],
+      "1200": ["r7n28","r7n03","aid"],
+      "1201": ["r7n16","fang","r7n38"],
+      "1202": ["r7n56","r7n24"],
+      "1203": ["r7n43","ruse"],
+      "1204": ["r7n34","r7n18","r7n08"],
+      "1205": ["tide","r7n26","r7n35"],
+      "1206": ["r7n40","r7n20","r7n33"],
+      "1207": ["r7n36","dawn","r7n27"],
+      "1208": ["r7n07","r7n43","r7n44"],
+      "1209": ["r7n01","r7n52","r7s05"],
+      "1210": ["r7n16","r7n02","r7n39"],
+      "1211": ["volt","r7n12","r7n13"],
+      "1212": ["venom","r7n10","r7n03"],
+      "1213": ["r7n18","r7n22","r7n23"],
+      "1214": ["r7n57","aid","r7n46"],
+      "1215": ["r7n14","r7n12","r7n42"],
+      "1216": ["r7n35","r7n53","r7n24"],
+      "1217": ["r7n46","ember","r7n45"],
+      "1218": ["r7n19","fang","grit"],
+      "1219": ["r7n33","r7n17","bulwark"],
+      "1220": ["r7n04","r7n41","ruse"],
+      "1221": ["r7n21","shade","fang"],
+      "1222": ["r7n27","rhythm","r7n20"],
+      "1223": ["r7n23","r7n15","r7n30"],
+      "1224": ["r7n09","r7n38","volt"],
+      "1225": ["r7n19","r7n45","r7n56"],
+      "1226": ["r7n03","r7n28","aid"],
+      "1227": ["r7n32","r7n30","r7n36"],
+      "1228": ["r7n12","r7n05","r7n48"],
+      "1229": ["r7n36","r7n54","r7n28"],
+      "1230": ["r7n15","r7n40","r7n22"],
+      "1231": ["r7n30","stone","r7n33"],
+      "1232": ["tide","r7n47","r7n02"],
+      "1233": ["r7n57","r7n26","r7n36"],
+      "1234": ["r7n14","shade","r7n44"],
     "1": ["r7n15","fang"],
     "2": ["aid","r7n54"],
     "3": ["tide","r7n26"],

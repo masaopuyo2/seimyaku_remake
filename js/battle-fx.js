@@ -374,8 +374,7 @@ window.BattleFX = (() => {
   // theatre can be much smaller than the figure box around it.
   function signaturePixelPitch(field,actor) {
     const portraits=Array.from(field.querySelectorAll('.bf-figure img'));
-    const source=window.BattleData?.sprite(826);
-    const kachivaru=portraits.find(im=>im.src===source);
+    const kachivaru=portraits.find(im=>im.dataset.species==='826');
     if(kachivaru){
       const r=kachivaru.getBoundingClientRect();
       if(r.width&&r.height)return Math.min(r.width/46,r.height/42);

@@ -27,7 +27,7 @@ window.Individual = (() => {
     const card=document.createElement('span');
     card.className='individual-card';
     card.dataset.size=size;
-    const layout=node('layout'),portrait=image(mon.species);
+    const layout=node('layout'),portrait=image(mon.species,mon.uid);
     portrait.classList.add('ind-art');
     portrait.alt='';
     portrait.draggable=false;

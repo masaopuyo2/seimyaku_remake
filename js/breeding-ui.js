@@ -435,7 +435,7 @@ window.BreedingWorkshop = (() => {
         const slot=element('button',mon?'br-parent-picked':'br-parent-empty');
         const train=element('button','br-parent-train');
         if(mon){
-          const def=SPECIES[mon.species], portrait=image(mon.species);
+          const def=SPECIES[mon.species], portrait=image(mon.species,mon.uid);
           portrait.alt='';portrait.draggable=false;
           slot.dataset.memberUid=mon.uid;
           const copy=element('span','br-parent-picked-copy');
@@ -537,7 +537,7 @@ window.BreedingWorkshop = (() => {
         state.scroll=body.parentElement.scrollTop;
         const detail=page(), member=Companions.details(mon);
         const identity=element('div','br-profile');
-        const portrait=image(mon.species);portrait.alt='';portrait.draggable=false;
+        const portrait=image(mon.species,mon.uid);portrait.alt='';portrait.draggable=false;
         const copy=element('div');
         copy.append(element('strong','',member.name+' #'+mon.uid),
           element('span','',member.rank+'ランク ・ '+member.size+' '+member.slots+'枠 ・ Lv.'+member.level+' ・ ＋'+member.plus),
@@ -660,7 +660,7 @@ window.BreedingWorkshop = (() => {
       const pinned=element('div','br-fixed-head');
       if(other){
         if(mate){
-          const ribbon=element('div','br-pinned'),icon=image(mate.species),change=element('button','br-parent-action','変更');
+          const ribbon=element('div','br-pinned'),icon=image(mate.species,mate.uid),change=element('button','br-parent-action','変更');
           icon.alt='';change.type='button';change.onclick=()=>{state.scroll=body.parentElement.scrollTop;pickParent(1-i);};
           ribbon.append(icon,element('strong','',parentSide(1-i)+'　'+nameOf(mate)+' #'+mate.uid+'　Lv.'+mate.lv+' ＋'+mate.plus),change);
           pinned.append(ribbon);

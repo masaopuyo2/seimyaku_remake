@@ -7,14 +7,21 @@
   const withinCeiling = id => SPECIES[id]?.rank <= ceiling;
   const xSize = window.BattleData.SIZES.indexOf('X');
   const advancement = [11, 10, 8, 6, 5, 4, 3, 3];
-  const pools = RANKS.slice(0, ceiling + 1).map(() => ({all: [], byFamily: new Map()}));
-  for (const def of Object.values(SPECIES)) {
-    if (def.rank > ceiling || def.size === xSize || def.specialOnly || def.ordinaryBreeding === false) continue;
-    const pool = pools[def.rank];
-    pool.all.push(def.id);
-    if (!pool.byFamily.has(def.family)) pool.byFamily.set(def.family, []);
-    pool.byFamily.get(def.family).push(def.id);
+  // Pool length is part of both deterministic choices. Retain the full
+  // R40-6 mapping when neither parent belongs to the expanded roster.
+  const legacyMax = 1103;
+  function buildPools(maxId) {
+    const pools = RANKS.slice(0, ceiling + 1).map(() => ({all: [], byFamily: new Map()}));
+    for (const def of Object.values(SPECIES)) {
+      if (def.id > maxId || def.rank > ceiling || def.size === xSize || def.specialOnly || def.ordinaryBreeding === false) continue;
+      const pool = pools[def.rank];
+      pool.all.push(def.id);
+      if (!pool.byFamily.has(def.family)) pool.byFamily.set(def.family, []);
+      pool.byFamily.get(def.family).push(def.id);
+    }
+    return pools;
   }
+  const legacyPools = buildPools(legacyMax), expandedPools = buildPools(Infinity);
 
   function candidate(pool, family, key, focus) {
     const line = focus ? pool.byFamily.get(family) : null;
@@ -24,6 +31,7 @@
 
   function fromIds(a, b) {
     const lowerId = Math.min(a, b), upperId = Math.max(a, b);
+    const pools = upperId <= legacyMax ? legacyPools : expandedPools;
     const left = SPECIES[lowerId], right = SPECIES[upperId];
     const highest = Math.min(ceiling, Math.max(left.rank, right.rank));
     const gap = Math.abs(left.rank - right.rank);
