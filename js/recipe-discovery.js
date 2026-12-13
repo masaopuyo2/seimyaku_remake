@@ -44,10 +44,9 @@ window.RecipeDiscovery=(()=>{
     }
     return found.size?{discoveredSpecialRecipes:[...found]}:{};
   }
-  // Species are also referenced by eggs, charts, observations, battle drafts
-  // and history. Guard every newly written campaign, including manual saves,
-  // so an older reader cannot discard those references or the art settings.
-  const saveFormat=save=>save?.story ? 10 : 1;
+  // Earlier readers drop unknown recipe keys and clues during normalization.
+  // Protect every new campaign write, including manual saves and JSON exports.
+  const saveFormat=save=>save?.story ? 11 : 1;
   const needsProtection=save=>saveFormat(save)>1;
   function pool(story,source,cap=9,ids=null){
     const available=ids?[...ids].flatMap(id=>byChild.get(id)??[]):[...book.keys()];
