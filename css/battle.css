@@ -331,3 +331,10 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
  .bf-deck>.bf-basics{grid-row:3}
  .bf-deck>.bf-move-list{grid-column:2;grid-row:1/4;height:43dvh}
 }
+
+.bf-option .bf-affinity{display:flex;gap:3px 6px;align-items:center;flex-wrap:wrap;max-width:100%;font-size:12px;line-height:1.45;font-weight:650}
+.bf-affinity>span{white-space:nowrap}
+.bf-aff-weak,.bf-aff-resist{padding:0 4px;border-radius:4px}
+.bf-aff-weak{color:#ffdb88;background:#604527}
+.bf-aff-resist{color:#ace2ff;background:#23445c}
+.bf-aff-neutral{color:var(--bf-muted)}

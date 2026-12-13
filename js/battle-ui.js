@@ -538,6 +538,20 @@ window.BattleUI = (() => {
       if(view==='item-target'&&Array.isArray(choice.targets))return choice.targets;
       return core.targets(commandBattle(),source,choice.id,story);
     }
+    function addAffinity(btn,action,enemies){
+      if(!action.el || !['physical','magic'].includes(action.kind) || !enemies.length)return;
+      const el=BattleData.ELEMENTS[action.el],line=node('span','bf-affinity');
+      const counts={weak:0,resist:0,neutral:0};
+      for(const enemy of enemies)counts[core.affinityLabel(core.elementFactor(action,enemy))]++;
+      const element=node('span','bf-element',el.name+'属性');element.style.color=el.color;
+      line.append(element);
+      for(const [id,label] of [['weak','弱点'],['resist','耐性'],['neutral','通常']]){
+        if(!counts[id] || (id==='neutral' && counts[id]!==enemies.length))continue;
+        const count=enemies.length>1?counts[id]+'体':'';
+        line.append(node('span','bf-aff-'+id,label+count));
+      }
+      btn.append(line);
+    }
     function showTargets(){
       const keys=targetKeys();setTargets(keys);
       deckHead(choice.name+'の対象','技を使う相手を選ぶ',true);
@@ -545,7 +559,9 @@ window.BattleUI = (() => {
       const projected=commandBattle();
       for(const k of keys){
         const t=projected.allies.find(u=>u.key===k)||projected.enemies.find(u=>u.key===k);if(!t)continue;
-        list.append(actionButton('bfTarget',t.key,formationName(battle,t),(t.hp===0?'戦闘不能 · ':'')+'HP '+t.hp+' / '+t.stats.hp));
+        const b=actionButton('bfTarget',t.key,formationName(battle,t),(t.hp===0?'戦闘不能 · ':'')+'HP '+t.hp+' / '+t.stats.hp);
+        if(choice.targetSide==='enemy')addAffinity(b,choice,[t]);
+        list.append(b);
       }
       panel.append(list);if(!keys.length)panel.append(node('p','bf-empty','選べる対象がいません。'));
     }
@@ -721,11 +737,16 @@ window.BattleUI = (() => {
             basics.append(b);
           }
           basics.append(toggle);
+          const projected=commandBattle();
           for(const a of actions){
             if(a.id==='hit'||a.id==='guard')continue;
             let hint=(actionKinds[a.kind]||'技')+' · '+describeTarget(a)+' · MP '+(a.mp||0);
             if(!a.usable)hint+=' ／ '+(source.mp<a.mp?'MP不足':a.kind==='revive'&&story.difficultyId==='iron'?'人生縛り':'対象なし');
             const b=actionButton('bfAction',a.id,a.name,hint,a.usable!==false);
+            if(a.el && a.targetSide==='enemy'){
+              const keys=core.targets(projected,source,a.id,story);
+              addAffinity(b,a,projected.enemies.filter(t=>keys.includes(t.key)));
+            }
             if(a.desc){b.title=a.desc;b.append(node('span','bf-move-text',a.desc));}
             list.append(b);
           }

@@ -3,6 +3,7 @@
 (() => {
   'use strict';
   const paths = {
+    elements: 'M12 2 22 9 18 21H6L2 9Z M12 6 14 10 18 12 14 14 12 18 10 14 6 12 10 10Z',
     party: 'M6 10c-2 0-3-4-1-5s4 3 3 4l-2 1ZM11 7c-2 0-3-5-1-6s4 4 2 6Zm5 1c-2-1-1-6 1-6s2 5 0 6Zm3 4c-2-1 0-5 2-5s1 5-2 5ZM5 18c0-2 3-4 5-7 1-2 3-2 5 0l4 6c1 2 0 4-2 4-2 0-3-2-5-2s-4 2-5 2c-1 0-2-1-2-3Z',
     items: 'M7 3h10l-2 5 4 4c2 3 2 5 1 7-2 3-14 3-16 0-1-2-1-4 1-7l4-4-2-5Zm1 5h8m-5 4v5m3-4-5 3',
     equipment: 'm5 20 2-2m-3-3 5 5m-3-4 11-12 4-1-1 4L9 18m-3-5 5 5',
@@ -27,7 +28,7 @@
   const menuOptions = [
     ['party','仲間'],['skills','スキル'],['items','道具'],['equipment','装備'],
     ['map','地図'],['record','冒険記録・セーブ'],['sound','サウンド設定'],['settings','設定'],
-    ['observation','魔物の観測帖']
+    ['observation','魔物の観測帖'],['elements','属性相関表']
   ];
   function tag(type,cls,value) {
     const node = document.createElement(type);
@@ -112,6 +113,60 @@
     if(showEggs)nav.append(rowButton('menuEggs','モンスターの卵','','eggs',()=>open('eggs')));
     node.append(summary,nav);
     return node;
+  }
+  function elements(){
+    const root=page('jr-elements'),E=BattleData.ELEMENTS;
+    const {elementRates:rates,baseAffinity}=BattleCore;
+    const ring=['ember'];
+    while(ring.length<5)ring.push(E[ring[ring.length-1]].strong);
+    const ids=[...ring,'dawn',E.dawn.strong];
+    const svg=(name,attrs,text)=>{
+      const el=document.createElementNS('http://www.w3.org/2000/svg',name);
+      for(const [key,v] of Object.entries(attrs))el.setAttribute(key,v);
+      if(text)el.textContent=text;
+      return el;
+    };
+    const art=svg('svg',{viewBox:'0 0 320 156',role:'img','aria-label':ring.concat(ring[0]).map(id=>E[id].name).join('から')+'の順に有利。光と影は互いに弱点。'});
+    const glyph=(id,x,y)=>{
+      const {name,color}=E[id];
+      art.append(svg('circle',{cx:x,cy:y,r:18,fill:'#11282d',stroke:color,'stroke-width':1.5}),
+        svg('text',{x,y:y+6,fill:color,'font-size':18,'font-weight':700},name));
+    };
+    const arrow=(x,y,a,b)=>{
+      const len=Math.hypot(b-y,a-x)-44;
+      art.append(svg('path',{transform:'translate('+x+' '+y+') rotate('+Math.atan2(b-y,a-x)*180/Math.PI+') translate(22 0)',
+        d:'M0 0H'+len+'m-6 -4 6 4-6 4',stroke:'#e4c385',fill:'none','stroke-width':1.8,'stroke-linecap':'round'}));
+    };
+    const points=ring.map((_,i)=>[85+63*Math.sin(i*2*Math.PI/5),85-63*Math.cos(i*2*Math.PI/5)]);
+    ring.forEach((id,i)=>{glyph(id,...points[i]);arrow(...points[i],...points[(i+1)%5]);});
+    art.append(svg('text',{x:85,y:89,fill:'#eed9af','font-size':14},'有利'),
+      svg('path',{d:'M177 22V134',stroke:'#425757'}));
+    glyph('dawn',205,72);glyph(E.dawn.strong,291,72);
+    arrow(205,68,291,68);arrow(291,76,205,76);
+    art.append(svg('text',{x:248,y:119,fill:'#eed9af','font-size':14},'互いに弱点'));
+    root.append(tag('p','ea-intro','矢印の先に強い。火の技は葉に有利。'),art);
+    const table=tag('table','ea-grid'),head=table.createTHead().insertRow(),body=table.createTBody();
+    table.createCaption().textContent='縦が技の属性、横が相手の属性';
+    const th=(row,id,scope)=>{
+      const h=tag('th','',E[id]?.name||'技');h.scope=scope;
+      if(id)h.style.color=E[id].color;
+      row.append(h);
+    };
+    th(head,null,'col');ids.forEach(id=>th(head,id,'col'));
+    for(const id of ids){
+      const row=body.insertRow();th(row,id,'row');
+      for(const other of ids){
+        const value=baseAffinity(id,other),cell=row.insertCell();
+        cell.className=value>1?'ea-high':value<1?'ea-low':'';
+        cell.textContent=value>1?'◎':value<1?'△':'−';
+        cell.setAttribute('aria-label',E[id].name+'から'+E[other].name+'へ '+value+'倍');
+      }
+    }
+    const key=tag('div','ea-key');
+    key.append(tag('span','ea-high','◎ '+rates.strong+'倍'),tag('span','','− 1倍'),tag('span','ea-low','△ '+rates.weak+'倍'));
+    root.append(table,key,tag('p','ea-match','使い手と技の属性が同じなら、さらに '+rates.match+'倍。'),
+      tag('p','ea-note','表は基本倍率です。戦闘中の「弱点」「耐性」は相手の固有耐性やスキルも反映します。無属性の技に属性補正はありません。'));
+    return root;
   }
   function header(member,imageFor) {
     const head=tag('header','jr-member-head');
@@ -520,5 +575,5 @@
     if(title)node.append(rowButton('toTitle','タイトルへ',null,'home',title));
     return node;
   }
-  window.Journal=Object.freeze({home,artOptions,party,starter,items,equipment,settings,record,memberPicker,itemTargets,skillRoster,skillDetail,townShortcuts});
+  window.Journal=Object.freeze({home,elements,artOptions,party,starter,items,equipment,settings,record,memberPicker,itemTargets,skillRoster,skillDetail,townShortcuts});
 })();

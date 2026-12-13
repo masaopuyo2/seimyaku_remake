@@ -1820,6 +1820,10 @@
     if(route==='record')return recordPage();
     if(route==='observation')return openObservation(menu);
     if(route==='eggs')return openEggs(menu);
+    if(route==='elements'){
+      const back=()=>{menu();el('menuElements')?.focus({preventScroll:true});};
+      return sheet('elements','属性相関表','ELEMENTS',[Journal.elements()],[backButton(back)],back);
+    }
     if(route==='settings')return settingsPage();
     if(route==='sound')return soundPage(menu);
     if(route==='skills')return skillRoster(()=>{menu();el('menuSkills')?.focus({preventScroll:true});});

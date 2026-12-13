@@ -261,13 +261,20 @@
           usable:!reason,reason,targets};
       });
   }
+  const elementRates=Object.freeze({strong:1.43,weak:.76,match:1.13});
+  function baseAffinity(attack,defense) {
+    if(!attack)return 1;
+    if(ELEMENTS[attack].strong===defense)return elementRates.strong;
+    if(ELEMENTS[defense].strong===attack || attack===defense)return elementRates.weak;
+    return 1;
+  }
+  function affinityLabel(factor) {
+    return factor>=1.3?'weak':factor<=.79?'resist':'neutral';
+  }
   function elementFactor(action, target) {
     if (!action.el) return 1;
     const def = SPECIES[target.species];
-    const element = def.element;
-    let factor = 1;
-    if (ELEMENTS[action.el].strong === element) factor = 1.43;
-    else if (ELEMENTS[element].strong === action.el || element === action.el) factor = .76;
+    let factor = baseAffinity(action.el,def.element);
     if (def.resistance === action.el) factor *= .78;
     if (target.perks.includes('res:' + action.el)) factor *= .72;
     if (target.perks.includes('elemWard:' + action.el)) factor *= .90;
@@ -386,7 +393,7 @@
     const defense = target.stats.def * (target.effects.weak ? .62 : 1) * (1 - (action.pierce ?? 0));
     let incoming = Math.max(attack * .24, attack * power - defense * (physical ? .49 : .38));
     incoming *= elementFactor(action, target);
-    if (action.el === SPECIES[unit.species].element) incoming *= 1.13;
+    if (action.el === SPECIES[unit.species].element) incoming *= elementRates.match;
     if (physical && has(unit, 'feral')) incoming *= 1.12;
     if (!physical && has(unit, 'conduct')) incoming *= 1.16;
     if (physical && has(target, 'shell')) incoming *= .85;
@@ -882,7 +889,7 @@
       note(unit.name + 'の' + actionName + '。', side ? '' : 'action');
       for (const enemy of affected) {
         if (!unit.hp || !enemy.hp) continue;
-        const affinity = elementFactor(action, enemy);
+        const affinity = affinityLabel(elementFactor(action, enemy));
         const power = powerFor(unit,enemy,action);
         const selfBarrier = action.selfBarrierWhen && conditionMet(action.selfBarrierWhen,unit,enemy);
         const hitCount = action.hits ?? 1;
@@ -908,9 +915,9 @@
             (.9 + random() * .2) * (critical ? 1.52 : 1)));
           applied += Math.min(enemy.hp,rolled);
           damage += rolled;
-          damageUnit(enemy,rolled,{critical,...hit,affinity:affinity>=1.3?'weak':affinity<=.79?'resist':'neutral'});
+          damageUnit(enemy,rolled,{critical,...hit,affinity});
           note(enemy.name + 'に ' + rolled.toLocaleString('ja') + ' ダメージ' +
-            (critical ? '・会心！' : affinity >= 1.3 ? '・弱点！' : affinity <= .79 ? '・耐性' : '。'), side ? 'damage' : 'hit');
+            (critical ? '・会心！' : affinity === 'weak' ? '・弱点！' : affinity === 'resist' ? '・耐性' : '。'), side ? 'damage' : 'hit');
           if(interrupt())break moves;
         }
         if (!applied) continue;
@@ -1488,5 +1495,5 @@
     return restored;
   }
 
-  window.BattleCore=Object.freeze({create,step,restore,actions,targets,items,previewItem,prepareItem,randomDraw,acknowledgePhase,turnWarning});
+  window.BattleCore=Object.freeze({elementRates,baseAffinity,elementFactor,affinityLabel,create,step,restore,actions,targets,items,previewItem,prepareItem,randomDraw,acknowledgePhase,turnWarning});
 })();
