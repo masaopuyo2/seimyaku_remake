@@ -18,7 +18,9 @@ window.EndgameData = (() => {
     '極星眼アストリアが星盤の光を一つに集める。いちばん深い流路が閉じ、上へ返る光が祭壇を白く満たした。',
     '極星眼が閉じ、押し返されていた光が祭壇の溝を下った。遠くで天測台の灯が一つ、静かにともる。',
     [enemy(782,58,9800,1.10,['dawn','signature782','fin_signature782','nx_lens_sweep'],'trick',
-      {actions:[2,3],statusRateScale:.67,statMultipliers:{mp:.73}})],
+      {actions:[2,3],statusRateScale:.67,statMultipliers:{mp:.73},
+       scripted:{cycle:3,move:'signature782',name:'極星再光',
+         warning:'極星眼アストリアの瞳に、眩い星光が集まっていく……！'}})],
     {music:'finalBoss'});
   const surface={
     id:'star-vein-finale',sourceId:20,name:'星脈の果て',

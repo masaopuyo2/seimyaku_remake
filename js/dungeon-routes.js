@@ -303,12 +303,32 @@ window.CampaignDungeons = (() => {
     return true;
   }
 
+  // This transition runs after the victory settlement and before the next
+  // battle snapshot. Restoring that snapshot never enters this branch.
+  const restoredAtAltar=new WeakSet();
   function advance(run,game,story,battle) {
     const route=get(run?.dungeonId), phase=phaseForBattle(battle);
     if(!route || !phase || battle.outcome!=='win' || !hasWon(run,phase) ||
         game.floorNumber!==battle.floorNumber || !route.engine.atGuardian(game))return null;
     const next=pending(route,run,battle.floorNumber);
-    if(next)return {kind:'stage',phase,encounter:route.engine.boss(run,game,story)};
+    if(next){
+      const encounter=route.engine.boss(run,game,story);
+      const stage={kind:'stage',phase,encounter};
+      if(phase.phaseId==='surface-wardens' && encounter?.campaignPhase==='surface-astria' &&
+          !restoredAtAltar.has(battle)){
+        restoredAtAltar.add(battle);
+        const iron=story.difficultyId==='iron';
+        for(const member of Companions.activeParty(story)){
+          if(iron && !member.hp)continue;
+          const stats=Companions.battleStats(member);
+          member.hp=stats.hp;
+          member.mp=stats.mp;
+        }
+        stage.recovery=iron ? '星盤の光が、生き残った出撃メンバーのHPとMPを全回復した。' :
+          '星盤の光が、出撃メンバー全員のHPとMPを全回復した。';
+      }
+      return stage;
+    }
     if(game.floorNumber===route.engine.FLOORS)return {kind:'clear',phase};
     const floor=game.floorNumber+1;
     game.loadCampaignDungeon(floor,route.engine);

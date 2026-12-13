@@ -90,6 +90,8 @@
       skills: [...new Set(def.skills)].map((skillId, index) => ({ id: skillId, points: index ? 0 : 3 })),
     };
     if (uid > 0) {
+      mon.favorite = false;
+      mon.breedProtected = false;
       mon.sp = cumulativeSP(mon);
       mon.spGrowthVersion = spGrowthVersion;
     }
@@ -433,6 +435,8 @@
 
   function validMember(mon, legacy) {
     if (!mon || !safeInt(mon.uid, 1) || !safeInt(mon.species, 1) || speciesSlots(mon.species) === null) return false;
+    if ((mon.favorite !== undefined && typeof mon.favorite !== 'boolean') ||
+        (mon.breedProtected !== undefined && typeof mon.breedProtected !== 'boolean')) return false;
     if (!safeInt(mon.plus) || !safeInt(mon.lv, 1, levelCap(mon)) || !safeInt(mon.xp) || !safeInt(mon.sp)) return false;
     if (mon.spGrowthVersion !== undefined && mon.spGrowthVersion !== spGrowthVersion) return false;
     if (mon.plusGrowthFrom !== undefined && (mon.plus === 0 || !safeInt(mon.plusGrowthFrom, 1, mon.lv - 1))) return false;
@@ -560,7 +564,12 @@
         mon.mp = Math.min(mon.mp, stats.mp);
       }
     }
-    for (const mon of roster) migrateGrowthSP(mon);
+    for (const mon of roster) {
+      // Individual flags are never looked up by species or inherited.
+      mon.favorite ??= false;
+      mon.breedProtected ??= false;
+      migrateGrowthSP(mon);
+    }
     return { skillVersion, roster, party: activeParty(story).map(mon => mon.uid), nextUid: story.nextUid,
       weapons: { ...story.weapons }, losses: losses.map(row => ({...row})), starterLost, starterUid, breedingHistory,
       owned: [...owned], observed: [...new Set([...validIds(story.observed), ...owned])] };

@@ -1,0 +1,322 @@
+// Rank and recipe lookup depends on species. Eligibility and inheritance always use individual UIDs.
+window.Recommendations = (() => {
+  'use strict';
+  const {SPECIES,RANKS,SIZES,RECIPES}=BattleData;
+  const textIndex=s=>s.normalize('NFKC').toLocaleLowerCase('ja').trim()
+    .replace(/[ぁ-ゖ]/g,k=>String.fromCharCode(k.charCodeAt(0)+96));
+  const names=new Map(Object.values(SPECIES).map(s=>[s.id,textIndex(s.name)]));
+  const pairKey=(a,b)=>a<b?a+':'+b:b+':'+a;
+  const specials=new Map(RECIPES.map(([a,b,c])=>[pairKey(a,b),c]));
+  const sum=arr=>arr.reduce((a,b)=>a+b,0);
+  const pause=()=>new Promise(done=>setTimeout(done,0));
+  const eligible=mon=>mon.lv>=10 && !mon.breedProtected;
+  function signature(story) {
+    return JSON.stringify([story.nextUid,story.party,story.roster.map(m=>[m.uid,m.species,m.lv,m.plus,
+      m.breedProtected,m.nickname,m.birth,m.seedStats,m.plusGrowthFrom]),story.owned,story.observed,
+      story.breedingHistory?.length,story.recipeClues,story.discoveredSpecialRecipes]);
+  }
+
+  // An unknown outcome never contributes to a named filter, rank, image, or sort key.
+  // All unrevealed special results share one unnamed entry; its pairs keep their own targets.
+  async function scan(story,state,active=()=>true) {
+    const status=MonsterStatus.read(story),party=new Set(story.party);
+    const query=textIndex(state.query),bySpecies=new Map(),entries=new Map(),pool=[];
+    const selected=state.target,comparing=selected!==null,blocks=[];
+    for(const mon of story.roster){
+      if(!eligible(mon) || (!state.party && party.has(mon.uid)))continue;
+      const id=mon.species;
+      let group=bySpecies.get(id);
+      if(!group)bySpecies.set(id,group={id,all:[],miss:0,fixed:null,body:state.bodies?Breeding.bodyOf(mon):null});
+      const match=!query || names.get(id).includes(query) || textIndex(mon.nickname||'').includes(query)
+        || ('#'+mon.uid)===query;
+      const index=pool.push({mon,match})-1;
+      group.all.push(index);
+      if(!match)group.miss++;
+      if(mon.uid===state.fixed)group.fixed=index;
+    }
+    const groups=[...bySpecies.values()];
+    const matchesChild=id=>!comparing && names.get(id).includes(query);
+    const hits=query?new Set([...names.keys()].filter(matchesChild)):null;
+    const childAllowed=id=>!state.rank || (id && RANKS[SPECIES[id].rank]===state.rank);
+    let ticks=0,clock=performance.now();
+    const yieldDue=()=>!(++ticks%512) && performance.now()-clock>=8;
+    let x,y,total,miss;
+    function count(id,special=false){
+      if(comparing && id!==selected)return;
+      if(!childAllowed(id) || (state.rare && !special && SPECIES[id].scout))return;
+      const all=!hits || hits.has(id);
+      const n=total-(all?0:miss);
+      if(!n)return;
+      if(comparing){
+        blocks.push({x,y,all});
+      }else{
+        let row=entries.get(id);
+        if(!row)entries.set(id,row={id,count:0,unowned:!id || !status(id).joined,special:false});
+        row.count+=n;
+        row.special||=special;
+      }
+    }
+    for(let i=0;i<groups.length;i++){
+      x=groups[i];
+      for(let j=i;j<groups.length;j++){
+        y=groups[j];
+        if(yieldDue()){
+          await pause();if(!active())return null;
+          clock=performance.now();
+        }
+        if(state.fixed){
+          if(x.fixed===null && y.fixed===null)continue;
+          const pinned=x.fixed===null?y:x,other=pinned===x?y:x;
+          total=other.all.length-(x===y?1:0);
+          miss=pool[pinned.fixed].match?0:other.miss-(x===y?1:0);
+        }else if(x===y){
+          total=x.all.length*(x.all.length-1)/2;
+          miss=x.miss*(x.miss-1)/2;
+        }else{
+          total=x.all.length*y.all.length;
+          miss=x.miss*y.miss;
+        }
+        if(!total || (hits && !hits.size && total===miss))continue;
+        const a=pool[x.all[0]].mon,b=pool[y.all[x===y?1:0]].mon;
+        const {first,second}=BreedingRanks.resolve(a,b);
+        const child=specials.get(pairKey(x.id,y.id));
+        const known=child!=null && status(child).joined && !BreedingGuide.concealed(story,child)
+          && BreedingGuide.knowsSpecial(story,x.id,y.id,child);
+        count(first,known && first===child);
+        if(second!==first)count(second,known && second===child);
+        const ordinary=id=>id===first || id===second;
+        if(x.body!=null && !ordinary(x.body))count(x.body,known && x.body===child);
+        if(y.body!=null && y.body!==x.body && !ordinary(y.body))count(y.body,known && y.body===child);
+        if(child!=null && !ordinary(child) && child!==x.body && child!==y.body)count(known?child:0,true);
+      }
+    }
+    if(!comparing){
+      const rows=[...entries.values()].sort((a,b)=>
+        (state.rare && Number(b.unowned)-Number(a.unowned)) ||
+        (state.rare?1:-1)*(Number(!b.id)-Number(!a.id)) ||
+        (SPECIES[b.id]?.rank??0)-(SPECIES[a.id]?.rank??0) || a.id-b.id);
+      return {count:rows.length,at:i=>rows[i]};
+    }
+    // Expand only the chosen child. Store two local indices per pair in a single number.
+    // Buckets avoid a large synchronous comparison sort on near-identical rosters.
+    const buckets=new Map(),n=pool.length;
+    const stats=i=>pool[i].stats??=Companions.inheritedStats(pool[i].mon);
+    const predict=(i,j)=>Breeding.offspringStats(pool[i].mon,pool[j].mon,stats(i),stats(j));
+    let length=0;
+    for(const {x,y,all} of blocks){
+      const left=state.fixed && x.fixed!==null?[x.fixed]:x.all;
+      const right=state.fixed && y!==x && y.fixed!==null?[y.fixed]:y.all;
+      for(const i of left)for(const j of right){
+        if(yieldDue()){
+          await pause();if(!active())return null;
+          clock=performance.now();
+        }
+        if(i===j || (!state.fixed && x===y && i>j) || (!all && !pool[i].match && !pool[j].match))continue;
+        const a=pool[i].mon,b=pool[j].mon;
+        const value=state.sort==='level'?a.lv+b.lv:state.sort==='child'?-predict(i,j).plus:
+          state.sort==='birth'?-sum(predict(i,j).birth):a.plus+b.plus;
+        let bucket=buckets.get(value);
+        if(!bucket)buckets.set(value,bucket=[]);
+        bucket.push(b.uid===state.fixed?j*n+i:i*n+j);
+        length++;
+      }
+    }
+    const ordered=new Uint32Array(length);
+    let offset=0;
+    for(const key of [...buckets.keys()].sort((a,b)=>a-b)){
+      const items=buckets.get(key);
+      ordered.set(items,offset);offset+=items.length;
+    }
+    return {count:length,at:k=>{
+      const i=Math.floor(ordered[k]/n),j=ordered[k]%n;
+      const a=pool[i].mon,b=pool[j].mon;
+      const id=selected || specials.get(pairKey(a.species,b.species));
+      const card=Breeding.pairOptions(a,b).cards.find(c=>c.id===id);
+      return {a,b,id,card,...predict(i,j)};
+    }};
+  }
+
+  function el(tag,css,text){
+    const node=document.createElement(tag);
+    if(css)node.className=css;
+    if(text!=null)node.textContent=text;
+    return node;
+  }
+  function button(css,text,fn){
+    const b=el('button',css,text);b.type='button';b.onclick=fn;return b;
+  }
+  function open(story,{show,image,parents,back,apply}){
+    const state={query:'',rank:'',fixed:0,party:false,bodies:false,rare:false,target:null,sort:'plus'};
+    let childPage=0,childScroll=0,generation=0,listState;
+    function view(){
+      const body=el('div','jr-page br-page rc-page'),pairs=state.target!==null;
+      const leave=()=>{
+        generation++;
+        if(!pairs){back();return;}
+        Object.assign(state,listState,{sort:state.sort});view();
+      };
+      const stamp=signature(story);
+      const fresh=()=>{
+        if(!body.isConnected)return false;
+        if(stamp===signature(story))return true;
+        state.fixed=0;state.target=null;childScroll=childPage=0;view();return false;
+      };
+      const glyph=id=>{
+        if(!id)return el('span','rc-mystery','？');
+        const img=image(id);img.alt='';img.draggable=false;return img;
+      };
+      function identity(id){
+        const def=SPECIES[id],label=el('span','rc-who');
+        label.append(glyph(id));
+        const copy=el('span','rc-copy');
+        copy.append(el('strong','',def?.name??'？？？？'),el('small','',def?
+          RANKS[def.rank]+'ランク　'+SIZES[def.size]+' '+def.size+'枠':'特殊配合が成立'));
+        label.append(copy);
+        return label;
+      }
+      const heading=el('div','rc-heading'),tabs=[];
+      if(pairs)heading.append(identity(state.target));
+      else for(const [rare,title] of [[false,'ランク順'],[true,'珍しい配合']]){
+        const tab=button('rc-tab',title,()=>{
+          if(rare===state.rare)return;
+          state.rare=rare;refresh();
+        });
+        tabs.push(tab);heading.append(tab);
+      }
+      const tools=el('div','rc-tools');
+      function select(label,id,options,field,convert=s=>s){
+        const node=el('select','br-select');node.id=id;node.setAttribute('aria-label',label);
+        for(const [value,text] of options)node.add(new Option(text,value));
+        node.value=String(state[field]);
+        node.onchange=()=>{state[field]=convert(node.value);refresh();};
+        return node;
+      }
+      const query=el('input','br-select');query.type='search';query.id='breed-recommend-query';
+      query.placeholder=pairs?'親名、#番号':'親・子の名前、#番号';
+      query.setAttribute('aria-label',query.placeholder);query.value=state.query;
+      query.oninput=e=>{if(!e.isComposing)search();};query.oncompositionend=search;
+      function search(){
+        if(state.query===query.value)return;
+        state.query=query.value;refresh(110);
+      }
+      const order=select('親の並べ替え','rc-order',[
+        ['plus','親の＋合計が低い'],['level','親のLv合計が低い'],['child','子の＋が高い'],['birth','初期能力計が高い']
+      ],'sort');
+      const rank=select('子のランク','breed-recommend-rank',[['','全ランク'],...RANKS.slice().reverse().map(r=>[r,r+'ランク'])],'rank');
+      tools.append(query,pairs?order:rank);
+      const options=el('div','rc-options');
+      const switches=[];
+      for(const [key,name] of [['party','出撃中も含める'],['bodies','素体も含める']]){
+        const check=el('input');check.type='checkbox';check.id='rc-'+key;check.checked=state[key];
+        const label=el('label');label.append(check,name);options.append(label);switches.push(check);
+        check.onchange=()=>{state[key]=check.checked;refresh();};
+      }
+      const available=story.roster.filter(eligible);
+      const fixed=select('片親固定','rc-fixed',[],'fixed',Number);
+      function fillParents(){
+        const party=new Set(story.party);
+        const list=available.filter(m=>state.party || !party.has(m.uid));
+        if(!list.some(m=>m.uid===state.fixed))state.fixed=0;
+        const preferred=parents.map(uid=>list.find(m=>m.uid===uid)).filter(Boolean);
+        const choices=[...preferred,...list.filter(m=>!parents.includes(m.uid))].map(m=>{
+          const side=parents.indexOf(m.uid);
+          return new Option((side<0?'':side?'親B・':'親A・')+(m.nickname||SPECIES[m.species].name)+
+            '　Lv.'+m.lv+' ＋'+m.plus+' #'+m.uid+(party.has(m.uid)?' 出撃中':''),m.uid);
+        });
+        fixed.replaceChildren(new Option('片親を固定しない','0'),...choices);
+        fixed.value=String(state.fixed);
+      }
+      fillParents();
+      const reset=button('br-parent-action','全解除',()=>{
+        query.value=state.query=rank.value=state.rank='';state.fixed=0;
+        state.party=state.bodies=false;switches.forEach(c=>c.checked=false);refresh();
+      });
+      const pin=el('div','rc-pin');
+      pin.append(fixed,reset);
+      const hint=el('p','rc-hint');
+      const notice=el('p','rc-notice');notice.setAttribute('role','status');
+      const list=el('div',pairs?'rc-pairs':'rc-results');
+      let page=pairs?0:childPage,rows,timer,partyWas=state.party,restore=!pairs && childScroll;
+      const limit=pairs?8:12;
+      const nav=el('nav','br-parent-pages');
+      const prev=button('br-parent-action','前へ',()=>go(-1)),next=button('br-parent-action','次へ',()=>go(1));
+      const count=el('span');
+      nav.append(prev,count,next);nav.hidden=true;
+      body.append(heading,hint,tools,options,pin,notice,nav,list);
+      show('breed-recommendations',pairs?'親の組み合わせ':'おすすめ配合',body,[{
+        id:'breed-recommend-back',label:pairs?'子の一覧へ戻る':'工房へ戻る',stay:true,run:leave
+      }],leave);
+      function childRow(row){
+        const card=button('rc-child',null,()=>{
+          if(!fresh())return;
+          childPage=page;childScroll=body.parentElement.scrollTop;
+          listState={...state};
+          if(names.get(row.id)?.includes(textIndex(state.query)))state.query='';
+          state.target=row.id;view();
+        });
+        const num=el('span','rc-number');
+        num.append(el('strong','',row.count+'組'),el('small','',row.unowned?'未入手':'入手済み'));
+        card.append(identity(row.id),num);
+        return card;
+      }
+      function pairRow({a,b,id,card,plus,birth}){
+        const box=button('rc-pair',null,()=>{
+          if(!fresh())return;
+          const current=Breeding.allCandidates(story,a.uid,b.uid)?.cards.find(c=>c.id===id);
+          if(!current)return;
+          generation++;
+          apply(a.uid,b.uid,id,current.body);
+        });
+        const routes=[];
+        if(card.tags.includes('rank1'))routes.push('位階①');
+        if(card.tags.includes('rank2'))routes.push('位階②');
+        for(const side of card.bodySides)routes.push('親'+side+'素体');
+        if(card.tags.includes('special'))routes.push('特殊配合');
+        const pair=el('span','rc-parents');
+        for(const m of [a,b])pair.append(Individual.card(m,story,image));
+        const footer=el('span','rc-foot');
+        footer.append(el('span','',routes.join('・')),el('strong','','子 ＋'+plus),
+          el('span','','初期能力計 '+sum(birth)),el('b','','選択 ›'));
+        box.append(pair,footer);
+        return box;
+      }
+      function draw(){
+        const pages=Math.max(1,Math.ceil(rows.count/limit));
+        page=Math.min(pages-1,Math.max(0,page));
+        nav.hidden=pages===1;count.textContent=(page+1)+' / '+pages;
+        prev.disabled=page===0;next.disabled=page+1===pages;
+        const cards=[];
+        for(let i=page*limit;i<Math.min((page+1)*limit,rows.count);i++)cards.push((pairs?pairRow:childRow)(rows.at(i)));
+        list.replaceChildren(...cards);
+        notice.textContent=(state.party?'出撃中・控え':'控え同士')+'　'+(rows.count?
+          (pairs?'親 '+rows.count+'組':'候補 '+rows.count+'件'):'条件に合う組み合わせなし');
+        if(restore){body.parentElement.scrollTop=restore;restore=0;}
+      }
+      function go(step){
+        if(!fresh())return;
+        page+=step;draw();
+        body.parentElement.scrollTop=Math.max(0,body.parentElement.scrollTop+notice.getBoundingClientRect().top-
+          body.parentElement.getBoundingClientRect().top);
+      }
+      function refresh(delay=0,initial=false){
+        if(!initial){page=0;restore=0;if(!pairs)childPage=childScroll=0;}
+        tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(Number(state.rare)===i)));
+        hint.textContent=pairs?'初期能力計は継承した6能力の合計（スキル補正前）。':
+          (state.rare?'特殊配合・スカウト不可種を未入手優先で表示。':'子を選んで親を比較。')+' Lv.10以上・保護中を除く';
+        if(partyWas!==state.party){fillParents();partyWas=state.party;}
+        fixed.value=String(state.fixed);
+        const run=++generation,active=()=>run===generation && body.isConnected;
+        clearTimeout(timer);list.replaceChildren();nav.hidden=true;notice.textContent='組み合わせを確認中…';
+        timer=setTimeout(async()=>{
+          if(!active())return;
+          const result=await scan(story,{...state},active);
+          if(!result || !active() || !fresh())return;
+          rows=result;draw();
+        },delay);
+      }
+      refresh(0,true);
+    }
+    view();
+  }
+  return Object.freeze({open});
+})();

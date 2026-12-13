@@ -1,9 +1,9 @@
 // School and SP transfer use the two actual parents regardless of the selected route.
 (() => {
   'use strict';
-  const {SPECIES, RECIPES, SKILLS, HIDDEN, TRAITS, RANKS, SIZES} = window.BattleData;
+  const {SPECIES, RECIPES, SKILLS, HIDDEN, TRAITS, SIZES} = window.BattleData;
   const {CAPACITY, speciesSlots, inheritedStats, traitsOf, newMonster, battleStats, observe} = window.Companions;
-  const starRank = RANKS.indexOf('★'), xSize = SIZES.indexOf('X');
+  const xSize = SIZES.indexOf('X');
   const actionTraits = new Set(['ai12','ai13','ai2','ai23','ai3','ai34','ai4']);
   const pairKey = (a, b) => a < b ? a + ':' + b : b + ':' + a;
   const recipeByPair = new Map(RECIPES.map(([a, b, child]) => [pairKey(a, b), child]));
@@ -47,19 +47,24 @@
     }
   }
 
-  function inheritance(a, b, species, special) {
+  // Pair sorting may cache a parent's inherited stats during one search.
+  function offspringStats(a, b, left = inheritedStats(a), right = inheritedStats(b)) {
     const totalLevel = a.lv + b.lv;
     const increment = 1 + [30, 50, 80, 120, 160].filter(threshold => totalLevel >= threshold).length;
     const plus = Math.max(a.plus, b.plus) + increment;
-    const second = inheritedStats(b);
-    const birth = inheritedStats(a).map((stat, i) => Math.floor((stat + second[i]) * .25));
+    const birth = left.map((stat, i) => Math.floor((stat + right[i]) * .25));
+    return {increment, plus, birth};
+  }
+
+  function inheritance(a, b, species, special) {
+    const {increment, plus, birth} = offspringStats(a,b);
     const schools=window.BattleData.R7.roster[species];
     const def = SPECIES[species], native = schools[0], capacity = Companions.skillCapacity(def.size);
     const nativeMinimum = !def.specialSkill ? 0 : !special ? SP_RULES.native :
       SKILLS[native].owner ? SP_RULES.specialSignature : SP_RULES.specialHeir;
     // Mon.skills contains only active rows. Archived schools never supply points, rights or hidden recipes.
     const parents = [a,b].map(mon => ({
-      uid: mon.uid, rate: rateFor(mon.lv), free: mon.sp,
+      uid: mon.uid, species: mon.species, lv: mon.lv, plus: mon.plus, rate: rateFor(mon.lv), free: mon.sp,
       active: new Map(mon.skills.map(row => [row.id, row.points])),
       uniqueIds: mon.skills.filter(row => SKILLS[row.id].unique).map(row => row.id),
     }));
@@ -114,10 +119,11 @@
   }
 
   function parentsFor(story, uidA, uidB) {
-    if (!unlocked(story) || uidA === uidB || !Array.isArray(story.roster)) return null;
+    if (!unlocked(story) || uidA === uidB || !Array.isArray(story.roster) ||
+        !Number.isSafeInteger(uidA) || uidA<1 || !Number.isSafeInteger(uidB) || uidB<1) return null;
     const first = story.roster.find(mon => mon.uid === uidA);
     const second = story.roster.find(mon => mon.uid === uidB);
-    if (![first, second].every(mon => mon && Number.isSafeInteger(mon.lv) && mon.lv <= 99 && rateFor(mon.lv) && Number.isSafeInteger(mon.sp) && mon.sp >= 0 &&
+    if (![first, second].every(mon => mon && !mon.breedProtected && Number.isSafeInteger(mon.lv) && mon.lv <= 99 && rateFor(mon.lv) && Number.isSafeInteger(mon.sp) && mon.sp >= 0 &&
         Array.isArray(mon.skills) && mon.skills.length > 0 && mon.skills.length <= Companions.skillCapacity(SPECIES[mon.species]?.size) &&
         new Set(mon.skills.map(row => row?.id)).size === mon.skills.length &&
         Array.from(mon.skills).every(row => row && Object.hasOwn(SKILLS,row.id) && Number.isSafeInteger(row.points) &&
@@ -127,20 +133,31 @@
 
   function bodyOf(parent) {
     const def = SPECIES[parent.species];
-    return def.rank === starRank || def.size === xSize ? null : def.id;
+    return def.size === xSize ? null : def.id;
   }
 
-  function candidateList(a, b, side) {
+  function candidateList(a, b, side, both = false) {
     if (side !== 'A' && side !== 'B') return null;
     const {first, second} = window.BreedingRanks.resolve(a, b);
     const bodies = [bodyOf(a), bodyOf(b)];
     const body = bodies[side === 'A' ? 0 : 1], special = specialChild(a, b);
     const cards = [];
-    for (const [tag, id] of [['rank1', first], ['rank2', second], ['body', body], ['special', special]]) {
+    const routes=[['rank1',first],['rank2',second],['body',body,side]];
+    if (both) routes.push(['body',bodies[1],'B']);
+    routes.push(['special',special]);
+    for (const [tag,id,bodySide] of routes) {
       if (id == null) continue;
-      const card = cards.find(row => row.id === id);
-      if (card) card.tags.push(tag);
-      else cards.push({id, tags: [tag]});
+      let card = cards.find(row => row.id === id);
+      if (!card) {
+        card = {id,tags:[]};
+        if (both) Object.assign(card,{body:'A',bodySides:[]});
+        cards.push(card);
+      }
+      if (!card.tags.includes(tag)) card.tags.push(tag);
+      if (both && bodySide) {
+        if (!card.bodySides.length) card.body=bodySide;
+        card.bodySides.push(bodySide);
+      }
     }
     return {first, second, body, bodies, special, cards};
   }
@@ -150,6 +167,18 @@
   function candidates(story, uidA, uidB, body = 'A') {
     const parents = parentsFor(story, uidA, uidB);
     return parents && candidateList(...parents, body);
+  }
+
+  // Read-only aggregation for an already eligible pair. Keep the side used
+  // by the existing preview/confirmation API even when both bodies coincide.
+  function pairOptions(a,b) {
+    if (!a || !b || a.uid===b.uid || a.breedProtected || b.breedProtected) return null;
+    return candidateList(a,b,'A',true);
+  }
+
+  function allCandidates(story,uidA,uidB) {
+    const parents=parentsFor(story,uidA,uidB);
+    return parents && pairOptions(...parents);
   }
 
   function canMakeSpecial(story, uidA, uidB, child) {
@@ -178,16 +207,36 @@
     const party = window.Companions.activeParty(story);
     const slots = party.reduce((sum, mon) => sum + (mon.uid === uidA || mon.uid === uidB ? 0 : speciesSlots(mon.species)), 0);
     const replacesParent = party.some(mon => mon.uid === uidA || mon.uid === uidB);
-    return {...plan, mirrorTraits, destination: replacesParent && slots + def.size <= CAPACITY ? 'パーティー' : '控え'};
+    return {...plan, mirrorTraits, partyBefore:party.map(mon=>mon.uid),
+      destination: replacesParent && slots + def.size <= CAPACITY ? 'パーティー' : '控え'};
   }
 
   function quote(plan, output) {
     return JSON.stringify([plan.species, plan.plus, plan.birth, plan.special, plan.destination,
-      plan.parents.map(p=>[p.uid,p.rate]), output.rows.map(row=>[row.id,row.points]), output.free, output.sources]);
+      plan.partyBefore,plan.parents.map(p=>[p.uid,p.species,p.lv,p.plus,p.rate,p.free,[...p.active]]),
+      output.rows.map(row=>[row.id,row.points]), output.free, output.sources]);
   }
 
   function snapshot({uid, species, lv, plus, nickname}) {
     return {uid, species, lv, plus, ...(nickname ? {nickname} : {})};
+  }
+
+  // The workshop preview and execution must apply the same skill bonuses.
+  // Construct a detached child without awarding it or updating discovery.
+  function buildChild(uid,plan,output,swap) {
+    if (!plan || !output) return null;
+    const child = newMonster(uid, plan.species, 1, plan.plus);
+    if (!child) return null;
+    child.birth = [...plan.birth];
+    child.skills = output.rows.map(({id, points}) => ({id, points}));
+    child.sp = output.free;
+    if (swap) child.swap = {slot: swap.slot, trait: swap.trait};
+    child.origin = 'breed';
+    child.parents = plan.parents.map(p=>p.uid);
+    const stats = battleStats(child);
+    child.hp = stats.hp;
+    child.mp = stats.mp;
+    return child;
   }
 
   // Re-read the two actual UIDs on confirmation. The replacement is a single
@@ -211,17 +260,8 @@
     if (swap && (!(story.bag.mirror > 0) || ![0, 1].includes(swap.slot) || !plan.mirrorTraits.includes(swap.trait))) return null;
     const output = transfer(plan, skills, from);
     if (!output?.valid || (expectedQuote !== undefined && expectedQuote !== quote(plan, output))) return null;
-    const child = newMonster(story.nextUid, plan.species, 1, plan.plus);
+    const child = buildChild(story.nextUid,plan,output,swap);
     if (!child) return null;
-    child.birth = plan.birth;
-    child.skills = output.rows.map(({id, points}) => ({id, points}));
-    child.sp = output.free;
-    if (swap) child.swap = {slot: swap.slot, trait: swap.trait};
-    child.origin = 'breed';
-    child.parents = [uidA, uidB];
-    const stats = battleStats(child);
-    child.hp = stats.hp;
-    child.mp = stats.mp;
 
     const parents = child.parents.map(uid => snapshot(story.roster.find(mon => mon.uid === uid)));
     const record = {child: snapshot(child), parents, special: plan.special, skillTransfer: {
@@ -245,5 +285,6 @@
     });
     return child;
   }
-  window.Breeding = Object.freeze({unlocked, offspringOf, breedingPlan, candidates, canMakeSpecial, preview, execute, transfer, quote, SP_RULES});
+  window.Breeding = Object.freeze({unlocked, offspringOf, breedingPlan, offspringStats, candidates, allCandidates,
+    pairOptions, bodyOf, canMakeSpecial, preview, buildChild, execute, transfer, quote, SP_RULES});
 })();

@@ -1,0 +1,94 @@
+/* Fit both parent-pair columns and full-width workshop rows. */
+.individual-card {
+  container-type:inline-size;
+  display:block; width:100%; min-width:0;
+  text-align:left; color:#f3edda; white-space:normal;
+  font-size:12px; line-height:1.35; font-weight:500;
+  font-variant-numeric:tabular-nums;
+  --ind-color:#a5e1ba;
+}
+.individual-card[data-size=L] { --ind-color:#98d6fa; }
+.individual-card[data-size=G] { --ind-color:#ffbd80; }
+.individual-card[data-size=X] { --ind-color:#e4b5ff; }
+.individual-card .ind-layout {
+  display:grid; grid-template-columns:43px minmax(0,1fr); align-items:center;
+  grid-template-areas:"art name" "art level" "size size" "state state";
+  gap:2px 4px; min-width:0;
+}
+.individual-card img.ind-art {
+  grid-area:art; justify-self:center; object-fit:contain; image-rendering:pixelated;
+  width:100%; height:43px; max-width:100%; padding:0; margin:0;
+}
+.individual-card .ind-name {
+  grid-area:name; font-size:13px; line-height:1.3; font-weight:700;
+  white-space:normal; overflow-wrap:anywhere; color:#fff6dd;
+}
+.individual-card .ind-level {grid-area:level; font-size:12px; font-weight:600; color:#f4dbac; }
+.individual-card .ind-traits, .individual-card .ind-state {
+  display:flex; flex-wrap:wrap; align-items:center; gap:2px 6px;
+  font-size:11px; white-space:normal; overflow-wrap:anywhere;
+}
+.individual-card .ind-traits {grid-area:size; font-weight:600; font-size:12px;}
+.individual-card .ind-size {color:var(--ind-color); background:#12292f; border-radius:3px; padding:1px 5px;}
+.individual-card .ind-state {grid-area:state; color:#c1d3cc;}
+.individual-card .ind-favorite {color:#ffb39a; padding-right:2px;}
+.individual-card .ind-locked {color:#ffe197; font-weight:700;}
+.individual-card .ind-fallen {color:#ffb399;}
+@container (min-width:190px) {
+  .individual-card .ind-layout {
+    grid-template-columns:50px minmax(0,1fr); gap:1px 6px;
+    grid-template-areas:"art name" "art level" "art size" "art state";
+  }
+  .individual-card img.ind-art {height:52px;}
+  .individual-card .ind-name {font-size:14px;}
+}
+@container (min-width:250px) {
+  .individual-card .ind-layout {
+    grid-template-columns:54px minmax(0,1fr) auto;
+    grid-template-areas:"art name name" "art level size" "art state state";
+  }
+}
+
+/* The party is kept above the filters, never over the results on short viewports. */
+dialog[open]:has(.town-ranch) { width:min(916px,calc(100% - 16px)); }
+.town-ranch .ranch-active { position:static; }
+.town-ranch .ranch-party-grid {grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));}
+.town-ranch .ranch-grid {grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;}
+.town-ranch .ranch-slot,.town-ranch .ranch-member-summary,.ranch-exchange .ranch-member-summary {
+  grid-template-columns:minmax(0,1fr); padding:6px; align-content:start;
+}
+.town-ranch .ranch-deposit {font-size:13px;}
+.town-ranch .ranch-tools {grid-template-columns: minmax(0,2fr) repeat(6,minmax(0,1fr));}
+.town-ranch .ranch-tools.ranch-advanced {grid-template-columns:repeat(3,minmax(0,1fr));}
+.town-ranch .ranch-tools button {
+  font:inherit; font-weight:600; font-size:12px;
+  width:100%; min-width:0; height:44px; padding:2px;
+  background:#233f42; color:#ead3a5; border:1px solid #658078;
+}
+.town-ranch .ranch-tools button[aria-expanded=true] { background:#344b44; border-color:var(--ranch-gold); }
+.town-ranch .ranch-tools input {font-size:14px;}
+.town-ranch .ranch-grid[hidden], .town-ranch .ranch-pagination[hidden], .town-ranch .ranch-advanced[hidden] {display:none;}
+.ranch-exchange .ranch-selected-name {white-space:normal; overflow-wrap:anywhere; line-height:1.5;}
+.ranch-exchange .ranch-exchange-status {font-size:14px; color:var(--ranch-gold); }
+.ranch-detail .ranch-marks button[aria-pressed=true] {background:#314940; color:#ffe197; border-color:#d8bc83;}
+.ranch-detail .ranch-mark-help {font-size:12px;}
+@media (max-width:804px) {
+  .town-ranch .ranch-party-grid, .town-ranch .ranch-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .town-ranch .ranch-tools {grid-template-columns:repeat(4,minmax(0,1fr));}
+  .town-ranch .ranch-tools input { grid-column:span 2; font-size:16px;}
+  .town-ranch .ranch-tools select { padding-inline:2px; }
+}
+@media (max-width:590px) {
+  .town-ranch .ranch-party-grid, .town-ranch .ranch-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .town-ranch .ranch-slot,.town-ranch .ranch-member-summary,.ranch-exchange .ranch-member-summary {padding:5px;}
+}
+@media (max-width:325px) {
+  .town-ranch .ranch-party-grid,.town-ranch .ranch-grid,.ranch-exchange .ranch-party-grid {grid-template-columns:minmax(0,1fr);}
+  .town-ranch .ranch-tools {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+.town-ranch {padding-right:5px;}
+.town-ranch .ranch-active-card:only-child {grid-column:1 / -1;}
+@media (min-width:805px) {
+  .town-ranch .ranch-active-card:only-child {grid-template-columns:minmax(0,1fr) 110px; grid-template-rows:auto;}
+  .town-ranch .ranch-active-card:only-child .ranch-deposit {border:0; border-left:1px solid var(--ranch-line);}
+}

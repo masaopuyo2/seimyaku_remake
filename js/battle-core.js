@@ -7,6 +7,17 @@
   const HELPFUL = new Set(['heal', 'shield', 'might', 'guard', 'revive']);
   const HARMFUL_EFFECTS = Object.keys(AILMENTS);
   const HELPFUL_EFFECTS = ['shield', 'might', 'guard', 'veil'];
+  // Boss-only variants. The base moves and all other users remain intact.
+  const astriaMoves = {
+    signature782:{...ACTIONS.signature782, keepGuard:true},
+    dawn:{...ACTIONS.dawn, breakGuard:true}
+  };
+  const purgeExceptGuard=HELPFUL_EFFECTS.filter(key=>key!=='guard');
+  function turnWarning(battle,turn=battle.turn) {
+    const script=window.CampaignDungeons?.phaseForBattle(battle)?.enemies[0]?.scripted;
+    return script?.warning && !battle.outcome && turn%script.cycle===0 &&
+      battle.enemies[0]?.mp>=ACTIONS[script.move].mp ? script.warning : '';
+  }
   const BATTLE_ITEMS = new Set(['heal', 'mp', 'mix', 'cure', 'revive', 'meat', 'blast']);
   const allItemTargets = item => Boolean(item.all || item.kind==='blast');
   // A prepared throw belongs to one live turn. Only its committed result is saved.
@@ -363,7 +374,7 @@
     if (target.effects.shield && !action.purge) {
       incoming *= has(unit, 'star857') && !physical && action.el === 'shade' ? .84 : .68;
     }
-    if (target.effects.guard && !action.purge) incoming *= .5;
+    if (target.effects.guard && (!action.purge || action.keepGuard) && !action.breakGuard) incoming *= .5;
     return incoming * .70;
   }
 
@@ -375,15 +386,15 @@
     return Math.floor(amount);
   }
 
-  function chooseAction(unit, friends, foes, turn, usedAttacks, difficulty, randomAttack=null) {
+  function chooseAction(unit, friends, foes, turn, usedAttacks, difficulty, randomAttack=null, astria=false) {
     const allies = alive(friends);
     const enemies = alive(foes);
     const attacks = [];
     const support = [];
     let shortOnMp = unit.mp === 0;
     for (const id of techniques(unit)) {
-      const action = ACTIONS[id];
-      if (id === 'guard') continue;
+      if (id === 'guard' || (astria && id==='signature782')) continue;
+      const action = astria && id==='dawn' ? astriaMoves.dawn : ACTIONS[id];
       if (unit.mp < action.mp) {
         shortOnMp = true;
         continue;
@@ -707,6 +718,7 @@
       const opponents = teams[1 - side];
       const knownRequest = request && techniques(unit).includes(request.action);
       const directive=side && campaignPhase?.enemies[teams[1].indexOf(unit)]?.scripted;
+      const astria=side && campaignPhase?.phaseId==='surface-astria' && unit.species===782;
       const scheduled=directive && actionIndex===0 && battle.turn%directive.cycle===0 &&
         Object.hasOwn(ACTIONS,directive.move) && unit.mp>=ACTIONS[directive.move].mp;
       const foxAttendant=duel && side===1 && unit.species===priestess;
@@ -714,9 +726,9 @@
         scheduled ? {action:directive.move,target:alive(opponents)[0]?.key} :
         knownRequest && (unit.mp >= ACTIONS[request.action].mp || ACTIONS[request.action].kind === 'revive') ?
         request : chooseAction(unit, friends, opponents, battle.turn, usedAttacks.get(unit), difficulty,
-          side && battle.varyAttackChoices===true ? random : null);
+          side && battle.varyAttackChoices===true ? random : null, astria);
       if(!order)continue;
-      const action = ACTIONS[order.action];
+      const action = (astria && astriaMoves[order.action]) || ACTIONS[order.action];
       skillId = order.action;
       moveKind = action.kind;
       const actionName = (action.special ? '◆ ' : '') + (scheduled ? directive.name : action.name);
@@ -845,9 +857,13 @@
             note(enemy.name + 'はかわした。');
             continue;
           }
-          if (action.purge && clearEffects(enemy, HELPFUL_EFFECTS)) {
+          if (action.breakGuard && clearEffects(enemy,['guard'])) {
+            note(enemy.name+'の防御を崩した。','note');
+            cue('state',enemy,{cleared:true,effects:{...enemy.effects}});
+          }
+          if (action.purge && clearEffects(enemy, action.keepGuard ? purgeExceptGuard : HELPFUL_EFFECTS)) {
             note(enemy.name + 'の強化を打ち消した。', 'note');
-            if (action.expanded) cue('state',enemy,{cleared:true,effects:{...enemy.effects}});
+            if (action.expanded || action.keepGuard) cue('state',enemy,{cleared:true,effects:{...enemy.effects}});
           }
           const critical = random() < (.045 + (has(unit, 'keen') ? .1 : 0)) && !sure;
           const rolled = Math.max(1,Math.round(damageEstimate(unit,enemy,action,power,battle.turn) *
@@ -1032,7 +1048,11 @@
     if (!alive(battle.allies).length) battle.outcome = 'lose';
     else if (duel && !fox.hp) battle.outcome='win';
     else if (!alive(battle.enemies).length) battle.outcome = battle.enemies.every(unit => unit.fled) ? 'enemy-fled' : 'win';
-    else battle.turn++;
+    else {
+      const warning=campaignPhase && turnWarning(battle,battle.turn+1);
+      if(warning)logEvent(battle,warning,'danger');
+      battle.turn++;
+    }
   }
 
   function syncMembers(story, battle) {
@@ -1411,5 +1431,5 @@
     return restored;
   }
 
-  window.BattleCore=Object.freeze({create,step,restore,actions,targets,items,previewItem,prepareItem,randomDraw,acknowledgePhase});
+  window.BattleCore=Object.freeze({create,step,restore,actions,targets,items,previewItem,prepareItem,randomDraw,acknowledgePhase,turnWarning});
 })();

@@ -30,10 +30,8 @@ window.TownFacilities = (() => {
     const count=stats?.[key];
     return Number.isFinite(count)&&(!onlyChanges||count) ? [label+' '+signed(count)] : [];
   }).join('　');
-  const ranchPageSize = 15;
-  const ranchOrder = {acquired:'入手順',name:'名前順',rank:'ランク順',level:'レベル順',size:'サイズ順'};
-  const ranchText = value => value.normalize('NFKC').toLocaleLowerCase('ja').replace(/[ァ-ヶ]/g,char=>
-    String.fromCharCode(char.charCodeAt(0)-0x60));
+  const ranchPageSize = 12;
+  const ranchOrder = {acquired:'入手順',favorite:'♥ 優先',name:'名前順',rank:'ランク順',level:'Lv順',plus:'＋値順',size:'サイズ順'};
 
   function summary(label,value) {
     const bar=element('div',null,'town-facility-banner');
@@ -55,7 +53,9 @@ window.TownFacilities = (() => {
     const group=kind==='armory'?'weapon':'item';
     let mode=kind==='equipment'?'gear':'buy',selected=null,memberUid=ui.uid ?? null,ranchPage=0,gearPage=null;
     let shopCategory='all';
-    let ranchQuery='',ranchRank='',ranchSort='acquired',ranchSelected=null,ranchScroll=0;
+    const ranchDefaults = {query:'',rank:'',size:'',party:'reserve',family:'',element:'',mark:'',sort:'acquired'};
+    const ranchFilter = {...ranchDefaults};
+    let ranchSelected=null,ranchScroll=0,moreFilters=false;
     const pageSize = 18;
     const memberSelector = uid => '[data-town-member="'+uid+'"]';
 
@@ -460,7 +460,8 @@ window.TownFacilities = (() => {
 
     function ranchIdentity(mon) {
       const def=BattleData.SPECIES[mon.species];
-      return memberName(mon)+'　Lv. '+mon.lv+'　'+BattleData.RANKS[def.rank]+'ランク　'+BattleData.SIZES[def.size]+'サイズ　No. '+mon.uid;
+      return memberName(mon)+'　Lv. '+mon.lv+' ＋'+mon.plus+'　'+BattleData.RANKS[def.rank]+'ランク　'+
+        BattleData.SIZES[def.size]+' '+Companions.speciesSlots(mon.species)+'枠　No. '+mon.uid;
     }
 
     function ranchPortrait(mon) {
@@ -472,21 +473,18 @@ window.TownFacilities = (() => {
     }
 
     function ranchMember(mon,select) {
-      const def=BattleData.SPECIES[mon.species];
       const control=button(null,'ranch-member-summary',select);
-      const copy=element('span',null,'ranch-member-copy');
-      const meta='Lv. '+mon.lv+' ・ '+BattleData.RANKS[def.rank]+' / '+BattleData.SIZES[def.size];
-      copy.append(element('strong',memberName(mon),'ranch-name'),element('span',meta,'ranch-meta'));
-      control.append(ranchPortrait(mon),copy);
-      control.setAttribute('aria-label',ranchIdentity(mon)+(mon.hp===0?'　戦闘不能':''));
-      control.title=control.getAttribute('aria-label');
+      control.append(Individual.card(mon,story,image));
+      control.title=ranchIdentity(mon);
       return control;
     }
 
     function ranchTransfer(mon,move,returnFocus,returnToDetails) {
       const team=Companions.activeParty(story).map(member=>member.uid);
       const deposit=move==='deposit',label=deposit?'預ける':'引き出す',name=memberName(mon);
-      confirm(name+'を'+label,[name+'を'+(deposit?'控えに預ける。':'出撃メンバーに加える。')],
+      const plan=ranchPlan(mon.uid,move);
+      if(!plan.ok)return;
+      confirm(name+'を'+label,[ranchIdentity(mon),'出撃枠　'+Companions.partySlots(story)+' → '+plan.slots+' / '+Companions.CAPACITY],
         ()=>ranchCommit(mon.uid,move,[],team),notice=>{
           const active=Companions.activeParty(story).some(row=>row.uid===mon.uid);
           if(active===deposit && returnToDetails){returnToDetails(notice,deposit?'#ranchDetailDeposit':'#ranchWithdraw');return;}
@@ -502,9 +500,9 @@ window.TownFacilities = (() => {
       portrait.append(ranchPortrait(mon));
       const copy=element('div',null,'ranch-detail-copy');
       const tags=element('p',null,'ranch-detail-tags');
-      const sizeLabel=member.size+'サイズ'+(member.size==='X'?' ・ '+member.slots+'枠':'');
-      tags.append(element('b',member.rank+'ランク','jr-rank'),element('span',sizeLabel),element('strong','Lv. '+member.level));
-      const status=[rosterStatus(mon,active),member.name!==member.speciesName?'種族 '+member.speciesName:'','No. '+mon.uid];
+      const sizeLabel=member.size+' '+member.slots+'枠';
+      tags.append(element('b',member.rank+'ランク','jr-rank'),element('span',sizeLabel),element('strong','Lv.'+member.level+' ＋'+member.plus));
+      const status=[rosterStatus(mon,active),member.name!==member.speciesName?'種族 '+member.speciesName:'',member.family,member.element+'属性','No. '+mon.uid];
       const vitals=element('dl',null,'ranch-detail-vitals');
       for(const [label,current,maximum] of [['HP',member.hp,member.maxHp],['MP',member.mp,member.maxMp]]){
         const vital=element('div');
@@ -560,6 +558,36 @@ window.TownFacilities = (() => {
       message(body,notice);
       body.append(ranchDetailIdentity(mon,member,active));
       const returnToDetails=(feedback='',focus=null)=>ranchDetail(mon,returnFocus,tab,feedback,focus);
+      const marks=element('div',null,'ranch-actions ranch-marks');
+      for(const [key,label,id] of [['favorite','お気に入り','ranchFavorite'],['breedProtected','配合保護','ranchProtect']]){
+        const before=mon[key]===true;
+        const action=()=>{
+          if(!story.roster.includes(mon) || (mon[key]===true)!==before)
+            return {ok:false,message:'仲間の情報が変わりました。選び直してください。'};
+          mon[key]=!before;
+          return {ok:true,message:label+'を'+(before?'解除しました。':'設定しました。')};
+        };
+        const control=button(before?'✓ '+label+'を解除':label+(key==='favorite'?'に登録':'する'),null,()=>{
+          if(!liveRanchPanel(body) || readOnly)return;
+          if(before){
+            const lines=[ranchIdentity(mon)];
+            if(key==='breedProtected')lines.push('この仲間を配合の親として使えるようになります。');
+            confirm(label+'を解除しますか？',lines,action,returnToDetails,'#'+id);
+            return;
+          }
+          if(canCommit?.()===false){
+            returnToDetails('別の画面に新しい記録があります。タイトルから読み込み直してください。','#'+id);
+            return;
+          }
+          const result=action();
+          if(result.ok)save?.();
+          returnToDetails(result.message,'#'+id);
+        });
+        control.id=id;control.disabled=readOnly;
+        control.setAttribute('aria-pressed',String(before));
+        marks.append(control);
+      }
+      body.append(marks,element('p','配合保護は親としての消費を防ぎます。人生縛りの戦闘ロストは防げません。','town-muted ranch-mark-help'));
       const move=active?'deposit':'withdraw';
       const transfer={id:active?'ranchDetailDeposit':'ranchWithdraw',label:active?'預ける':'引き出す',stay:true,run:()=>{
         if(liveRanchPanel(body))ranchTransfer(mon,move,returnFocus,returnToDetails);
@@ -637,7 +665,11 @@ window.TownFacilities = (() => {
       const applyButton=()=>document.getElementById(apply.id);
       function refresh(){
         const plan=ranchPlan(mon.uid,'exchange',[...removed]);
-        status.textContent=plan.ok?'交換後の出撃枠 '+plan.slots+' / '+Companions.CAPACITY:plan.message;
+        const used=Companions.partySlots(story);
+        const next=used+Companions.speciesSlots(mon.species)-active.reduce((n,row)=>
+          n+(removed.has(row.uid)?Companions.speciesSlots(row.species):0),0);
+        status.textContent='出撃枠　'+used+' / '+Companions.CAPACITY+
+          (removed.size?' → 交換後 '+next+' / '+Companions.CAPACITY:'')+(plan.ok?'':'　'+plan.message);
         applyButton().disabled=!plan.ok;
       }
       for(const row of active){
@@ -663,8 +695,7 @@ window.TownFacilities = (() => {
       body.classList.add('town-ranch');
       const active=Companions.activeParty(story);
       const used=Companions.partySlots(story);
-      const onDuty=new Set(active.map(mon=>mon.uid));
-      const reserve=story.roster.filter(mon=>!onDuty.has(mon.uid));
+      const count=story.roster.length-active.length;
       message(body,notice);
       const team=element('section',null,'ranch-active');
       const teamHead=element('h3',null,'ranch-section-heading');
@@ -707,29 +738,50 @@ window.TownFacilities = (() => {
 
       const storage=element('section',null,'ranch-reserve');
       const storageHead=element('h3',null,'ranch-section-heading');
-      storageHead.append(element('span','控え'),element('span',format(reserve.length)+'体','ranch-party-count'));
-      const tools=element('div',null,'ranch-tools');
+      const tally=element('span','','ranch-party-count');
+      tally.setAttribute('aria-live','polite');
+      storageHead.append(element('span','仲間を探す'),tally);
+      const tools=element('div',null,'ranch-tools'),advanced=element('div',null,'ranch-tools ranch-advanced');
+      advanced.id='ranchAdvanced';
       const query=element('input');
-      query.id='ranchSearch';query.type='search';query.placeholder='名前・ランク';query.value=ranchQuery;
-      query.setAttribute('aria-label','名前・ランクで検索');
-      const filter=element('select');
-      filter.id='ranchRank';filter.setAttribute('aria-label','ランクで絞り込む');
+      query.id='ranchSearch';query.type='search';query.placeholder='名前・#番号';query.value=ranchFilter.query;
+      query.setAttribute('aria-label','名前・ランク・個体番号で検索');
+      const fields=new Map();
+      function field(key,id,label,choices) {
+        const input=element('select');input.id=id;input.setAttribute('aria-label',label);
+        for(const [value,title] of choices)input.add(new Option(title,value));
+        input.value=ranchFilter[key];
+        input.onchange=()=>{ranchFilter[key]=input.value;filterRoster(true);};
+        fields.set(key,input);
+        return input;
+      }
       const ranks=Observation.visibleRanks(story);
-      for(const rank of ['',...ranks]){
-        const option=element('option',rank?rank+'ランク':'全ランク');option.value=rank;filter.append(option);
+      const families=[...new Set(story.roster.map(m=>BattleData.SPECIES[m.species].family))].sort((a,b)=>a.localeCompare(b,'ja'));
+      const more=button('詳細条件','ranch-more',()=>{
+        moreFilters=!moreFilters;showFilters();
+      });
+      const reset=button('条件解除','ranch-reset',()=>{
+        Object.assign(ranchFilter,ranchDefaults);
+        query.value='';
+        fields.forEach((input,key)=>{input.value=ranchFilter[key];});
+        moreFilters=false;
+        filterRoster(true);
+      });
+      more.setAttribute('aria-controls',advanced.id);
+      function showFilters(){
+        advanced.hidden=!moreFilters;
+        const n=['family','element','mark'].filter(key=>ranchFilter[key]).length;
+        more.textContent=(moreFilters?'閉じる':'詳細条件')+(n?' ('+n+')':'');
+        more.setAttribute('aria-expanded',String(moreFilters));
       }
-      if(!ranks.includes(ranchRank))ranchRank='';
-      filter.value=ranchRank;
-      const sort=element('select');
-      sort.id='ranchSort';sort.setAttribute('aria-label','控えの並び替え');
-      for(const [value,label] of Object.entries(ranchOrder)){
-        const option=element('option',label);
-        option.value=value;
-        if(['rank','level','size'].includes(value))option.title=label+'（降順）';
-        sort.append(option);
-      }
-      sort.value=ranchSort;
-      tools.append(query,filter,sort);
+      tools.append(query,field('party','ranchParty','出撃状態',[['reserve','控え'],['active','出撃中'],['','全員']]),
+        field('sort','ranchSort','並べ替え',Object.entries(ranchOrder)),
+        field('rank','ranchRank','ランク',[['','全ランク'],...ranks.map(v=>[v,v+'ランク'])]),
+        field('size','ranchSize','サイズ',[['','全サイズ'],...BattleData.SIZES.slice(1).map((v,i)=>[v,v+' '+(i+1)+'枠'])]),
+        more,reset);
+      advanced.append(field('family','ranchFamily','系統',[['','全系統'],...families.map(v=>[v,v])]),
+        field('element','ranchElement','属性',[['','全属性'],...Object.entries(BattleData.ELEMENTS).map(([k,v])=>[k,v.name+'属性'])]),
+        field('mark','ranchMark','お気に入り・配合保護',[['','全状態'],['favorite','♥ お気に入り'],['yes','配合保護中'],['no','未保護']]));
       const grid=element('div',null,'ranch-grid');
       grid.setAttribute('role','group');grid.setAttribute('aria-label','控えの仲間');
       const empty=element('p',null,'town-muted ranch-empty');
@@ -738,23 +790,23 @@ window.TownFacilities = (() => {
       const next=button('次へ',null,()=>turnPage(1));next.id='townPageNext';
       const counter=element('span');counter.setAttribute('aria-live','polite');
       pagination.append(previous,counter,next);
-      storage.append(storageHead,tools,grid,empty,pagination);
+      storage.append(storageHead,tools,advanced,pagination,grid,empty);
       body.append(storage);
 
       let matches=[];
       const selectedSlot=uid=>'[data-ranch-reserve="'+uid+'"]';
       function filterRoster(reset=false){
-        const terms=ranchText(ranchQuery).trim().split(/\s+/u).filter(Boolean);
-        matches=reserve.filter(mon=>{
-          const def=BattleData.SPECIES[mon.species],rank=BattleData.RANKS[def.rank];
-          return (!ranchRank || rank===ranchRank) && terms.every(term=>
-            [memberName(mon),def.name,rank+'ランク'].some(name=>ranchText(name).includes(term)));
-        });
+        showFilters();
+        const state={...ranchFilter,favorite:ranchFilter.mark==='favorite',
+          protected:ranchFilter.mark==='favorite'?'':ranchFilter.mark};
+        matches=story.roster.filter(mon=>Individual.matches(mon,story,state));
         const sorters={acquired:()=>0,name:(a,b)=>memberName(a).localeCompare(memberName(b),'ja'),
+          favorite:(a,b)=>Number(!!b.favorite)-Number(!!a.favorite),plus:(a,b)=>b.plus-a.plus,
           rank:(a,b)=>BattleData.SPECIES[b.species].rank-BattleData.SPECIES[a.species].rank,
           level:(a,b)=>b.lv-a.lv,size:(a,b)=>Companions.speciesSlots(b.species)-Companions.speciesSlots(a.species)};
-        matches.sort((a,b)=>sorters[ranchSort](a,b) || a.uid-b.uid);
-        if(reset)ranchPage=Math.max(0,Math.floor(matches.findIndex(mon=>mon.uid===ranchSelected)/ranchPageSize));
+        matches.sort((a,b)=>sorters[ranchFilter.sort](a,b) || a.uid-b.uid);
+        tally.textContent='該当 '+format(matches.length)+'体　控え '+format(count)+'体';
+        if(reset)ranchPage=0;
         renderReserve();
       }
       function turnPage(move){
@@ -778,20 +830,21 @@ window.TownFacilities = (() => {
           slot.dataset.selected=String(mon.uid===ranchSelected);
           slot.setAttribute('aria-pressed',slot.dataset.selected);
           slot.title=ranchIdentity(mon);
-          slot.setAttribute('aria-label',slot.title+(mon.hp===0?'　戦闘不能':''));
-          slot.append(ranchPortrait(mon),element('span',memberName(mon),'ranch-name'));
+          slot.append(Individual.card(mon,story,image));
           return slot;
         }));
         grid.hidden=!visible.length;
         empty.hidden=Boolean(visible.length);
-        empty.textContent=reserve.length?'該当する仲間がいません。':'控えの仲間はいません。';
+        empty.textContent=count || ranchFilter.party!=='reserve'?'該当する仲間がいません。':'控えの仲間はいません。';
+        pagination.hidden=pages===1;
         previous.disabled=ranchPage===0;
         next.disabled=ranchPage===pages-1;
         counter.textContent=(ranchPage+1)+' / '+pages+' ページ';
       }
-      query.oninput=()=>{ranchQuery=query.value;filterRoster(true);};
-      filter.onchange=()=>{ranchRank=filter.value;filterRoster(true);};
-      sort.onchange=()=>{ranchSort=sort.value;filterRoster(true);};
+      query.onfocus=()=>{
+        if(matchMedia('(max-width:590px), (max-height:560px)').matches)storage.scrollIntoView({block:'start'});
+      };
+      query.oninput=()=>{ranchFilter.query=query.value;filterRoster(true);};
       filterRoster();
 
       body.append(element('p','仲間 '+format(story.roster.length)+' / '+format(TownEconomy.capacity(story))+'体','town-muted ranch-capacity'));

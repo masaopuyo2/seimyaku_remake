@@ -155,7 +155,9 @@
     let track=null;
     if(screen==='gameScreen' || screen==='battleScreen') {
       const enteringDungeon=game.area==='mine' && isPlaying() && cinematic && !finalePhase;
-      track=game.area==='town' || enteringDungeon ? 'town' : activeDungeon()?.fragment ? 'fragment' : 'dungeon';
+      const route=game.area==='mine' && !enteringDungeon ? activeDungeon() : null;
+      track=game.area==='town' || enteringDungeon ? 'town' : route?.fragment ? 'fragment' :
+        route?.campaign && route.definition?.deep ? 'deepDungeon' : 'dungeon';
       const chapterBoss=battle && CampaignDungeons.phaseForBattle(battle);
       if(starCaveFinaleMusic || (chapterBoss && battle.dungeonId===29 &&
          battle.floorNumber===100 && battle.outcome!=='lose'))track='amaterasu';
@@ -936,12 +938,13 @@
     }
   }
 
-  function presentCampaignInterlude(route,prepared) {
+  function presentCampaignInterlude(route,prepared,recovery) {
     const phase=CampaignDungeons.phaseForBattle(prepared);
     const scene=CampaignStory.fieldScene(route.id,game.floorNumber,'phase') ?? {
       title:phase?.title ?? '祭壇の光',lines:['祭壇が再び光を放った。']
     };
-    showCampaignScene({...scene,species:phase?.enemies[phase.leadIndex ?? 0]?.species,button:'決戦を続ける'},
+    showCampaignScene({...scene,lines:recovery ? [...scene.lines,recovery] : scene.lines,
+      species:phase?.enemies[phase.leadIndex ?? 0]?.species,button:'決戦を続ける'},
       ()=>{
         if(battle!==prepared)return;
         delete prepared.campaignInterlude;
@@ -963,7 +966,7 @@
       battle=prepared;
       prepared.campaignInterlude=true;
       returnToField();
-      presentCampaignInterlude(route,prepared);
+      presentCampaignInterlude(route,prepared,next.recovery);
       return;
     }
 

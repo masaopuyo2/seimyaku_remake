@@ -2,8 +2,8 @@
 window.AdventureMusic = (() => {
   'use strict';
 
-  const ids = new Set(['town','dungeon','fragment','battle','boss','arena','finalBoss','deepFinal','amaterasu']);
-  const ambience = new Set(['town','dungeon','fragment']);
+  const ids = new Set(['town','dungeon','deepDungeon','fragment','battle','boss','arena','finalBoss','deepFinal','amaterasu']);
+  const ambience = new Set(['town','dungeon','deepDungeon','fragment']);
   const battleAsset = {asset:'battle', loopStart:6.545, loopEnd:178.180, gain:1};
   // The original is a complete 48-bar cycle. The remaster repeats a
   // 40-bar phrase after its lead-in, returning just before the downbeat.

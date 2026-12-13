@@ -34,19 +34,20 @@ window.SpecialBreedingRecipes = (() => {
     const named=new Set(records.filter(record=>record.owned || SPECIES[record.id].rank!==star).map(record=>record.id));
     const breeding=window.Breeding;
     const minLevel=breeding?.unlocked?.(story) ? breeding.SP_RULES.byLevel.at(-1)[0] : Infinity;
-    const roster=new Map(), eligible=new Map(), counted=new Set();
+    const roster=new Map(), availableCount=new Map(), eligible=new Map(), counted=new Set();
     for(const member of asArray(story.roster)) {
       const species=member?.species;
       if(!Number.isSafeInteger(species))continue;
       if(Number.isSafeInteger(member.uid) && member.uid>0){
         if(counted.has(member.uid))continue;
         counted.add(member.uid);
-        if(Number.isSafeInteger(member.lv) && member.lv>=minLevel && member.lv<=99){
+        if(!member.breedProtected && Number.isSafeInteger(member.lv) && member.lv>=minLevel && member.lv<=99){
           if(!eligible.has(species))eligible.set(species,[]);
           eligible.get(species).push(member.uid);
         }
       }
       roster.set(species,(roster.get(species) ?? 0)+1);
+      if(!member.breedProtected)availableCount.set(species,(availableCount.get(species) ?? 0)+1);
     }
     function canCraft(a,b,child) {
       const first=eligible.get(a), second=eligible.get(b);
@@ -54,8 +55,10 @@ window.SpecialBreedingRecipes = (() => {
         uidA!==uidB && breeding.canMakeSpecial(story,uidA,uidB,child))));
     }
     function material(species,required) {
-      return species===null ? {species:null,count:null,required:null} :
-        {species,count:roster.get(species) ?? 0,required};
+      if(species===null)return {species:null,count:null,required:null};
+      const count=roster.get(species) ?? 0;
+      const locked=count-(availableCount.get(species) ?? 0);
+      return {species,count,required,...(locked ? {locked} : {})};
     }
     function view(state,rank,child,a,b,ready=false) {
       const required=a!==null && a===b ? 2 : 1;
@@ -80,8 +83,9 @@ window.SpecialBreedingRecipes = (() => {
         addAvailable(completed.has(recipe)?'completed':'discovered',SPECIES[child].rank,child,a,b,canCraft(a,b,child));
         continue;
       }
-      const heldA=roster.has(a),heldB=roster.has(b);
-      const heldPair=a===b ? roster.get(a)>=2 : heldA && heldB;
+      // Ownership still grants the usual clues, but protected individuals
+      // cannot fill a material slot or make this recipe craftable.
+      const heldPair=a===b ? availableCount.get(a)>=2 : availableCount.has(a) && availableCount.has(b);
       const fromA=earnedHint(story,a,b,child);
       const fromB=a===b ? null : earnedHint(story,b,a,child);
       // Like v152, a parent registered through acquisition opens a lead. A

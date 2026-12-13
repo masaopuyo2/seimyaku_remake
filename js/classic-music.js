@@ -502,7 +502,113 @@ window.ClassicMusic = (() => {
     track.seconds = track.bars * track.beats * 30 / track.bpm;
   }
 
+  MUSIC.deepDungeon = (() => {
+  'use strict';
+  const bpm = 80, beats = 6;
+  const note = str => {
+    const [,n,a,o]=/^([A-G])([b#]?)([0-7])$/.exec(str);
+    return 12*(1+Number(o))+({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[n]+(a==='b'?-1:a==='#'?1:0);
+  };
+  const harmony={
+    Dm:['D3','F3','A3'], C:['C3','E3','G3'], Bb:['Bb2','D3','F3'],
+    F:['F2','A2','C3'], Gm:['G2','Bb2','D3'], Am:['A2','C3','E3'],
+    G:['G2','B2','D3'], A7:['A2','C#3','E3']
+  };
+  const phrases=[
+   // 風の通り道
+   ['Dm C Bb F Gm Dm Am Dm','flute',[.41,.39,.42,.41,.45,.43,.41,.39],
+    'D5:3 - A4 C5 | E5:2 D5 C5:2 - | D5:2 F5 A5:2 G5 | F5:3 -:2 C5 | '+
+    'Bb4 D5 G5:2 F5 E5 | F5:2 E5 D5:2 A4 | C5:2 E5 D5 C5 A4 | D5:4 -:2'],
+   // 表の呼び声を一音変えて折り返す
+   ['Dm Bb C Am Bb F Gm A7','flute',[.58,.55,.57,.53,.60,.55,.59,.55],
+    'A4:2 D5 E5 F5 E5 | D5:3 - A4 Bb4 | C5:2 E5 G5:2 F5 | E5:2 D5 C5:2 - | '+
+    'D5 F5 A5:2 G5 F5 | A5:2 G5 F5:2 C5 | D5:2 Bb4 G4 Bb4 D5 | E5:3 C#5:2 -'],
+   ['Dm Bb C F Gm Dm Am Dm','flute',[.61,.58,.60,.59,.64,.61,.58,.54],
+    'A4:2 D5 E5 F5 E5 | D5:2 F5 A5:2 - | G5:2 E5 D5 E5 G5 | A5:3 - G5 F5 | '+
+    'Bb5:2 A5 G5 F5 D5 | F5:2 A5 D6:2 A5 | G5 E5 C5:2 D5 E5 | D5:4 - A4'],
+   // 遠くに表の灯が見える
+   ['F C G Dm Bb F Gm A7','fiddle',[.68,.67,.72,.69,.72,.71,.68,.65],
+    'A5:2 C6 D6 C6 A5 | G5:3 E5:2 D5 | B4 D5 G5:2 A5 B5 | A5:3 - A5 G5 | '+
+    'F5:2 Bb5 A5:2 F5 | C5 F5 A5:2 G5 F5 | G5:2 F5 D5 Bb4 D5 | E5:3 C#5 E5 G5'],
+   ['Dm C Bb F Gm Dm A7 Dm','fiddle',[.73,.71,.74,.70,.68,.63,.57,.47],
+    'A5:2 D6 C6:2 A5 | G5:2 E5 G5:2 A5 | Bb5:3 A5 G5 F5 | A5:2 G5 F5:2 - | '+
+    'D5 G5 Bb5:2 A5 G5 | F5:2 E5 D5:2 A4 | E5:2 D5 C#5:2 A4 | D5:4 -:2'],
+   // 足音が止む。ハープが笛に返事をする。
+   ['Bb C Dm Am Bb F Gm A7','flute',[.37,.35,.37,.35,.39,.40,.42,.41],
+    'F5:3 -:3 | E5:2 D5 C5:2 - | D5:3 -:3 | A4:3 - E4 A4 | '+
+    'Bb4:2 D5 F5:3 | C5:2 A4 C5:2 - | D5:3 G4 Bb4 D5 | E5:2 C#5 A4:2 -'],
+   // 帰り道
+   ['Dm Bb C Am Bb F Gm A7','flute',[.58,.55,.60,.57,.62,.59,.60,.58],
+    'A4:2 D5 E5 F5 E5 | D5:3 - A4 Bb4 | C5:2 E5 G5:2 F5 | E5:2 D5 C5:2 - | '+
+    'D5 F5 A5:2 C6 Bb5 | A5:2 G5 F5:2 C5 | D5:2 G5 Bb5 A5 G5 | E5:2 D5 C#5:2 A4'],
+   ['Dm C Gm Dm Bb Am Gm A7','flute',[.64,.61,.60,.58,.55,.51,.45,.39],
+    'A4:2 D5 E5 F5 A5 | G5:2 E5 D5 C5:2 | D5 F5 Bb5:2 A5 G5 | F5:3 - E5 D5 | '+
+    'Bb4:2 D5 F5:2 E5 | C5:2 A4 E5:2 C5 | D5:2 Bb4 G4:2 D5 | C#5:2 E5 A4:2 -']
+  ];
+  const responses={
+    0:'-:3 A4 D5 E5', 3:'-:3 A4 C5 -', 7:'-:3 F4 A4 C5',
+    9:'-:3 F5 E5 D5', 11:'-:3 A4 C5 E5', 15:'-:3 G4 A4 -',
+    17:'-:3 F4 A4 D5', 19:'-:3 C5 A4 F4', 23:'-:3 F5 E5 D5',
+    25:'-:3 C5 D5 E5',27:'-:3 D5 E5 F5',31:'-:3 A4 C#5 E5',
+    35:'-:3 C5 D5 F5',39:'-:3 F5 E5 D5',
+    40:'-:3 A4 D5 F5',41:'-:4 G4 C5',42:'-:3 A4 D5 E5',43:'-:3 C5:2 -',
+    45:'-:3 F5 E5 C5',47:'-:3 E5 C#5 -',49:'-:3 F5 E5 D5',51:'-:3 A4 C5 E5',
+    59:'-:3 A4 C5 D5',63:'-:3 G4 A4 C#5'
+  };
+  function line(str) {
+    let p=0;
+    const list=str.trim().split(/\s+/).map(token=>{
+      const [n,d='1']=token.split(':'),e=[n==='-'?null:note(n),p,+d];p+=+d;return e;
+    });
+    if(p!==beats)throw Error('小節の長さ '+str);
+    return list.filter(e=>e[0]!==null);
+  }
+  const music=phrases.flatMap(([chords,lead,dynamics,melody],s)=>{
+    const names=chords.split(' '),lines=melody.split('|');
+    if(names.length!==8||lines.length!==8||dynamics.length!==8)throw Error(s);
+    return lines.map((str,j)=>{
+      const b=8*s+j, events=[],energy=dynamics[j],ch=names[j],quiet=s===0||s===5||b>=62;
+      const [r,m,f]=harmony[ch].map(note);
+      const put=(voice,pitch,step,duration,gain)=>events.push({voice,pitch,step,duration,gain:gain*energy});
+      for(const [p,k,d] of line(str)){
+        put(lead,p,k,d*(d>1?.935:.877),.146*(k===0?1.035:k===3?1:.946));
+        if(k>0&&d>=2&&[2,6,10,14,17,21,24,26,29,32,36,42,44,50,54,58].includes(b))
+          put(lead,p+([64,69,73,76,81].includes(p)?1:2),k-.14,.115,.032);
+        if(s===3||s===4||s===6)put('strings',p-12,k+.034,d*.91,.026);
+        if(d>1&&!quiet&&p<=81)put('harp',p+12,k+.07,1.85,.018);
+      }
+      if(responses[b])for(const [p,k,d] of line(responses[b])){
+        const reply=s===5||s===0||b===63?'harp':lead==='fiddle'?'flute':'fiddle';
+        put(reply,p,k+.043,d*.79,reply==='harp'?.093:.047);
+      }
+      const pat=j%2===0?[r+12,f+12,m+12,r+24,f+12,m+24]:[m+12,r+24,f+12,m+24,f+24,m+12];
+      if(ch==='A7')pat[4]=67;
+      for(let k=0;k<6;k++){
+        if(s===5&&k===4||b===63&&k>2)continue;
+        put('harp',pat[k],k+(k%2?.025:0),1.78,(k%3?.032:.046)*(s===5?.78:1));
+      }
+      put('drone',r+12,.03,5.61,.012);
+      for(const p of [r,m,f])put('strings',p+12,.02,5.66,.016+.016/energy);
+      if(ch==='A7')put('strings',67,.025,5.45,.028);
+      put('bass',r-12,0,2.48,quiet?.080:.106);
+      if(b!==40&&b!==42)put('bass',f-12,3,2.18,quiet?.049:.074);
+      if(!quiet&&b!==39){
+        put('bodhran',0,0,.69,.073);put('bodhranTap',0,3,.57,.046);
+        if(s===3||s===4&&j<=4){
+          put('shaker',0,2,.35,.032);put('shaker',0,5,.35,.038);
+          if(j===3)put('bodhranTap',0,5.5,.40,.033);
+        }
+      }
+      return {events,energy,section:s,index:j};
+    });
+  });
+  const bars=music.length;
+  const scoreBar=b=>music[((b%bars)+bars)%bars];
+  return Object.freeze({title:'星路に残る風',bpm,beats,bars,seconds:bars*beats*30/bpm,echo:.38,wet:.31,scoreBar});
+  })();
+
   function scoreBar(id, bar) {
+    if (id === "deepDungeon") return MUSIC.deepDungeon.scoreBar(bar);
     const track = MUSIC[id];
     let index = bar % track.bars;
     const section = track.sections.find(row => {

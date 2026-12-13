@@ -629,7 +629,8 @@ window.BattleUI = (() => {
         }
         if(reward.childNodes.length)panel.append(reward);
         const ironArenaDefeat=battle.kind==='arena' && outcome==='lose' && story.difficultyId==='iron';
-        const finishLabel=battle.shadowOffer?'次へ':battle.kind==='training' ? (TrainingGround.continuing(battle)?'次の修練へ':outcome==='lose'?'街に戻る':'修練を終える') :
+        const finishLabel=outcome==='win' && battle.campaignPhase==='surface-wardens' ? '決戦へ進む' :
+          battle.shadowOffer?'次へ':battle.kind==='training' ? (TrainingGround.continuing(battle)?'次の修練へ':outcome==='lose'?'街に戻る':'修練を終える') :
           battle.kind==='arena' && !ironArenaDefeat ? (outcome==='win'&&battle.arena.wave<3?'次の試合へ':'受付へ戻る') :
           outcome==='lose'||(outcome==='win'&&battle.kind==='boss')?'街に戻る':'探索へ戻る';
         const next=button('finish',finishLabel,'check','bf-primary bf-finish');
@@ -659,7 +660,13 @@ window.BattleUI = (() => {
         case 'tactics':showTactics();break;
         default:{
           const manual=Object.keys(orders).length>0;
-          const heading=deckHead('行動を選ぶ',auto?'連続オート中':plan==='auto'?'連続オート':plan==='escape'?'逃走':manual?'':'おまかせ');
+          const warning=core.turnWarning(battle);
+          const heading=deckHead(warning?'瞳に星光が集まる……':'行動を選ぶ',auto?'連続オート中':plan==='auto'?'連続オート':plan==='escape'?'逃走':manual?'':'おまかせ');
+          if(warning){
+            const title=heading.querySelector('h2');
+            title.setAttribute('aria-label',warning);
+            title.style.color='#ffd382';
+          }
           if(manual&&plan==='party'){
             const review=node('details','bf-orders');
             review.append(node('summary','','命令の確認'));

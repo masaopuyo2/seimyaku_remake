@@ -185,12 +185,13 @@ window.BreedingGuide = (() => {
     }
 
     function materialRow(material) {
-      const {species:id,count,required}=material;
-      const state=id===null?'hidden':count>=required?'held':count?'partial':'missing';
+      const {species:id,count,required,locked=0}=material;
+      const state=id===null?'hidden':count-locked>=required?'held':count?'partial':'missing';
       const row=element('li','br-guide-material');
       row.dataset.guideMaterial=state;
       if(id!==null)row.dataset.guideSpecies=id;
       const label=state==='hidden'?'未公開':state==='missing'?'未所持':
+        locked===count?'保護中 ×'+count:locked?'所持'+count+'・保護'+locked:
         state==='partial'?count+' / '+required+'体':count===1?'所持中':'所持中 ×'+count;
       row.append(portrait(id),element('strong','',displayName(id)),element('span','br-guide-stock',label));
       return row;
