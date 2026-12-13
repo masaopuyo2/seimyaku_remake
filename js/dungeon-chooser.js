@@ -190,7 +190,7 @@ window.ObservationRoutes = (() => {
 
   function validBattle(run,world,battle,story) {
     const route=forRun(run);
-    if(!route?.door || !world || !route.unlocked(story) || battle?.dungeonEvent ||
+    if(!route?.door || !world || !route.unlocked(story) ||
         battle?.dungeonId!==route.sourceId || battle?.floorNumber!==world?.floorNumber ||
         world.floorNumber<2 || world.floorNumber>route.definition.floors ||
         !Array.isArray(battle.enemies) || !battle.enemies.length || !partyFits(battle.enemies))return false;
@@ -237,7 +237,7 @@ window.ObservationRoutes = (() => {
     const levelAt=number=>level+Math.floor(levelSpan*depth(number));
     let guardianImage;
 
-    function generate(seed,number) {
+    function generate(seed,number,_layout,context) {
       if(number===1)return hall(seed);
       const finalFloor=number===floors;
       const floor=Dungeon.generate(id+'/'+door.index+'/'+seed,number,{
@@ -249,7 +249,7 @@ window.ObservationRoutes = (() => {
         room.tiles[y][x]='.';
         room.mineMark={id:'mineBoss',x,y};
       } else Dungeon.placeNearbyStairs(floor);
-      return FieldLoot.decorate(floor,seed,definition,layout,{upper:true});
+      return DungeonEvents.extendedFloor(floor,seed,definition,layout,context,route);
     }
 
     function prepareArt(onReady) {
@@ -278,7 +278,7 @@ window.ObservationRoutes = (() => {
     }
 
     function valid(run,world) {
-      if(run?.dungeonId!==id || run.floorEvents!==undefined || !Mine.valid({...run,loot:undefined}) ||
+      if(run?.dungeonId!==id || !DungeonEvents.extendedRun(run,route) || !Mine.valid({...run,loot:undefined}) ||
          !FieldLoot.valid(run,world,floors) || (run.observationRewarded!==undefined && run.observationRewarded!==true))return false;
       if(!world)return true;
       return matches(run,world) && world.gender===run.returnWorld.gender && world.lootLayout===layout &&
@@ -290,6 +290,7 @@ window.ObservationRoutes = (() => {
       if(!canEnter(story) || !atEntrance(game) || (typeof seed!=='string' && !Number.isFinite(seed)))return null;
       const run={version:1,dungeonId:id,seed,rng:seedState(id,seed),steps:0,fights:0,lastStep:null,
         returnWorld:game.snapshot()};
+      DungeonEvents.beginExtended(run,story);
       heal(story);
       game.startCampaignDungeon(seed,engine,{run,story});
       return run;

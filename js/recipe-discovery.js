@@ -51,6 +51,9 @@ window.RecipeDiscovery=(()=>{
   const grandStoneReward=row=>row?.kind==='item' && row.id==='grandRevivalStone';
   function saveFormat(save){
     const b=save?.battle,story=save?.story;
+    // An old reader would reject a campaign or star road with event records.
+    if(save?.mine?.eventPolicy===5)return 9;
+    if(story?.fragments?.pending?.length && !Fragments.unlocked(story))return 9;
     // Do not allow a reader unaware of streaks to discard receipts or the run.
     if(story?.streak!==undefined || b?.streak!==undefined)return 8;
     // R39-7 rejects unknown bag keys even at zero, and drops an unknown battle draft.
@@ -116,7 +119,7 @@ window.RecipeDiscovery=(()=>{
     if(!id)return '';
     const name=ITEMS[id].name,count=s.bag[id]??0;
     if(count>=9999){
-      // A locked altar cannot hold pending rewards in a valid campaign.
+      // Only master prizes may queue before the altar opens.
       if(!Fragments.unlocked(s))return '「'+name+'」は所持上限で入手できなかった。';
       Fragments.state(s).pending.push({kind:'item',id,count:1});
       return '「'+name+'」は調律台で受取待ち。';

@@ -24,6 +24,11 @@ window.DungeonEvents = (() => {
   const R37_POLICY = 2;
   const R40_POLICY = 3;
   const CURRENT_POLICY = 4;
+  // Opt in at the entrance only. Runs saved before R40-6 never change maps.
+  const EXTENDED_POLICY = 5;
+  function beginExtended(run,story){
+    if(story.arenaWins>=1){run.eventPolicy=EXTENDED_POLICY;run.floorEvents={};}
+  }
   const policies = [R37_POLICY,R40_POLICY,CURRENT_POLICY];
   const LEGACY_LAYOUT = 4;
 
@@ -43,11 +48,12 @@ window.DungeonEvents = (() => {
 
   function eligible(route,number,story,layout=LEGACY_LAYOUT) {
     if ((story?.arenaWins ?? 0)<1 || !Number.isInteger(number) || !(number>=2 && number<floors(route,layout))) return false;
+    if(route?.campaign && (route.stages.has(number) || route.engine.memoryFloor(number)))return false;
     // Compact routes retain 3F, 7F, … as additional chances.
     return number%2===0 || (layout>LEGACY_LAYOUT && number%4===3);
   }
   function choices(route) {
-    if(route?.fragment)return definitions.filter(def=>def.kind==='nest'||def.kind==='spring');
+    if(route?.fragment || route?.observation)return definitions.filter(def=>def.kind==='nest'||def.kind==='spring');
     return definitions.filter(def=>!def.minRank || routeRank(route)>=rankOf(def.minRank));
   }
   function roll(route,number,story,random=Math.random,layout=LEGACY_LAYOUT,policy) {
@@ -56,11 +62,11 @@ window.DungeonEvents = (() => {
     if(number%2===0){
       // Older expeditions keep their floor layout and event checkpoints.
       if(policy===R37_POLICY)rate=1;
-      if(policy===R40_POLICY || policy===CURRENT_POLICY)rate=EVEN_EVENT_RATE;
+      if(policy===R40_POLICY || policy===CURRENT_POLICY || policy===EXTENDED_POLICY)rate=EVEN_EVENT_RATE;
     }
-    if(route.fragment){
+    if(route.fragment || route.observation){
       // Same eligible floors and event budget. Only the 12.5:10 pair is available.
-      if(policy!==CURRENT_POLICY || random()>=rate)return 'none';
+      if(policy!==(route.observation?EXTENDED_POLICY:CURRENT_POLICY) || random()>=rate)return 'none';
       return random()<5/9?'nest':'spring';
     }
     const draw=random(), pool=choices(route);
@@ -69,7 +75,7 @@ window.DungeonEvents = (() => {
     // In particular, preserve earlier expedition rolls when validating saves.
     if(draw>=rate){
       const extra=rate*pool.find(def=>def.kind==='nest').weight*.25/total;
-      return policy===CURRENT_POLICY && draw<rate+extra?'nest':'none';
+      return (policy===CURRENT_POLICY || policy===EXTENDED_POLICY) && draw<rate+extra?'nest':'none';
     }
     let value=random()*total;
     for (const def of pool) {
@@ -78,7 +84,7 @@ window.DungeonEvents = (() => {
     }
     return pool.at(-1).kind;
   }
-  const eventKey=(run,route)=>route.fragment?[run.seed,run.expeditionSeed]:run.seed;
+  const eventKey=(run,route)=>route.fragment?[run.seed,run.expeditionSeed]:route.observation?[run.seed,run.observationGate]:run.seed;
   function floorRoll(run,route,number,story,layout) {
     return roll(route,number,story,rng(['exploration-event',route.id,eventKey(run,route),number]),layout,run.eventPolicy);
   }
@@ -103,10 +109,37 @@ window.DungeonEvents = (() => {
     return state;
   }
 
+  function extendedFloor(floor,seed,profile,layout,context,route){
+    const {run,story,resume}=context || {};
+    let mapped=floor;
+    if(run?.eventPolicy===EXTENDED_POLICY && floor.floorNumber!==(run.starCaveStart??1) &&
+        eligible(route,floor.floorNumber,story,layout)){
+      enterFloor(run,route,floor.floorNumber,story,{resume,layout});
+      mapped=apply(floor,run,route,layout);
+      if(route.campaign)for(const room of mapped.rooms)room.campaignFloor=floor.floorNumber;
+    }
+    return FieldLoot.decorate(mapped,seed,profile,layout,{upper:true,variant:mapped.event?.kind,reserved});
+  }
+  function extendedRun(run,route){
+    if(run.eventPolicy===undefined)return run.floorEvents===undefined;
+    return run.eventPolicy===EXTENDED_POLICY && route.id!=='star-vein-end' &&
+      !!run.floorEvents && typeof run.floorEvents==='object' && !Array.isArray(run.floorEvents);
+  }
   function valid(run,world,route,story) {
     const records=run?.floorEvents;
-    if(run?.eventPolicy!==undefined && (!policies.includes(run.eventPolicy) ||
-      route.campaign || route.observation))return false;
+    const extended=route.campaign || route.observation;
+    if(extended){
+      if(!extendedRun(run,route))return false;
+      if(run.eventPolicy===undefined)return true;
+      if(!(story?.arenaWins>=1))return false;
+      const start=run.starCaveStart??1;
+      if(world){
+        if(!Number.isInteger(world.floorNumber) || world.floorNumber>floors(route,world.lootLayout))return false;
+        for(let n=start+1;n<=world.floorNumber;n++){
+          if(eligible(route,n,story,world.lootLayout) && !records[n])return false;
+        }
+      }
+    }else if(run?.eventPolicy!==undefined && !policies.includes(run.eventPolicy))return false;
     if(route.fragment){
       if(run.eventPolicy===undefined)return records===undefined;
       if(run.eventPolicy!==CURRENT_POLICY || !Number.isInteger(run.expeditionSeed) ||
@@ -114,13 +147,15 @@ window.DungeonEvents = (() => {
     }
     if (records===undefined) return true;
     if (!records || typeof records!=='object' || Array.isArray(records)) return false;
-    const layout=world?.lootLayout ?? LEGACY_LAYOUT;
+    const layout=world?.lootLayout ?? (extended?route.engine.LOOT_LAYOUT:LEGACY_LAYOUT);
     return Object.entries(records).every(([key,state])=>{
       const number=Number(key);
       if (String(number)!==key || !Number.isInteger(number) || number<1 ||
           number>floors(route,layout) || (story?.arenaWins ?? 0)<1 ||
           (world && number>world.floorNumber) || !state ||
           !stages.has(state.status) || typeof state.kind!=='string' || state.upper!==true) return false;
+      if(extended && (number<=(run.starCaveStart??1) || !eligible(route,number,story,layout) ||
+          (state.status==='active' && world && number!==world.floorNumber)))return false;
       const kind=state.kind;
       if (kind!==floorRoll(run,route,number,story,layout)) return false;
       if (kind==='none') return state.status==='done';
@@ -208,7 +243,7 @@ window.DungeonEvents = (() => {
     if (!kind || kind==='none') return floor;
     const random=rng(['exploration-event-site',route.id,eventKey(run,route),floor.floorNumber]);
     if (kind==='treasure' || kind==='ancient') return specialFloor(floor,kind,random);
-    const useFallback=!route.fragment && policies.includes(run.eventPolicy) && floor.floorNumber%2===0;
+    const useFallback=run.eventPolicy===EXTENDED_POLICY || (!route.fragment && policies.includes(run.eventPolicy) && floor.floorNumber%2===0);
     const event=kind==='lucky'?{kind}:prepareSite(floor,kind,random,layout,useFallback,route.fragment);
     if (event) floor.event=event;
     else if(useFallback){
@@ -254,5 +289,5 @@ window.DungeonEvents = (() => {
   }
   const label=kind=>definitions.find(def=>def.kind===kind)?.label ?? '';
 
-  return Object.freeze({definitions,eligible,choices,roll,rng,get,enterFloor,valid,apply,reserved,masterActor,interaction,stepped,label});
+  return Object.freeze({definitions,beginExtended,extendedFloor,extendedRun,eligible,choices,roll,rng,get,enterFloor,valid,apply,reserved,masterActor,interaction,stepped,label});
 })();

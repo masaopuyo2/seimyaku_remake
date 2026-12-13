@@ -350,7 +350,7 @@ window.CampaignDungeons = (() => {
 
   function validBattle(run,world,battle,story) {
     const route=get(run?.dungeonId);
-    if(!route || !route.unlocked(story) || !route.engine.valid(run,world,story) || !battle || battle.dungeonEvent ||
+    if(!route || !route.unlocked(story) || !route.engine.valid(run,world,story) || !battle ||
         battle.dungeonId!==route.sourceId || battle.floorNumber!==world.floorNumber ||
         !Array.isArray(battle.enemies) || !battle.enemies.length)return false;
     if(battle.kind==='boss'){
@@ -435,7 +435,7 @@ window.CampaignDungeons = (() => {
         }
       }
       // Sanctums reserve the arena and its exit for the encounter and transition.
-      return entry ? floor : FieldLoot.decorate(floor,seed,definition,layout,{upper:true});
+      return entry ? floor : DungeonEvents.extendedFloor(floor,seed,definition,layout,context,route);
     }
 
     function prepareArt(onReady) {
@@ -493,13 +493,14 @@ window.CampaignDungeons = (() => {
       const run={version:1,dungeonId:id,seed,rng:seedState(id,seed),steps:0,fights:0,lastStep:null,
         returnWorld:game.snapshot(),campaignWins:[],...(route.starCave ? {starCaveStart:startFloor} : {}),
         ...(route.starCave && startFloor===100 ? {starCaveSummitEntry:true} : {})};
+      if(sourceId!==finalId && startFloor<data.floors)DungeonEvents.beginExtended(run,story);
       heal(story);
       game.startCampaignDungeon(seed,engine,{run,story});
       return run;
     }
 
     function valid(run,world,story) {
-      if(run?.dungeonId!==id || run.floorEvents!==undefined || !winOrder(route,run) ||
+      if(run?.dungeonId!==id || !DungeonEvents.extendedRun(run,route) || !winOrder(route,run) ||
           (route.starCave && story && (run.starCaveStart===100 ? !caveWins(story).includes(90) :
             !starCaveStarts(story).includes(run.starCaveStart))) ||
           !Mine.valid({...run,loot:undefined}) ||
@@ -565,7 +566,7 @@ window.CampaignDungeons = (() => {
     const engine=Object.freeze({
       NAME:route.name,FLOORS:data.floors,LOOT_LAYOUT:layout,RATE:Mine.RATE,
       floorLimit:()=>data.floors,contentFloor:number=>number,
-      generate,prepareArt,drawRoom,fieldAction,valid,canEnter,enter,onStep,boss,wildPool,
+      generate,prepareArt,drawRoom,fieldAction,valid,canEnter,enter,onStep,boss,wildPool,memoryFloor:n=>sourceId===surfaceId && memoryFloor.has(n),
       phase,sequence,entryGate,atGuardian,returnTown,isWalkable:Mine.isWalkable,arrival:Mine.arrival,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,
         presentation(route,null,room.campaignFloor ?? 1).definition)
@@ -708,6 +709,12 @@ window.DungeonRoutes = (() => {
   function validBattle(run,world,battle,story) {
     const route=forRun(run,story);
     if(!route || !battle || battle.kind==='arena')return false;
+    if((route.campaign || route.observation) && battle.dungeonEvent){
+      const event=battle.dungeonEvent,state=window.DungeonEvents?.get(run,world.floorNumber);
+      if(!state || state.status!=='active' || state.kind!==event.kind || state.seed!==event.seed ||
+         (event.kind==='ancient' && (event.wave!==state.wave || event.set!==state.set)) ||
+         !DungeonEventCombat.validBattle(event,battle,world.lootLayout,story))return false;
+    }
     if(route.observation)return ObservationRoutes.validBattle(run,world,battle,story);
     if(route.campaign)return CampaignDungeons.validBattle(run,world,battle,story);
     const layout=world.lootLayout ?? 1;

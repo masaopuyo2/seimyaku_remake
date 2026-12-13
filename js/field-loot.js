@@ -5,7 +5,6 @@ window.FieldLoot = (() => {
 
   const CAP=9999, TILE=16, GROUND_RATE=.003;
   const UPPER_RATE=.02, VAULT_UPPER_RATE=.05;
-  const MASTER_WEAPON_RATE=.12;
   const EARLIER_GROUND_RATES=Object.freeze({1:.02,2:.002,3:.002});
   const FRAGMENT_RATES=Object.freeze({
     ordinary:Object.freeze({ground:.005,chest:.02,upperGround:.10,upperChest:.25}),
@@ -328,6 +327,44 @@ window.FieldLoot = (() => {
     const remaining=allowed.filter(([id])=>(story.bag[id] ?? 0)<CAP);
     return {kind:'item',id:weighted(remaining.length ? remaining : allowed,random)};
   }
+  // One category per victory. Only the contents depend on the dungeon.
+  function masterReward(story,profile,floor,seed,random) {
+    const grade=profile.deep ? 8 : Fragments.rewardRank(profile);
+    const roll=Math.floor(random()*100);
+    function store(category,id,kind='item'){
+      const receipt=receiveReward(story,{kind,id});
+      if(receipt.capped)Fragments.state(story).pending.push({kind,id,count:1,master:true});
+      return {...receipt,category,text:receipt.name+(receipt.capped?' ×1（調律台で受取待ち）':' ×1')};
+    }
+    if(roll<30)return store('ground',groundReward(profile,random));
+    if(roll<50){
+      const pool=weaponPool(grade);
+      const tier=Math.max(...pool.map(id=>BattleData.WEAPONS[id].tier));
+      const best=pool.filter(id=>BattleData.WEAPONS[id].tier===tier);
+      const available=best.filter(id=>(story.weapons[id]??0)<CAP);
+      return store('weapon',pick(available.length?available:best,random),'weapon');
+    }
+    if(roll<65){
+      const type=Fragments.dropType(profile.theme??'moss',random);
+      const origin=['master',profile.key,seed,floor];
+      const band=FragmentPoints.dropBand(grade,false);
+      const piece=Fragments.gain(story,type,grade,1,{band,origin});
+      // Before the altar opens, retain the exact roll instead of drawing again later.
+      const points=piece?piece.points:FragmentPoints.quality(FragmentPoints.seedFor(1,origin),band);
+      if(!piece)Fragments.state(story).pending.push({kind:'fragment',type,rank:grade,points,count:1,master:true});
+      const name=Fragments.TYPES.find(entry=>entry.id===type).name+'の断片（'+FragmentPoints.display(points)+' pt）';
+      return {category:'fragment',kind:'fragment',type,rank:grade,points,text:name+(piece?' ×1':' ×1（調律台で受取待ち）')};
+    }
+    if(roll<80)return store('tuning',random()<.5?'fragmentTuning3':'fragmentTuning4');
+    if(roll<90){
+      const clue=Object.keys(RecipeClueItems).find(id=>grade>=RecipeClueItems[id].minRank && grade<=RecipeClueItems[id].maxRank);
+      const book=grade>=BattleData.RANKS.indexOf('S')?'recipeSecret':'recipeAncient';
+      return store('manual',random()<.5?clue:book);
+    }
+    const type=Eggs.drawType(grade,random);
+    Eggs.grant(story,type,random);
+    return {category:'egg',kind:'egg',type,text:Eggs.types[type].name+' ×1'};
+  }
   function eventRewards(story,route,floor,kind,seed,stage=0,layout=window.Mine?.LEGACY_LAYOUT ?? 4) {
     const profile=route?.sourceId===0 ? mossMine : route?.definition ? {...route.definition,key:route.id} : null;
     if(!story?.bag || !story.weapons || !profile || !Number.isInteger(floor) ||
@@ -343,21 +380,12 @@ window.FieldLoot = (() => {
       const egg=Eggs.grant(story,type,random);
       return egg?[{kind:'egg',type,text:Eggs.types[type].name+' ×1'}]:[];
     }
-    const awards=[];
-    if(kind==='master' && random()<MASTER_WEAPON_RATE){
-      // Only weapon tiers already appropriate to the surveyed route qualify.
-      const pool=weaponPool(Math.max(0,profile.unlock));
-      const available=pool.filter(id=>(story.weapons[id] ?? 0)<CAP);
-      awards.push({kind:'weapon',id:pick(available.length ? available : pool,random)});
-    }else{
-      if(kind==='ancient'){
-        const remaining=seeds.filter(id=>(story.bag[id] ?? 0)<CAP);
-        const first=pick(remaining.length ? remaining : seeds,random);
-        const second=remaining.filter(id=>id!==first || (story.bag[id] ?? 0)<CAP-1);
-        awards.push({kind:'item',id:first},{kind:'item',id:pick(second.length ? second : seeds,random)});
-      }
-      awards.push(eventItem(story,profile,depth,random,kind!=='ancient'));
-    }
+    if(kind==='master')return [masterReward(story,profile,floor,seed,random)];
+    const remaining=seeds.filter(id=>(story.bag[id] ?? 0)<CAP);
+    const first=pick(remaining.length ? remaining : seeds,random);
+    const second=remaining.filter(id=>id!==first || (story.bag[id] ?? 0)<CAP-1);
+    const awards=[{kind:'item',id:first},{kind:'item',id:pick(second.length ? second : seeds,random)},
+      eventItem(story,profile,depth,random,false)];
     const receipts=awards.map(award=>{
       const receipt=receiveReward(story,award);
       return {...receipt,text:receipt.capped ? receipt.name+'（所持上限）' : receipt.name+' ×'+receipt.amount};

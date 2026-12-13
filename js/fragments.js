@@ -439,7 +439,18 @@ window.Fragments = (() => {
       !data.pieces.every(row=>points.validPiece(row) && byType.has(row.type) && row.id<data.nextPieceId) ||
       new Set(data.pieces.map(row=>row.id)).size!==data.pieces.length ||
       data.routes.some(row=>row.generation===2 && row.materials.some(material=>material.id>=data.nextPieceId)))return null;
-    if(!unlocked(rawStory) && ((legacy ? stacks.length : data.pieces.length) || data.routes.length || data.pending.length))return null;
+    if(!unlocked(rawStory)){
+      if((legacy ? stacks.length : data.pieces.length) || data.routes.length)return null;
+      // Only single master prizes can wait here between G clear and E clear.
+      if(data.pending.length && (legacy || !rawStory.flags?.audienceComplete || !(rawStory.arenaWins>=1) ||
+        !data.pending.every(r=>r.master===true && r.count===1 && (
+          r.kind==='fragment' && r.rank<=1 && r.points>=points.dropBand(r.rank,false)[0]*points.unit &&
+            r.points<=points.dropBand(r.rank,false)[1]*points.unit ||
+          r.kind==='weapon' && WEAPONS[r.id].tier===0 && WEAPONS[r.id].perk ||
+          r.kind==='item' && ['salve','tonic','meat','return','greatSalve','steak','groupSalve',
+            'fragmentTuning3','fragmentTuning4','recipeClueLow','recipeAncient'].includes(r.id)
+        ))))return null;
+    }
     if(data.routes.some(record=>!record.tutorial) &&
       !data.routes.some(record=>record.id===TUTORIAL_ID && record.claimed))return null;
     const fragments=JSON.parse(JSON.stringify({...data,routes}));

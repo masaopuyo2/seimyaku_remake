@@ -832,7 +832,8 @@
           try{chosen=ObservationRoutes.chooseDoor(run,game,story,gate);}finally{loading=false;}
           if(!chosen)return;
           say('floor');
-          returnToField(door.name+'の扉から地下2階へ');
+          const notice=DungeonEvents.label(eventSite()?.kind);
+          returnToField(door.name+'の扉から地下2階へ'+(notice?'　'+notice+'を見つけた！':''));
         });
       };
       grid.append(button);
@@ -1101,6 +1102,7 @@
       showFinale(defeated,'victory',()=>{
         const level=CampaignStory.fieldScene(route.id,game.floorNumber,'level');
         if(level)showCampaignScene(level);
+        else if(eventSite())dungeonStairs(game);
         else showStepNotices(floorLabel(game.floorNumber,route)+'に進んだ');
       });
       return;
