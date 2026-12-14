@@ -6,6 +6,8 @@
   const nestBases = {C: .03, B: .025, A: .02};
   const rankMultiplier = [1, .9, .8, .7, .6, .5, .4, .1, .05, 0];
   const sizeMultiplier = [0, 1, .75, .5];
+  const fullnessRate = [0, .25, .15, .10];
+  const fullReason = '満腹のため、これ以上肉を与えられません。';
   const habitats = {323: {dungeon: 13, floor: 4}, 357: {dungeon: 12, floor: 10}};
   const maxRate = .8;
   const defaultRosterCap = 50;
@@ -44,6 +46,7 @@
     const reason = eligibilityError(story, battle, enemy);
     if (reason) return reason;
     if (enemy.hp <= 0 || enemy.fled) return 'すでに戦場を離れた魔物には肉を渡せません。';
+    if (battle.fullBelly?.[enemy.key] === true) return fullReason;
     if (battle.feedRates?.[enemy.key] >= maxRate) return 'この魔物の勧誘率はすでに上限です。';
     return '';
   }
@@ -78,12 +81,20 @@
     return {feed, previousRate, rate, previousLabel: formatRate(previousRate), rateLabel: formatRate(rate)};
   }
 
-  function commitFeed(battle, key, prepared) {
+  function commitFeed(battle, key, prepared, random = () => window.BattleCore.randomDraw(battle)) {
+    const enemy = battle.enemies.find(unit => unit.key === key);
+    const chance = fullnessRate[SPECIES[enemy?.species]?.size];
+    if (!chance || !prepared || battle.outcome || battle.fullBelly?.[key] === true ||
+        !(prepared.feed > (battle.feed?.[key] ?? 0))) return false;
     (battle.feed ??= {})[key] = prepared.feed;
     // The displayed chance must survive a reload or a permanent loss of a
     // same-species ally later in the turn. Unfed enemies retain natural rolls.
     (battle.feedRates ??= {})[key] = prepared.rate;
     battle.preferred = key;
+    // Roll once after crediting this throw, including a throw that reaches 80%.
+    if (random() >= chance) return false;
+    (battle.fullBelly ??= {})[key] = true;
+    return true;
   }
 
   // These receipts describe individuals already in the roster. Reading or
@@ -108,13 +119,15 @@
   }
 
   function normalizeBattle(battle, story) {
-    const food = {}, rates = {};
+    const food = {}, rates = {}, full = {};
     for (const enemy of battle.enemies) {
       const key = enemy.key, feed = battle.feed?.[key], rate = battle.feedRates?.[key];
       if ((!battle.dungeonEvent || allowedSpecies(battle,enemy.species,story)) &&
           Number.isFinite(feed) && feed > 0 && Number.isFinite(rate) && rate > 0 && rate <= maxRate) {
         food[key] = feed;
         rates[key] = rate;
+        if (!battle.outcome && battle.fullBelly?.[key] === true &&
+            allowedSpecies(battle,enemy.species,story)) full[key] = true;
       }
     }
     if (Object.keys(food).length) {
@@ -124,6 +137,8 @@
       delete battle.feed;
       delete battle.feedRates;
     }
+    if (Object.keys(full).length) battle.fullBelly = full;
+    else delete battle.fullBelly;
     if (!Object.hasOwn(food, battle.preferred)) delete battle.preferred;
     if (battle.outcome === 'win') battle.scoutSettled = true;
     else delete battle.scoutSettled;
@@ -174,6 +189,6 @@
     if (battle.log.length > 64) battle.log.shift();
   }
 
-  window.Recruitment = Object.freeze({targetError, prepare, commitFeed, settle, normalizeBattle, formatRate,
+  window.Recruitment = Object.freeze({targetError, fullReason, prepare, commitFeed, settle, normalizeBattle, formatRate,
     pendingJoins, acknowledgeJoin});
 })();

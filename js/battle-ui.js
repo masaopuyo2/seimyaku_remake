@@ -499,7 +499,8 @@ window.BattleUI = (() => {
           const drug=item.kind==='buff' && BattleData.ITEMS[item.id];
           const label=(drug?drug.icon+' ':'')+item.name+' ×'+item.count;
           const details=drug?(drug.all?'味方全員':'味方1体')+'・3ターン\n'+buffSummary[drug.effect]:item.description;
-          const option=actionButton('bfItem',item.id,label,item.reason||details,item.usable);
+          const explanation=meat && item.reason===Recruitment.fullReason ? details : item.reason||details;
+          const option=actionButton('bfItem',item.id,label,explanation,item.usable);
           if(drug){
             option.classList.add('bf-buff-item');
             option.title=item.description;
@@ -531,6 +532,21 @@ window.BattleUI = (() => {
         renderItemList(list,groups,id,false);
       }));
       renderItemList(list,groups,meat?'all':toolCategory,meat);
+      // Still show the credited rates when no more meat can be selected.
+      if(meat && battle.fullBelly){
+        const summary=node('div','bf-fed-summary');
+        for(const enemy of battle.enemies){
+          if(!battle.fullBelly[enemy.key] || enemy.fled || enemy.hp<=0)continue;
+          const row=node('div','');
+          row.append(node('span','',formationName(battle,enemy)),
+            node('b','','満腹 ・ 勧誘率 '+Recruitment.formatRate(battle.feedRates[enemy.key])));
+          summary.append(row);
+        }
+        if(summary.childElementCount){
+          if(!items.some(item=>item.usable))summary.append(node('small','',Recruitment.fullReason));
+          list.prepend(summary);
+        }
+      }
     }
     function showItems(){
       deckHead('使用予約','道具・肉あわせて1ターンに1個',true);
@@ -612,12 +628,15 @@ window.BattleUI = (() => {
       for(const target of team){
         const reason=keys.includes(target.key)?'':
           core.previewItem(story,battle,{id:choice.id,target:target.key}).reason||'この対象には使えません。';
-        const status=target.fled?'逃走':target.hp<=0?'戦闘不能':effectList(target).join('・')||'正常';
+        const full=choice.kind==='meat' && battle.fullBelly?.[target.key]===true;
+        const status=target.fled?'逃走':target.hp<=0?'戦闘不能':
+          full?'満腹 ・ 勧誘率 '+Recruitment.formatRate(battle.feedRates[target.key]):effectList(target).join('・')||'正常';
         const card=window.MenuCards.member({
           speciesId:target.species,name:formationName(battle,target),...views.get(target.key).labels,level:target.lv,
           hp:target.hp,maxHp:target.stats.hp,mp:target.mp,maxMp:target.stats.mp,status,
         },{image:()=>paintSource(target,options.portrait,choice.targetSide==='ally'),selected:reserved?reserved.target===target.key:undefined,reason});
         card.dataset.bfTarget=target.key;
+        if(full)card.classList.add('bf-fed');
         list.append(card);
       }
       panel.append(list);
@@ -977,12 +996,13 @@ window.BattleUI = (() => {
       badge.classList.toggle('bf-long-rate',event.chanceLabel.length>10);
       const prior=event.previousChanceLabel;
       const caption=node('small','','勧誘率'+(prior.length<=7?'　'+prior+' →':'　↑'));
+      if(event.fullBelly)caption.textContent='勧誘率 ・ 満腹';
       const value=node('b','bf-meat-rate',event.chanceLabel);
       const gauge=node('i','bf-meat-gauge');gauge.setAttribute('aria-hidden','true');
       gauge.style.setProperty('--bf-before',clamp(event.previousChance/100,0,1));
       gauge.style.setProperty('--bf-after',clamp(event.chance/100,0,1));
       badge.append(caption,value,gauge);badge.setAttribute('role','status');
-      badge.setAttribute('aria-label',formationName(battle,unit(event.target))+'の勧誘率 '+event.chanceLabel);
+      badge.setAttribute('aria-label',formationName(battle,unit(event.target))+'の勧誘率 '+event.chanceLabel+(event.fullBelly?'　満腹':''));
       field.append(badge);formation.layout();return badge;
     }
     async function feedMeat(locked,preview){
@@ -995,7 +1015,8 @@ window.BattleUI = (() => {
           const response=await send(locked);
           const event=response?.ok&&response.events?.find(e=>e.type==='item'&&e.kind==='meat');
           if(event&&!dead){
-            note(formationName(battle,unit(event.target))+'が'+window.BattleData.ITEMS[preview.id].name+'を受け取った。');
+            note(event.fullBelly ? formationName(battle,unit(event.target))+'はお腹がいっぱいになった！' :
+              formationName(battle,unit(event.target))+'が'+window.BattleData.ITEMS[preview.id].name+'を受け取った。');
             badge=showMeatChance(event);shownAt=performance.now();
           }
           return response;

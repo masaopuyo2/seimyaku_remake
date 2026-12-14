@@ -29,6 +29,11 @@
 }
 
 .bf-item-list .bf-option { min-height: 44px; }
+.bf-fed-summary { grid-column:1/-1;display:grid;gap:3px;padding:6px 9px;border:1px solid #877457;background:#182c2e;border-radius:4px;font-size:13px;line-height:1.4;overflow-wrap:anywhere; }
+.bf-fed-summary>div { display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px; }
+.bf-fed-summary b,.bf-item-targets .bf-fed .mc-status { color:#ffe3a0;font-variant-numeric:tabular-nums; }
+.bf-fed-summary small { color:#efc3a2;font-size:12px; }
+.bf-item-targets .mc-member.bf-fed:disabled { opacity:1;background:#172326;border-color:#655e4b; }
 .bf-item-float.bf-float-buff { color:#ffdf93; }
 .bf-item-list .bf-buff-item { padding-block:4px;gap:2px; }
 .bf-item-list .bf-buff-item small { white-space:pre-line;line-height:1.25; }

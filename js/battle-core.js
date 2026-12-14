@@ -1163,6 +1163,7 @@
   }
 
   function settle(story,battle,random) {
+    if (battle.outcome) delete battle.fullBelly;
     // The optional challenge uses a detached party, like an exhibition match.
     if(battle.shadowChart)return;
     if (battle.kind !== 'arena') syncMembers(story,battle);
@@ -1309,6 +1310,7 @@
       }
       events.push(event);
       logEvent(battle, event.text, event.kind==='blast'?'hit':'good');
+      if (event.kind==='meat' && event.fullBelly) logEvent(battle,event.fullText,'note');
       if(event.kind==='blast' && event.hp===0){
         logEvent(battle,battle.enemies.find(unit=>unit.key===event.target).name+'は倒れた。','danger');
       }
@@ -1366,9 +1368,15 @@
             throwData.turn !== battle.turn || throwData.draft !== reserved) {
           return {ok:false,advanced:false,events,reason:'肉の予約を選び直してください。'};
         }
-        window.Recruitment.commitFeed(battle, throwData.target, throwData.feed);
+        const enemy = battle.enemies.find(unit => unit.key === reserved.target);
+        const current = window.Recruitment.prepare(story,battle,enemy,reserved.id);
+        if (throwData.target !== reserved.target || throwData.event.skill !== reserved.id ||
+            !current || current.feed !== throwData.feed.feed || current.rate !== throwData.feed.rate)
+          return {ok:false,advanced:false,events,reason:'肉の予約を選び直してください。'};
+        const full = window.Recruitment.commitFeed(battle, reserved.target, current);
         preparedThrows.delete(token);
-        preview = {...preview, events:[throwData.event]};
+        const event = full ? {...throwData.event,fullBelly:true,fullText:enemy.name+'はお腹がいっぱいになった！'} : throwData.event;
+        preview = {...preview, events:[event]};
       }
       logEvent(battle, battle.turn + 'ターン目', 'round');
       applyReservedItem(story, battle, preview, events);
@@ -1382,6 +1390,7 @@
     if (command.type==='escape') {
       if (random()<.5) {
         battle.outcome='escape';
+        delete battle.fullBelly;
         const lost=!battle.shadowChart && random()<.2?Math.floor(story.gold/10):0;
         story.gold-=lost;
         const text=lost?'逃げる途中で '+lost.toLocaleString('ja')+' G を落とした。':'無事に逃げ切った。';
@@ -1491,7 +1500,7 @@
     }
     if(restored.campaignInterlude!==true || !phase || restored.outcome || restored.turn!==1)
       delete restored.campaignInterlude;
-    if(restored.streak)return restored;
+    if(restored.streak){delete restored.fullBelly;return restored;}
     window.Recruitment.normalizeBattle(restored, story);
     // Old saves have no draft. An obsolete draft may reference a party member
     // omitted by formation migration; drop just the draft in that case.

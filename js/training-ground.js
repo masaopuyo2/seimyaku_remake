@@ -9,13 +9,18 @@ window.TrainingGround = (() => {
     853:{xp:300,hp:1000}
   };
   const rooms = Object.freeze({
-    standard:{name:'星脈の修練場',fee:1500,min:27,max:36,backgroundId:'route-04',weights:[[841,55],[842,10],[843,35]]},
+    standard:{name:'星脈の修練場',fee:3000,min:27,max:36,backgroundId:'route-04',weights:[[841,45],[842,20],[843,35]]},
     advanced:{name:'真・修練場',fee:5000,min:47,max:57,backgroundId:'route-02',weights:[[841,10],[842,45],[843,5],[852,25],[853,15]]}
   });
   // Every pre-R41 visit, even at wave 1, has already paid for ten rounds.
   // Keep that contract (including the old EXP) until the player leaves.
   const fights=5;
   const total=meta=>meta.rounds===undefined?10:meta.rounds;
+  // The entry receipt fixes both the draw table and the gold Nebula's XP.
+  // Missing revision means the player entered before R41-1, even at wave 1.
+  const legacyStandard=[[841,55],[842,10],[843,35]];
+  const currentStandard=meta=>meta?.key==='standard' && meta.rounds===fights && meta.standardRevision===1;
+  const entry=key=>({key,wave:1,rounds:fights,...(key==='standard'?{standardRevision:1}:{})});
   const B=BattleData.RANKS.indexOf('B');
   const unlocked=(story,key)=>Boolean(story?.flags?.audienceComplete && (key==='standard' ? story.arenaWins>B :
     key==='advanced' && CampaignStory.royalOpen(story)));
@@ -43,12 +48,13 @@ window.TrainingGround = (() => {
     }
     return rows.at(-1)[0];
   }
-  function formation(key,random) {
+  function formation(key,random,meta=entry(key)) {
     const room=rooms[key],monsters=[];
+    const weights=key==='standard' && !currentStandard(meta) ? legacyStandard : room.weights;
     const count=pick([[1,60],[2,30],[3,10]],random);
     let slots=4;
     while(monsters.length<count && slots>0){
-      const species=pick(room.weights.filter(([id])=>Companions.speciesSlots(id)<=slots),random);
+      const species=pick(weights.filter(([id])=>Companions.speciesSlots(id)<=slots),random);
       slots-=Companions.speciesSlots(species);
       monsters.push(species);
     }
@@ -58,11 +64,10 @@ window.TrainingGround = (() => {
         ...(hp ? {hp} : {}),...(defense ? {statMultipliers:{def:defense}} : {}),...(flee ? {fleeRate:flee} : {})};
     });
   }
-  function wave(story,key,index,seed,rounds) {
+  function wave(story,training,seed) {
+    const {key,wave:index}=training;
     const stream={rng:seed>>>0};
-    const monsters=formation(key,()=>BattleCore.randomDraw(stream));
-    const training={key,wave:index};
-    if(rounds!==undefined)training.rounds=rounds;
+    const monsters=formation(key,()=>BattleCore.randomDraw(stream),training);
     return BattleCore.create(story,{kind:'training',name:rooms[key].name+' ・ '+index+'/'+total(training)+'戦',
       training,enemies:monsters},stream.rng);
   }
@@ -71,7 +76,7 @@ window.TrainingGround = (() => {
   }
   function start(story,key,seed) {
     if(!canStart(story,key))return null;
-    const battle=wave(story,key,1,seed,fights);
+    const battle=wave(story,entry(key),seed);
     if(battle)story.gold-=rooms[key].fee;
     return battle;
   }
@@ -79,11 +84,12 @@ window.TrainingGround = (() => {
     return battle.kind==='training' && battle.training.wave<total(battle.training) && ['win','enemy-fled','escape'].includes(battle.outcome);
   }
   function next(story,battle) {
-    return continuing(battle) ? wave(story,battle.training.key,battle.training.wave+1,SessionRandom.take(battle),battle.training.rounds) : null;
+    return continuing(battle) ? wave(story,{...battle.training,wave:battle.training.wave+1},SessionRandom.take(battle)) : null;
   }
   function valid(meta,story,units) {
     const room=Object.hasOwn(rooms,meta?.key)?rooms[meta.key]:null;
     return Boolean(room && available(story,meta.key) && (meta.rounds===undefined || meta.rounds===fights) &&
+      (meta.standardRevision===undefined || currentStandard(meta)) &&
       Number.isInteger(meta.wave) && meta.wave>=1 && meta.wave<=total(meta) &&
       units.length>=1 && units.length<=3 && units.every(unit=>room.weights.some(([id])=>id===unit.species) &&
         unit.lv>=room.min && unit.lv<=room.max));
@@ -91,7 +97,13 @@ window.TrainingGround = (() => {
   function atWorld(world) {
     return world?.area==='town' && FixedMaps.create().rooms[world.roomId]?.key==='trainingCourt';
   }
-  const experience=(units,meta)=>units.reduce((sum,unit)=>sum+(!unit.hp && !unit.fled ? enemies[unit.species].xp : 0),0)
-    * (meta?.rounds===fights?4:1);
+  function experience(units,meta) {
+    const adjusted=currentStandard(meta);
+    const base=units.reduce((sum,unit)=>{
+      if(unit.hp || unit.fled)return sum;
+      return sum+(adjusted && unit.species===842 ? 1250 : enemies[unit.species].xp);
+    },0);
+    return base*(meta?.rounds===fights?4:1);
+  }
   return Object.freeze({rooms,fights,total,unlocked,available,pending,complete,restore,formation,canStart,start,continuing,next,valid,atWorld,experience});
 })();
