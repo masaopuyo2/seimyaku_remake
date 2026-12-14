@@ -352,80 +352,312 @@ window.ClassicMusic = (() => {
   }
 
 
-  const DEEP_FINAL_PASSAGE=phrase(
-    'E4:2 G4 Bb4 B4:2 D5 B4 | C5:3 B4 G4:2 E4 D4 | ' +
-    'F#4 A4 C5:2 E5 D5 C5 A4 | B4:2 D#5 F#5:2 E5 D#5 B4 | ' +
-    'E5:2 G5 F#5 E5:2 B4 G4 | A4 C5 E5:2 G5 E5 D5 C5 | ' +
-    'Bb4 D5 F5:2 E5 D5 C#5 A4 | B4:3 A4 F#4:2 D#4 B3',8);
-  const DEEP_FINAL_PRAYER=phrase(
-    'B5:4 A5:2 G5:2 | E5:3 G5 A5:2 C6:2 | ' +
-    'D6:2 C6 B5 A5:2 F#5:2 | G5:4 E5:2 D5:2 | ' +
-    'E5:3 G5 B5:2 D6:2 | C6:2 B5 A5 E5:2 G5:2 | ' +
-    'F#5:2 G5 A5 C6:2 B5 A5 | G5:3 F#5 D#5:3 B4',8);
-  const DEEP_FINAL_CODA=phrase(
-    'E5 G5 B5:2 E6:2 D6 B5 | C6:2 G5 E5 G5:2 A5 C6 | ' +
-    'D6:2 F6 E6 D6:2 C#6 A5 | B5:3 A5 F#5 D#5 B4:2 | ' +
-    'E5:2 F#5 G5 B5 E6:3 | D6 C6 A5 C6 D6 E6:2 G6 | ' +
-    'F#6:2 E6 D6 C6:2 B5 A5 | B5:2 A5 F#5 D#5:3 B4',8);
-  const DEEP_FINAL_VOICINGS={
-    Em:['E2','B2','E3','G3','D4'],
-    C:['C2','G2','C3','E3','B3'],
-    D:['D2','A2','D3','F#3','C4'],
-    Am:['A1','E2','A2','C3','G3'],
-    F:['F2','C3','F3','A3','Eb4'],
-    B:['B1','F#2','B2','D#3','A3']
-  };
-  const deepSection=(melody,chords,energy,lead,arrangement)=>({
-    melody,chords,energy,lead,arrangement,bars:melody.length
-  });
-  const DEEP_FINAL_TRACK={
-    title:'七つの灯、逆流を越えて',bpm:160,beats:8,echo:.23,wet:.31,
-    sections:[
-      deepSection(DEEP_FINAL_PRAYER.slice(0,4),['Em','C','D','Em'],.68,'choir','opening'),
-      deepSection(DEEP_FINAL_PASSAGE,['Em','C','D','B','Em','Am','F','B'],.98,'brass','drive'),
-      deepSection(DEEP_FINAL_PRAYER,['Em','Am','D','Em','C','Am','F','B'],.74,'flute','quiet'),
-      deepSection(DEEP_FINAL_CODA,['Em','C','F','B','Em','Am','D','B'],1.12,'fiddle','climax'),
-      deepSection(DEEP_FINAL_PASSAGE.slice(4),['Em','Am','F','B'],.91,'brass','drive')
-    ]
-  };
+  // 五つの門、ひとつの灯 / 七つの灯、逆流を越えて
+  // 1 unit = one eighth.  The five attacks at the start return in E minor.
+  const GATE_SCORES = (() => {
+    const chords={
+      Dm:"D2 A2 D3 F3 A3 D4", Bb:"Bb1 F2 D3 F3 Bb3 D4", C:"C2 G2 C3 E3 G3 C4",
+      A:"A1 E2 C#3 E3 A3 C#4", Am:"A1 E2 C3 E3 A3 C4",
+      Gm:"G1 D2 D3 G3 Bb3 D4", F:"F2 C3 F3 A3 C4 F4",
+      DmF:"F2 A2 D3 F3 A3 D4", DmA:"A1 D2 D3 F3 A3 D4",
+      CsE:"E2 G2 C3 E3 G3 C4", GmB:"Bb1 D2 D3 G3 Bb3 D4",
+      Em:"E2 B2 E3 G3 B3 E4", G:"G1 D2 D3 G3 B3 D4",
+      B:"B1 F#2 D#3 F#3 B3 D#4", Bm:"B1 F#2 D3 F#3 B3 D4",
+      D:"D2 A2 D3 F#3 A3 D4", DsF:"F#2 A2 D3 F#3 A3 D4",
+      CsG:"G1 C2 E3 G3 C4 E4", EmG:"G2 B2 E3 G3 B3 E4",
+      EmB:"B1 E2 E3 G3 B3 E4", AmC:"C2 E2 C3 E3 A3 C4"
+    };
+    for(const id of Object.keys(chords))chords[id]=chords[id].split(' ').map(midi);
+    const gate=[],light=[];
+    // Each line describes an eight-bar phrase, its scoring and its breath points.
+    function eight(rows,style,voice,level,harmony,part,reply={}){
+      const line=phrase(part,8),names=harmony.split(' ');
+      if(line.length!==8 || names.length!==8)throw Error('Eight bars expected');
+      const voices=voice.split(' ');
+      line.forEach((notes,i)=>{
+        if(!chords[names[i]])throw Error(names[i]);
+        const ans=reply[i],echo=ans?phrase(ans.slice(ans.indexOf(' ')+1),8)[0]:[];
+        rows.push({style,voice:voices[Math.floor(i*voices.length/8)],chord:names[i],notes,
+          reply:ans?.split(' ')[0],echo,level:level[i],i});
+      });
+    }
+    // I. Five-note signal. The rests leave space for the low string response.
+    eight(gate,'call','gateHorn gateBow',[1,.91,.94,.94,.98,.93,.93,1],
+      'Dm Bb Gm A Dm C Bb A',
+      'D4 A4 D5:3 C5 A4:2 | Bb4:3 A4 F4:2 D4 F4 | G4:2 Bb4 D5 C5:2 Bb4 G4 | A4:3 - E4 A4 C#5 A4 | '+
+      'D5:2 A4 D5 F5:2 E5 D5 | E5:3 D5 C5:2 G4 A4 | Bb4:2 D5 C5 Bb4:2 F4 D4 | E4 A4 C#5:2 A4:2 - A4',
+      {0:'gateCello -:4 D3 A3 F3:2',1:'gateCello -:4 Bb3:2 F3 D3',3:'gateBow -:2 A3 C#4 E4:2 -:2',
+       5:'gateHorn -:3 G3 C4:2 E4:2',7:'gateHorn -:4 E4:2 C#4 E4'});
+    eight(gate,'ride','gateBow gateReed',[1,.96,.95,.91,.98,.98,1,1.03],
+      'Dm Bb F C Gm DmF Gm A',
+      'D4 A4 D5:3 C5 A4:2 | Bb4:2 F4 Bb4 D5:3 - | C5 A4 F4 A4 C5:2 D5 C5 | G4:3 E4 C4:2 - E4 | '+
+      'G4 Bb4 D5:2 G5:2 F5 D5 | F5:3 E5 D5:2 A4 F4 | G4:2 D5 C5 Bb4 A4 G4 F4 | E4:2 C#4 E4 A4:3 -',
+      {0:'gateReed -:4 F4:2 D4:2',1:'gateReed F4:2 -:2 F4 G4 A4 Bb4',2:'gateHorn A3:4 F3:2 A3:2',
+       3:'gateHorn -:4 G3 C4 E4 G4',4:'gateBow -:2 Bb3 D4 G4:2 -:2',6:'gateCello Bb3:3 D4 G3:4',7:'gateHorn -:4 A3 C#4 E4 C#4'});
+    // II. The guard plays in a lower register. The wind answers from above.
+    eight(gate,'duel','gateCello gateHorn gateCello gateHorn',[.94,.91,.94,.95,.92,.93,.94,1],
+      'Dm Dm C A Bb F Gm A',
+      'D3:1.5 A3:0.5 D4:2 - A3 F3 A3 | D4:3 C4 A3:2 -:2 | C4:1.5 G4:0.5 C5:2 - G4 E4 G4 | A4:3 G4 E4:2 C#4 A3 | '+
+      'Bb3 D4 F4:2 D4:2 F3 Bb3 | C4 F4:2 C4 D4 C4 A3:2 | Bb3 D4 G4:2 A4 Bb4 A4 G4 | E4:3 C#4 A3:2 -:2',
+      {0:'gateReed -:4 A4:2 D5:2',1:'gateReed -:4 F5 E5 D5 A4',2:'gateBow -:4 G3:2 C4:2',
+       3:'gateBow -:5 A4 C#5 E5',4:'flute -:4 F5:2 D5:2',5:'flute -:4 A4:2 C5 A4',
+       6:'gateCello G3:3 D4 Bb3:2 D4:2',7:'gateReed -:4 E5 D5 C#5 A4'});
+    eight(gate,'lift','gateReed gateBow',[.95,.93,.94,.96,1,.97,.99,.91],
+      'F C Dm Am Bb C Dm A',
+      'A4:2 C5 F5 E5:2 D5 C5 | E5:2 D5 C5 G4:3 C5 | F5:2 E5 D5 A4:2 C5 D5 | E5:3 C5 A4:3 - | '+
+      'F4 Bb4 D5:2 F5:2 - D5 | E5:2 G4 C5 E5:2 G5 E5 | F5:2 E5 D5 A4:2 D5 F5 | E5:2 C#5 A4 E4:2 -:2',
+      {0:'gateHorn F4:4 A3:2 C4:2',1:'gateHorn G3:4 C4:2 E4:2',2:'gateHorn D4:3 A3 F3:2 A3:2',
+       3:'gateHorn -:4 E4:2 C4 E4',4:'gateReed -:4 D5:3 Bb4',5:'gateReed -:4 C5:2 E5 C5',
+       6:'gateReed D5:2 C5 A4 F4:4',7:'harp -:5 A3 C#4 E4'});
+    // III. 星路に残る風 — the dungeon's 6/8 theme walks in four here.
+    eight(gate,'wind','flute',[.77,.72,.78,.75,.79,.8,.84,.87],
+      'Dm Bb C Am Dm Bb Gm A',
+      'A4:3 D5 E5 F5 E5:2 | D5:4 -:2 A4 Bb4 | C5:2 E5 G5:2 F5 E5:2 | E5:3 D5 C5:2 - A4 | '+
+      'A4:2 D5 E5 F5:2 E5 C5 | D5:3 F5 D5:2 Bb4 F4 | G4:2 Bb4 D5 C5 Bb4 A4 G4 | A4:3 E4 C#4:2 E4 A4',
+      {0:'harp -:4 A3:2 D4:2',1:'gateCello -:2 F3 Bb3 D4:2 F4:2',2:'gateCello E3:4 G3:3 -',
+       3:'gateCello A3:2 C4:2 E4:2 C4 A3',4:'gateBow F4:2 -:2 A4:4',5:'gateBow Bb3 D4 F4:2 Bb4:3 -',
+       6:'gateBow D4:3 F4 G4:2 D4:2',7:'gateBow E4:2 A3:2 A3:2 -:2'});
+    eight(gate,'climb','gateBow gateHorn',[.82,.86,.89,.91,.94,.99,1,1.04],
+      'Gm DmF CsE Dm Bb Gm A A',
+      'D4:2 G4 A4 Bb4:3 A4 | F4:2 A4 D5 C5:2 A4 F4 | G4:2 C5 E5 G5:2 E5 C5 | D5:3 F5 A4:2 -:2 | '+
+      'D4:2 F4 Bb4 D5:2 C5 Bb4 | G4:2 Bb4 D5 G5:2 F5 D5 | E5:2 C#5 A4 E5:2 C#5 A4 | E4 A4 C#5 E5 A4:2 -:2',
+      {0:'harp -:4 D4 G4 D4 Bb3',1:'harp -:4 A3 D4 F4 D4',2:'flute E4:2 -:2 C5:2 G4:2',
+       3:'flute -:4 F4 A4 D5 A4',4:'gateBow -:4 F4:2 D4:2',5:'gateBow -:4 Bb4:2 G4:2',
+       6:'gateBow A4:2 E4:2 A4:2 E4:2',7:'gateBow A3 C#4 E4 A4 C#5:2 -:2'});
+    // IV. Horn and fiddle share the signal, then turn to the falling prayer.
+    eight(gate,'crown','gateHorn gateBow',[1.06,1,1,1,1.07,1,1,1],
+      'Dm Bb Gm A Dm F Gm A',
+      'D4 A4 D5:3 C5 A4:2 | Bb4:3 A4 F4:2 D4 F4 | G4:2 Bb4 D5 G5:2 F5 D5 | E5:3 C#5 A4:2 - A4 | '+
+      'D5 A4 D5:2 F5:2 E5 D5 | C5 A4 C5:2 F5:2 E5 C5 | D5:2 G5 F5 D5 C5 Bb4 G4 | A4 E5 C#5:2 A4:2 C#5 E5',
+      {0:'gateReed -:2 F5:3 E5 D5:2',1:'gateReed D5:2 -:2 Bb4 A4 F4 D4',2:'gateReed -:2 G4 Bb4 D5:2 Bb4 G4',
+       3:'gateReed C#5:3 A4 E4:2 A4 E4',4:'gateHorn F4:2 A4:2 D5:2 C5 A4',5:'gateHorn A4:2 F4:2 C5:2 A4 F4',
+       6:'gateHorn Bb4:2 D5 D5 Bb4 A4 G4 D4',7:'gateHorn E4:2 A4:2 E4:2 A4 C#5'});
+    eight(gate,'turn','gateReed gateHorn',[.99,.94,.92,.91,.95,.98,1,1.02],
+      'Dm Bb C F Gm DmA A A',
+      'A4:4 G4:2 F4:2 | D4:3 F4 G4:2 Bb4:2 | C5:2 Bb4 A4 G4:2 E4:2 | F4:3 A4 C5:2 - A4 | '+
+      'Bb4:2 G4 Bb4 D5:2 C5 Bb4 | A4 F4 A4 D5 F5:2 E5 D5 | E5:2 C#5 A4 E4:2 C#4 E4 | A4:3 - E4 C#4 A3:2',
+      {0:'gateBow -:2 D4:2 A3:2 D4:2',1:'gateBow Bb3:4 F4:2 D4:2',2:'gateBow E4:2 -:2 C4:2 G3:2',
+       3:'gateBow A3:4 - C4 F4 C4',4:'gateCello G3 D4 Bb3:2 G3:2 D4:2',5:'gateCello F3:2 A3:2 D4:2 A3:2',
+       6:'gateBow A4:2 E4 C#4 A3:4',7:'gateBow -:4 A4:2 G4 E4'});
+    // V. The last light: keep the old descending prayer, now below the treble ceiling.
+    eight(light,'oath','gateHorn gateBow',[.96,.89,.91,.91,.93,.95,.98,1],
+      'Em C D Em EmG Am D B',
+      'B4:4 A4:2 G4:2 | E4:3 G4 A4:2 C5:2 | D5:2 C5 B4 A4:2 F#4:2 | G4:4 E4:2 D4:2 | '+
+      'E4:3 G4 B4:2 D5:2 | C5:2 B4 A4 E4:2 G4:2 | F#4:2 G4 A4 C5:2 B4 A4 | F#4:3 A4 D#4:3 B3',
+      {0:'gateCello E3 B3 E4:2 -:2 B3 G3',1:'gateCello C3 G3 C4:2 -:2 G3 E3',2:'gateCello D3 A3 D4:2 - A3 F#3 A3',
+       3:'gateCello -:2 B3 G3 E3:3 -',4:'gateReed -:2 B4:2 G4:2 B4:2',5:'gateReed -:4 A4:2 C5:2',
+       6:'gateReed A4:2 B4 C5 D5:2 G5 F#5',7:'gateHorn B3:2 D#4 F#4 B3:2 -:2'});
+    eight(light,'forge','gateHorn',[1,.97,.94,.98,1,.97,.97,1],
+      'Em C D B Em Am D B',
+      'E4:2 G4 A4 B4:2 D5 B4 | C5:3 B4 G4:2 E4 D4 | F#4 A4 C5:2 E5 D5 C5 A4 | B4:2 D#5 F#5:2 E5 D#5 B4 | '+
+      'E5:2 G5 F#5 E5:2 B4 G4 | A4 C5 E5:2 G5 E5 D5 C5 | A4 D5 F#5:2 E5 D5 C5 A4 | B4:3 A4 F#4:2 D#4 B3',
+      {0:'gateBow -:4 G4:2 F#4 G4',1:'gateBow -:4 E4:2 C4 G3',2:'gateBow -:4 A4:2 F#4 D4',3:'gateCello B3:2 F#3:2 D#3:2 F#3:2',
+       4:'gateCello G3:2 B3 E4 B3:2 G3 E3',5:'gateCello C4:2 A3:2 E3:2 -:2',6:'gateCello D4:2 A3:2 F#3:2 A3:2',7:'gateBow -:4 B4 A4 F#4 D#4'});
+    // VI. Falling bass, an upward canon, then the violin takes the old coda.
+    eight(light,'torrent','gateBow gateReed',[1,.99,.94,.92,.99,.97,1,.98],
+      'Em D C B EmG DsF Em B',
+      'E4 B4 G4 B4 E5:2 B4 E5 | D5 A4 F#4 A4 D5:2 A4 D5 | C5 G4 E4 G4 C5:2 B4 G4 | F#4:2 B3 D#4 F#4 A4 B4:2 | '+
+      'G4:3 B4 E5 B4 G4 E4 | F#4:3 A4 D5 A4 F#4 D4 | E4 G4 B4:2 E5:2 D5 B4 | D#5:3 B4 F#4:2 -:2',
+      {0:'gateHorn E3:2 B3:2 E4:3 -',1:'gateHorn D3:2 A3:2 D4:3 -',2:'gateHorn C3:2 G3:2 C4:3 -',3:'gateHorn B3:4 -:2 D#4 F#4',
+       4:'gateBow -:3 E4 G4:2 B4:2',5:'gateBow -:3 D4 F#4:2 A4:2',6:'gateHorn G3:2 B3:2 G4:2 E4:2',7:'gateHorn B3:3 - B3 D#4 F#4 B4'});
+    eight(light,'crest','gateBow gateHorn',[1.02,.97,.98,.98,1,.99,.97,.91],
+      'Em C D B Em Am D B',
+      'E4 G4 B4:2 E5:2 D5 B4 | C5:2 G4 E4 G4:2 A4 C5 | D5:2 F#5 E5 D5:2 C5 A4 | B4:3 A4 F#4 D#4 B3:2 | '+
+      'E4:2 F#4 G4 B4 E5:3 | D5 C5 A4 C5 D5 E5:2 G5 | F#5:2 E5 D5 C5:2 B4 A4 | B4:2 A4 F#4 D#4:2 -:2',
+      {0:'gateHorn -:2 G4:2 B4:2 -:2',1:'gateHorn E4:2 -:2 C4:2 E4 G4',2:'gateHorn A4:2 D5 C5 A4:2 F#4 D4',
+       3:'gateReed -:4 D#5 B4 A4 F#4',4:'gateBow G3:2 B3:2 G4:2 B4:2',5:'gateBow A4:2 E4:2 A4:2 C5:2',
+       6:'gateBow D5:2 C5 A4 F#4:2 D4:2',7:'harp -:4 F#3 B3 D#4 F#4'});
+    // VII. Quiet prayer. A line of seven bell strikes over the first seven bars.
+    eight(light,'prayer','flute',[.75,.72,.71,.72,.73,.77,.82,.88],
+      'Em Am D Em G Am D B',
+      'B4:4 A4:2 G4:2 | E4:3 G4 A4:2 C5:2 | D5:2 C5 B4 A4:2 F#4:2 | G4:4 E4:2 -:2 | '+
+      'E4:3 G4 B4:2 D5:2 | C5:2 B4 A4 E4:2 G4:2 | F#4:2 G4 A4 C5:2 B4 A4 | F#4:3 D#4 B3:2 - B3',
+      {1:'gateCello -:4 C4:2 A3:2',3:'gateCello -:4 B3 G3 E3 B3',
+       5:'gateCello A3:2 -:2 C4:2 A3:2',6:'gateCello D3 A3 D4:2 A3:2 F#3 A3',7:'gateBow -:4 D#4 F#4 A4 B4'});
+    eight(light,'climb','gateHorn gateBow',[.91,.9,.91,.96,.97,1,1,1.04],
+      'Em C Am B Em D C B',
+      'E4 B4 E5:3 D5 B4:2 | C5:3 B4 G4:2 E4 G4 | A4:2 C5 E5 D5:2 C5 A4 | B4:3 - F#4 B4 D#5 B4 | '+
+      'E5:2 B4 E5 G5:2 F#5 E5 | F#5:3 E5 D5:2 A4 B4 | C5:2 E5 D5 C5:2 G4 E4 | F#4 B4 D#5:2 B4:2 -:2',
+      {0:'gateCello E3:2 B3:2 G3:2 E3:2',1:'gateCello G3:2 -:2 C4:2 G3 E3',2:'gateReed -:4 E4:2 A4:2',
+       3:'gateReed -:4 D#4 F#4 B4 F#4',4:'gateHorn G4:2 -:2 B4:2 A4 G4',5:'gateHorn A4:2 F#4 D4 F#4:2 D4:2',
+       6:'gateHorn G4:2 C5 B4 G4:2 E4 C4',7:'gateHorn D#4 F#4 B4:2 F#4:2 -:2'});
+    // VIII. Return. Low subject and high answer exchange places.
+    eight(light,'crown','gateBow gateHorn',[1.06,1,1,1.02,1.05,1,1.02,1],
+      'Em C D B Em Am D B',
+      'E4:2 G4 A4 B4:2 D5 B4 | C5:3 B4 G4:2 E4 D4 | F#4 A4 D5:2 F#5 E5 D5 A4 | B4:2 D#5 F#5:2 E5 D#5 B4 | '+
+      'E5:2 G5 F#5 E5:2 B4 G4 | A4 C5 E5:2 G5 E5 D5 C5 | D5:2 A4 D5 F#5:2 E5 D5 | B4:2 A4 F#4 D#4:3 B3',
+      {0:'gateHorn B3:4 G4:2 F#4 G4',1:'gateHorn E4:3 D4 C4:2 -:2',2:'gateHorn D4:2 F#4:2 A4:2 F#4 D4',
+       3:'gateHorn F#4:2 B4 D#5:2 B4 F#4 D#4',4:'gateBow B4:2 E5 D5 B4:2 G4 E4',5:'gateBow E4 A4 C5:2 E5 C5 B4 A4',
+       6:'gateBow A4:2 F#4 A4 D5:2 C5 A4',7:'gateBow -:4 F#4 A4 B4 D#5'});
+    eight(light,'turn','gateReed gateHorn',[1,.96,.99,.94,1,1,.97,.98],
+      'C D Bm Em Am EmB B B',
+      'E5:4 D5:2 C5:2 | D5:3 E5 F#5:2 A4:2 | B4:2 F#4 B4 D5:2 A4 B4 | G4:3 B4 E5:2 D5 B4 | '+
+      'C5:2 B4 A4 E4:2 A4 C5 | B4 G4 E4 G4 B4:2 E5:2 | D#5:2 F#5 E5 D#5:2 B4 A4 | F#4:3 D#4 B3:2 -:2',
+      {0:'gateBow G4:2 E4 G4 B4:2 G4:2',1:'gateBow A4:3 G4 A4:2 F#4:2',2:'gateCello D4:4 F#3:2 B3:2',
+       3:'gateCello -:4 E3 G3 B3 E4',4:'gateBow A4:2 G4 E4 C4:2 E4 A4',5:'gateBow G4 E4 B3 E4 G4:2 B4:2',
+       6:'gateBow F#4:2 B4 A4 F#4:2 D#4 B3',7:'gateReed -:4 F#4 A4 B4 D#5'});
 
-  function deepFinalBar(section,index) {
-    const [root,fifth,tonic,third,color]=DEEP_FINAL_VOICINGS[section.chords[index]].map(midi);
-    const opening=section.arrangement==='opening';
-    const quiet=section.arrangement==='quiet';
-    const climax=section.arrangement==='climax';
-    const events=[];
-    const note=(voice,pitch,step,duration,gain)=>
-      events.push({voice,pitch,step,duration,gain:gain*section.energy});
-    for(const {pitch,position,duration} of section.melody[index]){
-      if(pitch===null)continue;
-      note(section.lead,pitch,position,duration*.94,.16);
-      if(climax && duration>=2)note('brass',pitch-12,position+.04,duration*.84,.08);
+    // Hand-played accents. Durations below will always stop within the bar.
+    function orchestrate(row,n,rows,isLast){
+      const {style,voice,level,chord,notes,reply,echo,i}=row;
+      const [r,f,a,b,c,d]=chords[chord];
+      const other=rows[(n+1)%rows.length];
+      const out=[];
+      const fz=style==='crown'||style==='crest', thin=style==='wind'||style==='prayer',
+            climb=style==='climb',playoff=style==='duel',dramatic=style==='oath',
+            rim=style==='torrent'||style==='forge',turn=style==='turn',
+            cut=(n===47||n===31);
+      const note=(v,p,s,t,g)=>{
+        if(s>=8||t<=0||g<=0)return;
+        const stop=cut?6.28:7.99;
+        if(s>=stop)return;
+        out.push({voice:v,pitch:p,step:s,duration:Math.min(t,stop-s),gain:g*level*.814});
+      };
+      const hit=(instrument,s,v)=>note(instrument,0,s,.34,v);
+      const active=(at,len)=>notes.filter(q=>q.pitch&&q.position<at+len-.02&&q.position+q.duration>at+.02);
+      // Avoid a held top voice sitting a semitone away from a melodic arrival.
+      function cushion(v,p,s,t,g){
+        for(const q of active(s,t)){
+          const dt=Math.abs(p-q.pitch),pc=dt%12;
+          if((pc===1||pc===11)&&q.duration>=1.49) {
+            if(q.position-s>.84)t=Math.min(t,q.position-s-.15);else return;
+          } else if(dt<2){g*=.57}
+        }
+        note(v,p,s,t,g);
+      }
+      // Woodwind highs ease back. Bows are lightly articulated at eighth-note speed.
+      const levelMap={gateBow:.145,gateHorn:.162,gateReed:.156,flute:.173,gateCello:.166,harp:.124};
+      for(const q of notes){
+        const {pitch:p,position:s,duration:t}=q;
+        if(!p)continue;
+        const att=(s===0?1.08:s===4?1.035:s%2===1?.936:.98)*(p>=78?.87:p>=74?.95:1);
+        const l=(t>=2?.947:.815)*t;
+        note(voice,p,s,l,levelMap[voice]*att);
+        if((fz||dramatic||style==='call') && t>=2 && p>=67)
+          note('strings',p-12,s+.035,t*.84,.033);
+        if(((i<2&&style==='call')||fz||climb&&i>5)&&s%2===0)
+          note('harp',p,s+.008,.84,.037);
+      }
+      for(const q of echo){
+        if(!q.pitch)continue;
+        const vol=reply==='harp'?.073:reply==='gateReed'||reply==='flute'?.066:reply==='gateCello'?.092:.077;
+        const dt=q.position+.026,t=q.duration*.86;
+        const clash=active(dt,t).some(k=>[1,11].includes(Math.abs(k.pitch-q.pitch)%12));
+        if(!clash)note(reply,q.pitch,dt,t,vol*(q.pitch>74?.87:1));
+      }
+      const strong=(i===7||i===3),dark=dramatic||isLast&&style==='prayer';
+      const bed=thin?.052:playoff?.024:fz?.045:.037;
+      cushion(dark?'choir':'strings',b,.04,7.47,bed);
+      if(!playoff||!(i%2))cushion('strings',c,.065,7.3,bed*.92);
+      if(dramatic||thin||fz||n===0||n===63)cushion(dark?'strings':'choir',a,.02,7.57,bed*.84);
+      if(dark||thin||n===63)note('drone',r+(r<33?12:0),0,7.46,.04);
+      // The low basset line moves in contrary motion under the long melodies.
+      const oct=r+12;
+      const pick=other.chord!==chord&&Math.abs(chords[other.chord][0]-r)<=5?oct:f;
+      const bass=thin&&i<6?[[0,r,3.6,1],[4,f,1.8,.74],[6,oct,1.5,.61]]:
+        dramatic||climb&&i<3?[[0,r,2.5,1],[3,oct,.75,.62],[4,f,1.54,.8],[6,r,1.52,.91]]:
+        playoff?[[0,r,1.29,1],[1.5,f,.39,.71],[2,oct,1.37,.8],[4,r,1.46,.91],[6,f,1.4,.79]]:
+        rim?[[0,r,1.55,1],[2,oct,.75,.74],[3,r,.82,.67],[4,f,1.33,.85],[5.5,oct,.4,.55],[6,r,.81,.88],[7,f,.74,.64]]:
+        turn&&i===7?[[0,r,2.56,1],[3,f,.68,.71],[4,oct,1.4,.94],[6,f,1.47,.75]]:
+        (i%2===0&& !fz)?[[0,r,1.72,1],[2,f,.8,.66],[3,oct,1.69,.88],[5,f,.76,.68],[6,r,1.62,.85]]:
+        [[0,r,1.32,1],[1.5,oct,.41,.59],[2,f,.86,.72],[3,r,.73,.68],[4,oct,1.4,.87],[6,f,.76,.78],[7,pick,.76,.71]];
+      for(const [s,p,t,g] of bass){
+        const strength=thin?.93:1;
+        note('bass',p,s,t,.165*g*strength);
+        if((s===0||s===4||s===6||fz)&&voice!=='gateCello')
+          note('gateLow',p<39?p+12:p,s+.01,t*.86,.047*g*strength);
+      }
+      // Two interlocking accompaniment gestures. The melody owns the upper register.
+      const vol=thin?.099:playoff?.057:.067;
+      if(thin){
+        const roll=i%2===0?[a,c,d,b+12,c,d,b+12,d]:[a,b,c,d,c,b,d,c];
+        const rests=(style==='prayer'? [2,6] :[3,7]);
+        roll.forEach((p,k)=>{if(!rests.includes(k))cushion('harp',p,k+(k%2?.024:0),1.65,vol*(k%2?.74:.89))});
+        if(style==='prayer'&&i!==7)
+          note('bell',['E5','E5','D5','B4','G5','E5','A5'].map(midi)[i],.017,2.38,.044);
+      }else if(dramatic){
+        for(const [s,p] of [[0,a],[.5,c],[1,d],[3,b],[4,c],[6,a],[7,c]])
+          cushion('harp',p,s+.03,1.23,vol*(s%2===1?.84:1));
+        if(i===0||i===4)note('bell',i?midi('E5'):midi('B4'),.01,2.23,.049);
+      }else if(playoff){
+        for(const s of [1,3,5,7])cushion('guitar',s===3||s===7?d:c,s+.026,.75,.068);
+        for(const s of [2,6])cushion('gatePluck',b,s+.022,.69,.081);
+      }else{
+        const line=i%2 ?[a,c,b,d,c,b,d,c]:[a,b,c,a,d,c,b,c];
+        for(let k=0;k<8;k++){
+          if((!fz&&!rim&&k%4===0)||(climb&&i<3&&k%2===0))continue;
+          const p=line[k];
+          cushion(k%2?'gatePluck':'guitar',p,k+(k%2?.019:.006),k%2?.73:1.02,
+            vol*(k%2?.97:.78));
+        }
+        if(rim||fz||climb&&i>=4||turn&&i<4){
+          for(const s of fz?[0,3,4.5,6]:[0,3,6])
+            cushion('gateLow',s===3?b:a,s+.015,.59,.056);
+        }
+        if(i%4===1||i%4===3)for(const [s,p] of [[5,a],[5.5,b],[6,c],[7,d]])
+          cushion('harp',p,s+.015,1.08,.051);
+      }
+      // Pulse and fills. Only a single beat is allowed to fall away at the two turns.
+      if((n===0||n===48||n===24||n===8||n===40)&&!thin)hit('cymbal',0,n===48?.082:.056);
+      if(n===0||n===48)hit('taiko',0,.143);
+      if(thin&&i<6){
+        if(i%2===0)hit('bodhran',0,.103);
+        if(i>=2)hit('bodhranTap',6,.047);
+        if(i>=4)hit('bodhran',3,.079);
+        return out;
+      }
+      const w=thin?.64:climb&&i<3?.77:fz?1.04:dramatic?.89:1;
+      const down=dramatic?[0,3,6]:playoff?[0,1.5,4]:rim&&i%2===0?[0,3,4,6.5]:
+        fz?[0,1.5,3,4,5.5]:turn&&i===7?[0,3,4]:i%2?[0,3.5,4,7]:[0,3,6];
+      for(const s of down){
+        const g=(s===0?1:s===4?.92:s%1?.53:.73)*w;
+        hit('bodhran',s,.14*g);
+        if(s===0||s===4)hit('kick',s,.076*g);
+      }
+      if(dramatic||isLast&&rim||climb&&i>=4){
+        hit('taiko',3,.107*w);if(!strong)hit('taiko',6,.112*w);
+      }
+      for(const s of dramatic||turn&&i===7?[4]:[2,6]){
+        hit('bodhranTap',s,.084*w);
+        if(!playoff||i%2)hit('snare',s,(isLast?.061:.053)*w);
+      }
+      const shift=dramatic||climb&&i<3||playoff;
+      for(let s=shift?1:0;s<8;s+=shift?2:1)
+        hit('shaker',s+.015,(s%2?.022:.013)*w);
+      if(i%4===1)hit('bodhranTap',5.5,.042*w);
+      if(strong){
+        if(cut){
+          for(const s of [4,4.5,5,5.5,6])hit('bodhranTap',s,(s%1?.063:.088)*w);
+          hit('taiko',6,.143*w);
+        }else if(i===7){
+          for(const s of [5.5,6.5,7,7.5])hit('bodhranTap',s,(s%1?.057:.083)*w);
+          hit('snare',7,.054*w);hit('bodhran',7.5,.073*w);
+        }else{
+          hit('bodhranTap',6.5,.049*w);hit('bodhran',7,.085*w);
+        }
+      }
+      return out;
     }
-    note('choir',third+12,.12,7.35,.08);
-    note('strings',color+12,.35,7.2,.065);
-    note('drone',root,0,7.65,.08);
-    if(opening || quiet){
-      note('harp',tonic+24,0,2.4,.075);
-      note('harp',fifth+24,3,1.9,.064);
-      note('harp',color+24,6,1.4,.06);
-      if(index%4===0)note('ritualGong',0,0,6,.19);
-    }else{
-      for(const [step,pitch,span] of [
-        [0,root,1.84],[2,fifth,.78],[3,tonic,1.7],[5,root,.62],
-        [6,fifth,1.15],[7,root,.62]
-      ])note('guitar',pitch+12,step,span,.12);
-      for(const [step,level] of [[0,.34],[3,.21],[6,.27]])note('taiko',0,step,1.05,level);
-      for(const step of climax?[1.5,4.5,5.5,7.5]:[2.5,5.5,7.5])
-        note('taikoRim',0,step,.39,.12);
-      if(climax)note('harp',fifth+36,6.35,1.12,.075);
-      if(index%4===3)note('cymbal',0,6.4,1.95,.10);
+    function make(rows,title,bpm,wet,isLast){
+      if(rows.length!==64)throw Error('Missing phrase');
+      const sections=[];
+      rows.forEach((row,num)=>{
+        if(num%8===0)sections.push({bars:8,arrangement:row.style,energy:1});
+        row.events=orchestrate(row,num,rows,isLast);
+      });
+      return {title,bpm,beats:8,echo:45/bpm,wet,sections,scoreBar(n){
+        n=((n%rows.length)+rows.length)%rows.length;
+        const row=rows[n];
+        return {events:row.events,energy:row.level,section:Math.floor(n/8),index:n%8};
+      }};
     }
-    return events;
-  }
+    return {fiveGates:make(gate,'五つの門、ひとつの灯',150,.181,false),
+      sevenLights:make(light,'七つの灯、逆流を越えて',160,.207,true)};
+  })();
 
   const MUSIC = {
-    deepFinal: DEEP_FINAL_TRACK,
+    fiveGates: GATE_SCORES.fiveGates,
+    sevenLights: GATE_SCORES.sevenLights,
     finalBoss: FINAL_BOSS_TRACK,
     town: {
       title: '灯台街のワルツ', bpm: 90, beats: 6, echo: .32, wet: .20,
@@ -616,10 +848,7 @@ window.ClassicMusic = (() => {
       index -= row.bars;
       return false;
     });
-    if (id === 'deepFinal') {
-      return {events:deepFinalBar(section,index),energy:section.energy,
-        section:track.sections.indexOf(section),index};
-    }
+    if (id === 'sevenLights' || id === 'fiveGates') return track.scoreBar(bar);
     if (id === 'finalBoss') {
       const { energy } = section;
       return { events: finalBossBar(section, index, energy), energy, section: track.sections.indexOf(section), index };
@@ -756,6 +985,13 @@ window.ClassicMusic = (() => {
   }
 
   const INSTRUMENTS = {
+    // New colours used only by the two final dungeon themes.
+    gateHorn:{harmonics:[1,.49,.285,.155,.08,.076,.04,.025,.012],attack:.025,release:.124,cutoff:3020,pan:-.052,vibrato:2.25,chorus:3},
+    gateBow:{harmonics:[1,.5,.365,.22,.17,.115,.064,.055,.035,.02],attack:.034,release:.115,cutoff:3040,pan:.096,vibrato:5,chorus:5},
+    gateReed:{harmonics:[1,.206,.365,.12,.095,.04,.036,.028],attack:.024,release:.146,cutoff:3190,pan:-.133,vibrato:5,breath:.015},
+    gateCello:{harmonics:[1,.524,.36,.29,.135,.104,.07,.058,.043,.03,.02],attack:.026,release:.126,cutoff:2280,pan:.087,vibrato:4,chorus:4},
+    gateLow:{harmonics:[1,.56,.34,.24,.16,.093,.08,.06,.037],attack:.016,release:.09,cutoff:1530,pan:-.113},
+    gatePluck:{harmonics:[1,.45,.24,.23,.123,.08,.052,.034,.019],attack:.006,release:.112,cutoff:3050,pan:.31,pluck:true},
     flute: { harmonics: [1, .24, .13, .06, .025], attack: .050, release: .15, cutoff: 3700, pan: -.16, vibrato: 6, breath: true },
     pipe: { harmonics: [1, .48, .30, .17, .11, .065, .035], attack: .045, release: .16, cutoff: 2850, pan: -.12, vibrato: 5, chorus: 3 },
     drone: { harmonics: [1, .25, .12, .06], attack: .18, release: .28, cutoff: 1100, pan: .03, vibrato: 2, chorus: 2 },

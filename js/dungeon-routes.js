@@ -64,7 +64,7 @@ window.StarCaveData = (() => {
     const enemy=(entry,lv,hp,scale)=>({species:entry.id,lv,hp,scale,moves:entry.moves,tactic:entry.tactic});
     return {
       phaseId:'star-cave-'+floor,routeId,sourceId,floor,title,approach,victory,
-      ...scenery(floor),
+      ...scenery(floor),music:'sevenLights',
       enemies:[
         {...enemy(head,lv,midHp[index],1.20+depth*.022),mpMultiplier:2},
         ...escorts.map(entry=>enemy(entry,lv-2,9000+1000*depth,1.09))

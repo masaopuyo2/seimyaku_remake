@@ -2,7 +2,7 @@
 window.AdventureMusic = (() => {
   'use strict';
 
-  const ids = new Set(['town','dungeon','deepDungeon','fragment','battle','boss','arena','royal','finalBoss','deepFinal','amaterasu']);
+  const ids = new Set(['town','dungeon','deepDungeon','fragment','battle','boss','arena','royal','finalBoss','fiveGates','sevenLights','amaterasu']);
   const ambience = new Set(['town','dungeon','deepDungeon','fragment']);
   const battleAsset = {asset:'battle', loopStart:6.545, loopEnd:178.180, gain:1};
   // The original is a complete 48-bar cycle. The remaster repeats a
@@ -21,8 +21,8 @@ window.AdventureMusic = (() => {
   function target() { return scene; }
   function visible() { return !pageHidden && !document.hidden; }
   function catalog(id,edition) {
-    // One 72-bar battle loop from Royal Trial, shared by the two modes.
-    if (id==='royal') return {asset:'royal',loopStart:0,loopEnd:148.96551020408162,gain:1};
+    // Royal Trial (classic) and Heroic Celtic Charge use separate assets and loop points.
+    if (id==='royal' && edition==='classic') return {asset:'royal',loopStart:0,loopEnd:148.96551020408162,gain:1};
     if (id==='fragment') return fragmentAssets[edition];
     if (edition==='remaster') return id==='battle' ? battleAsset : window.RemasterMusicCatalog?.[id];
   }

@@ -171,8 +171,7 @@
       const chapterBoss=battle && CampaignDungeons.phaseForBattle(battle);
       if(starCaveFinaleMusic || (chapterBoss && battle.dungeonId===29 &&
          battle.floorNumber===100 && battle.outcome!=='lose'))track='amaterasu';
-      else if(chapterBoss && battle.outcome!=='lose')track=battle.dungeonId===28 ? 'deepFinal' :
-        chapterBoss.music || (battle.dungeonId===20 && battle.floorNumber===34 ? 'finalBoss' : 'boss');
+      else if(chapterBoss && battle.outcome!=='lose')track=chapterBoss.music || (battle.dungeonId===20 && battle.floorNumber===34 ? 'finalBoss' : 'boss');
       else if(screen==='battleScreen' && battle) {
         if(battle.kind==='arena')track=battle.royal?'royal':'arena';
         else if(!battle.outcome)track=battle.kind==='boss' || battle.encounter?.kind==='boss' ? 'boss' : 'battle';
