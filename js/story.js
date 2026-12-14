@@ -109,6 +109,12 @@ window.EndgameData = (() => {
     };
   });
 
+  const endAstnok=encounter('end-astnok','終星魔王アストノク',
+    '逆流の底で、ノクタルの額に魔眼が開いた。「地上の灯も、我が眼に沈め」',
+    '魔眼が閉じる。暗がりの中で七つの星灯が一つずつともり、港へ押し寄せていた逆流は静かに地下へ退いていった。',
+    [enemy(844,94,40000,1.31,['shade','shadeAll','signature844','dawn','dawnAll'],'assault',
+      {actions:[2,2],finalMP:5000,burst:{cycle:5,count:4,warning:'終星魔王アストノクの魔眼が、大きく見開かれた……！'}})],
+    {theme:'night',element:'shade',artId:18,music:'deepFinal'});
   const final={
     id:'star-vein-end',sourceId:28,name:'終焉の星脈',
     description:'七つの観測記録が示した逆流の源。五つの門を一つずつ越える。',
@@ -144,7 +150,7 @@ window.EndgameData = (() => {
         {theme:'ember',element:'ember',artId:13,music:'finalBoss'}),
       5:encounter('end-5','逆流の核',
         'セラフィネの光の奥で、ノクタルの影が流れを押し上げる。最後に現れた宵月魔后イリュゼが、欠けた月を逆流の核へ差し入れた。',
-        'イリュゼの杖から月影が離れ、光と影がそれぞれの溝を下っていく。波止場へ向かっていた逆流は、ここで途切れた。',
+        'イリュゼの杖から月影が離れた。倒れたノクタルの足もとで、黒い流れがもう一度うねる。',
         [enemy(801,87,3600,1.03,['dawn','nx_ward_thread','signature801'],'support',
           {actions:[1,1],statusRateScale:.52,statMultipliers:{mp:.43}}),
          enemy(802,88,6200,1.07,['shade','nx_black_pounce','fin_signature802'],'assault',
@@ -152,7 +158,7 @@ window.EndgameData = (() => {
          enemy(834,91,26000,1.17,['shade','fin_signature834','nx_night_screen','nx_break_pattern'],'trick',
           {actions:[2,3],statusRateScale:.36,statMultipliers:{mp:.81},
            scripted:{cycle:3,move:'signature834',name:'逆流の残月'}})],
-        {theme:'night',element:'shade',artId:18,music:'finalBoss',leadIndex:2})
+        {theme:'night',element:'shade',artId:18,music:'finalBoss',leadIndex:2,next:'end-astnok'})
     }
   };
 
@@ -161,6 +167,7 @@ window.EndgameData = (() => {
     .map(([floor,phase])=>[phase.phaseId,Object.assign(phase,{routeId:route.id,sourceId:route.sourceId,floor:Number(floor)})])));
   Object.assign(surfaceAstria,{routeId:surface.id,sourceId:surface.sourceId,floor:34});
   encounters[surfaceAstria.phaseId]=surfaceAstria;
+  encounters[endAstnok.phaseId]=Object.assign(endAstnok,{routeId:final.id,sourceId:final.sourceId,floor:5});
   function freeze(value) {
     if(value && typeof value==='object')Object.values(value).forEach(freeze);
     return value && typeof value==='object' ? Object.freeze(value) : value;
@@ -190,7 +197,9 @@ window.CampaignStory = (() => {
   const deepCount=story=>deepNames.filter((_,i)=>present(story,21+i)).length;
   const deepOpen=(story,index)=>Number.isInteger(index) && index>=0 && index<deepNames.length &&
     reverseStarted(story) && (index===0 || (present(story,20+index) && read(story,'deep-report-'+index)));
-  const finalOpen=story=>reverseStarted(story) && deepCount(story)===deepNames.length;
+  const allDeep=story=>reverseStarted(story) && deepCount(story)===deepNames.length;
+  const royalOpen=story=>allDeep(story) && (story.legacyFinalOpen===true || read(story,'royal-audience'));
+  const finalOpen=story=>royalOpen(story) && (story.legacyFinalOpen===true || story.royalWon===true);
 
   const line=(actor,text)=>Object.freeze({actor,speaker:names[actor] ?? '',text});
   const rows=pages=>Object.freeze(pages.map(([actor,text])=>line(actor,text)));
@@ -250,12 +259,18 @@ window.CampaignStory = (() => {
       ['scribe','七つ目は「巡晶眼の星庭」です。そこで流れを見渡せば、これまで別々に見えた記録を一枚に重ねられるでしょう。'],
     ]],
     ['終焉を指す星図',[
-      ['scribe','七つの観測地点がそろって、星図に地下五層の道が浮かびました。「終焉の星脈」です。道標でもこの行き先を確認できます。'],
+      ['scribe','七つの観測地点がそろって、星図に地下五層の道が浮かびました。「終焉の星脈」です。五つの門を通る道を星図に写しておきます。'],
       ['lord','港の灯をいつもの時刻にともせるよう、根から祭壇まで確かめてくれたことを忘れまい。どうか無事に戻ってこい。'],
       ['nagi','出発する前に、いつもの仲間の顔を見ておいで。地下でも、帰ってきてからも、君の声を覚えている子たちだよ。'],
     ]],
   ];
   reports.forEach(([title,pages],i)=>add('deep-report-'+(i+1),'scribe',title,story=>present(story,21+i),pages));
+
+  add('royal-audience','lord','王の試練',story=>allDeep(story) && !story.legacyFinalOpen,[
+    ['lord','七つの灯をつなぎ、星庭までたどり着いたか。だが、あの五つの門をくぐれば、仲間を休ませる暇もあるまい。'],
+    ['lord','わしも、かつては仲間と星脈を歩いた身だ。そなたの手で、わしと相棒たちを越えてみせよ。勝てば終焉の星脈への道を開こう。'],
+    ['lord','職人通りの南、道場には真・修練場を開いておいた。支度を整えるがよい。格闘場で待っておるぞ。'],
+  ]);
 
   add('reverse-watch','nagi','灯を消さずに待つ',story=>reverseStarted(story) && !present(story,28),[
     ['nagi','港へ迷い込む子が減ってきたから、倉を元の仕事に返したよ。入口の水だけは、まだ置いたままだけどね。'],
@@ -329,6 +344,7 @@ window.CampaignStory = (() => {
     const scene=get(id);
     if(!scene || read(story,id) || !scene.available(story))return false;
     record(story,id);
+    if(id==='royal-audience')window.TrainingGround?.complete(story,'trainingAdvanced');
     sync(story);
     return true;
   }
@@ -377,6 +393,11 @@ window.CampaignStory = (() => {
       return dungeon({name:'星明の洞穴',id:'star-cave'});
     }
     const n=deepCount(story);
+    if(n===deepNames.length){
+      if(!royalOpen(story))return goal('謁見の間でリーヴェに七つの灯のことを報告する','throne','lord');
+      if(!finalOpen(story))return goal('格闘場で国王リーヴェの試練に挑もう','arenaInterior','arena');
+      return dungeon(EndgameData.routes[n+1],'（7/7）');
+    }
     if(n>0 && !read(story,'deep-report-'+n))return goal('東回廊でトアに'+deepNames[n-1]+'の手掛かりを報告する（'+n+'/7）','corridor','scribe');
     return dungeon(EndgameData.routes[n+1],'（'+n+'/7）');
   }
@@ -406,6 +427,14 @@ window.CampaignStory = (() => {
       restoreWin(index+21);
       restoreScene('deep-report-'+(index+1));
     });
+    // Only the first read of a pre-trial story may carry access over.
+    // A legacy pass never counts as victory and never fabricates a dialogue.
+    if(allDeep(story)){
+      if((raw.royalRevision===undefined && !declaredRead.has('royal-audience')) || raw.legacyFinalOpen===true)
+        story.legacyFinalOpen=true;
+      restoreScene('royal-audience');
+      if(royalOpen(story) && raw.royalWon===true)story.royalWon=true;
+    }
     restoreWin(28);
     restoreScene('reverse-return');
     restoreEnding('reverse');
@@ -461,6 +490,10 @@ window.CampaignStory = (() => {
     if(routeId==='star-vein-end'){
       const beat=reverseField[floor-1];
       if(!beat)return null;
+      if(kind==='phase' && floor===5)return view('逆流の底で、魔眼が開く',
+        'ノクタルが伏すと、黒い流れの中に極星眼アストリアの残光が浮かんだ。ノクタルがその光を呑み込む。額の一つ眼が開き、広間の星灯が一斉に消えた。',
+        '「地上の灯も、我が眼に沈め」',
+        '残りのHP・MPで最終戦へ。逃げ切ると街へ戻り、再挑戦はB1からです。');
       if(kind==='arrival')return floor===1 ? view('終焉の星脈','七つの灯を抜けて、五つの門へ下る。先へ進んでも、守り手と戦った傷や魔力は自動では戻らない。') : null;
       if(kind==='approach')return view(beat[0],beat[1]);
       if(kind==='victory')return view(beat[0]+'を越えて',beat[2]);
@@ -475,7 +508,7 @@ window.CampaignStory = (() => {
     return null;
   }
 
-  return Object.freeze({prefix,places,deepNames,pending,get,complete,surfaceOpen,deepOpen,finalOpen,win,objective,objectiveStep,restore,
+  return Object.freeze({prefix,places,deepNames,pending,get,complete,surfaceOpen,deepOpen,royalOpen,finalOpen,win,objective,objectiveStep,restore,
     endings,availableEndings,pendingEnding,finishEnding,beginReturn,fieldScene});
 })();
 
@@ -551,7 +584,7 @@ window.CampaignStory = (() => {
     ],
     trainingAdvanced: [
       line('lord','七つの観測記録がそろい、終焉の星脈への道が開いたな。決戦に備え、道場に真・修練場を開いた。'),
-      line('lord','職人通りの南、いつもの道場だ。仲間とともに腕を磨き、支度を整えてから向かうがよい。')
+      line('lord','職人通りの南、いつもの道場だ。わしと手合わせがしたくなったら、格闘場で待っておるぞ。')
     ],
     nagi: [line('nagi', '城の子たち、さっきから君の足音を聞いていたよ。まずはリーヴェ様のお話を。')],
     nagiAfter: [line('nagi', state => {
@@ -600,7 +633,7 @@ window.CampaignStory = (() => {
 
   function initialState(difficultyId) {
     if (!getDifficulty(difficultyId)) return null;
-    return { version: 2, ...Companions.emptyParty(), mineCleared:false, difficultyId, arenaWins:0, arenaAttempts:Array(8).fill(0),
+    return { version: 2, royalRevision:1, ...Companions.emptyParty(), mineCleared:false, difficultyId, arenaWins:0, arenaAttempts:Array(8).fill(0),
       flags: { guardCleared: false, audienceComplete: false },
       starterId: null, gold: 115, bag: {}, dialogue: { scene: 'opening', page: 0 } };
   }
@@ -643,6 +676,7 @@ window.CampaignStory = (() => {
     if (person === 'harborKeeper' && harborRescueReady(state)) return 'reward';
     if ((person === 'gateGuard' && !state.flags.guardCleared) ||
         (person === 'lord' && state.flags.guardCleared && !state.flags.audienceComplete) ||
+        (person==='arena' && CampaignStory.royalOpen(state) && !CampaignStory.finalOpen(state)) ||
         CampaignStory.pending(state,person) || frontEvent(state,person) ||
         (person==='lord' && window.TrainingGround?.pending(state))) return 'event';
     return null;
@@ -840,7 +874,7 @@ window.CampaignStory = (() => {
     const fragments = window.Fragments ? Fragments.restore(raw) : {};
     const eggs = window.Eggs ? Eggs.restore(raw,owned) : {};
     if (!fragments || !eggs) return null;
-    const restored = { version: 2, ...owned, ...window.Observation?.restoreSightings(raw,owned),
+    const restored = { version: 2, royalRevision:1, ...owned, ...window.Observation?.restoreSightings(raw,owned),
       ...window.Observation?.restoreHabitats(raw,owned,fragments),
       ...window.ObservationRewards?.restoreClaims(raw), ...window.BreedingGuide?.restoreHints?.(raw),
       ...window.RecipeDiscovery?.restore(raw),
@@ -861,6 +895,7 @@ window.CampaignStory = (() => {
       Object.assign(restored,rewards);
     }
     window.TrainingGround?.restore(raw,restored);
+    if(restored.campaignRead?.includes('royal-audience'))window.TrainingGround?.complete(restored,'trainingAdvanced');
     if(['trainingStandard','trainingAdvanced'].includes(dlg?.scene) &&
         dlg.scene!==window.TrainingGround?.pending(restored))restored.dialogue=null;
     if(isCampaignScene(dlg?.scene) && flags.audienceComplete &&

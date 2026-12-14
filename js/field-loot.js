@@ -315,17 +315,65 @@ window.FieldLoot = (() => {
     }
     return result;
   }
-  function eventItem(story,profile,floor,random,includeSeeds) {
-    // Event slots grant an item, so gold and equipment do not compete for
-    // this slot. Preserve the source table's rare item gates.
-    for(let i=0;i<24;i++){
-      const reward=drawChest(story,profile,floor,random);
-      if(reward.kind==='item' && (includeSeeds || !seeds.includes(reward.id)) &&
-        (story.bag[reward.id] ?? 0)<CAP)return reward;
+  // Three draws with replacement. The route, never the player's current
+  // story progress, determines the prize band and bonus medal entitlement.
+  const ancientRates=[
+    [['fragment',15],['egg',10],['tuning',10],['seed',15],['prime',15],['royalMeat',5],['supply',30]],
+    [['fragment',20],['egg',15],['tuning',15],['seed',15],['prime',10],['royalMeat',10],['supply',15]],
+    [['fragment',25],['egg',20],['tuning',20],['seed',15],['prime',5],['royalMeat',10],['supply',5]]
+  ];
+  function ancientRewards(story,route,profile,floor,seed,stage,random){
+    if(![1,2,3].includes(stage) || route.fragment || route.observation ||
+       route.id==='star-vein-end' || profile.unlock<BattleData.RANKS.indexOf('D'))return [];
+    const cave=route.starCave===true;
+    const reverse=Boolean(route.campaign && profile.deep);
+    const grade=Math.min(8,Fragments.rewardRank(profile)+stage-1+Number(reverse));
+    const band=grade>=7?2:grade>=5?1:0;
+    const medals=cave?[2,3,5][stage-1]:reverse?stage:0;
+    const better=(stage-1)*.20+band*.10+(cave?.10:0);
+    const potions=['mightPotion','shieldPotion','hastePotion','mightElixir','shieldElixir'].filter(id=>{
+      const item=BattleData.ITEMS[id];
+      return item?.kind==='buff' && story.arenaWins>item.unlock;
+    });
+    const award=(category,id)=>{
+      const item=awardItem(story,id);
+      if(item.capped)Fragments.state(story).pending.push({kind:'item',id,count:1});
+      return {...item,category,text:item.name+(item.capped?' ×1（調律台で受取待ち）':' ×1')};
+    };
+    const receipts=Array.from({length:3},(_,slot)=>{
+      const category=weighted(ancientRates[band],random);
+      if(category==='fragment' && Fragments.unlocked(story)){
+        const type=Fragments.dropType(profile.theme??'moss',random);
+        const piece=Fragments.gain(story,type,grade,1,{
+          band:FragmentPoints.dropBand(grade,random()<better),
+          origin:['ancient',profile.key,floor,seed,stage,slot]
+        });
+        if(piece)return {kind:category,category,type,rank:grade,points:piece.points,
+          text:Fragments.rewardName({kind:'fragment',...piece})+' ×1'};
+      }
+      if(category==='egg'){
+        const first=Eggs.drawType(grade,random);
+        const second=random()<better?Eggs.drawType(grade,random):first;
+        const type=Eggs.typeIds.indexOf(first)>=Eggs.typeIds.indexOf(second)?first:second;
+        if(Eggs.grant(story,type,random))return {kind:category,category,type,text:Eggs.types[type].name+' ×1'};
+      }
+      if(category==='tuning'){
+        const tier=Math.min(4,1+band+Number(random()<.25+better));
+        return award(category,'fragmentTuning'+tier);
+      }
+      if(category==='seed')return award(category,pick(seeds,random));
+      if(category==='prime'||category==='royalMeat')return award(category,category);
+      // No empty slot when the requested item isn't available.
+      if(potions.length && random()<.50)return award('supply',pick(potions,random));
+      return award('supply',pick([['tonic','greatSalve'],['elixir','groupSalve'],['panacea','groupElixir']][band],random));
+    });
+    if(medals && StreakRewards.unlocked(story)){
+      const wallet=StreakRewards.ensure(story);
+      const amount=Math.min(medals,Number.MAX_SAFE_INTEGER-wallet.medals);
+      wallet.medals+=amount;
+      receipts.push({kind:'medal',amount,text:'勝ち抜きメダル ＋'+amount+'枚'+(amount<medals?'（所持上限）':'')});
     }
-    const allowed=chestSupplies(profile);
-    const remaining=allowed.filter(([id])=>(story.bag[id] ?? 0)<CAP);
-    return {kind:'item',id:weighted(remaining.length ? remaining : allowed,random)};
+    return receipts;
   }
   // One category per victory. Only the contents depend on the dungeon.
   function masterReward(story,profile,floor,seed,random) {
@@ -369,7 +417,6 @@ window.FieldLoot = (() => {
     const profile=route?.sourceId===0 ? mossMine : route?.definition ? {...route.definition,key:route.id} : null;
     if(!story?.bag || !story.weapons || !profile || !Number.isInteger(floor) ||
       floor<1 || floor>profile.floors || !['master','ancient','nest'].includes(kind))return [];
-    const depth=route.engine?.contentFloor?.(floor,layout) ?? floor;
     const random=rng(['event-payout',profile.key,String(seed),floor,kind,stage]);
     if(kind==='nest'){
       if(random()>=.25)return [];
@@ -381,16 +428,7 @@ window.FieldLoot = (() => {
       return egg?[{kind:'egg',type,text:Eggs.types[type].name+' ×1'}]:[];
     }
     if(kind==='master')return [masterReward(story,profile,floor,seed,random)];
-    const remaining=seeds.filter(id=>(story.bag[id] ?? 0)<CAP);
-    const first=pick(remaining.length ? remaining : seeds,random);
-    const second=remaining.filter(id=>id!==first || (story.bag[id] ?? 0)<CAP-1);
-    const awards=[{kind:'item',id:first},{kind:'item',id:pick(second.length ? second : seeds,random)},
-      eventItem(story,profile,depth,random,false)];
-    const receipts=awards.map(award=>{
-      const receipt=receiveReward(story,award);
-      return {...receipt,text:receipt.capped ? receipt.name+'（所持上限）' : receipt.name+' ×'+receipt.amount};
-    });
-    return receipts;
+    return ancientRewards(story,route,profile,floor,seed,stage,random);
   }
   function open(run,game,story) {
     if(!story?.bag || !story.weapons || !run || game?.seed!==run.seed || game.paused)return null;

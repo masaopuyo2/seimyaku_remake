@@ -4,6 +4,39 @@
   'use strict';
   const { ITEMS, RANKS } = window.BattleData;
 
+  // A standalone duel at the arena counter. No rank, attempt, streak or drops.
+  const royalTeam=[
+    {species:822,lv:79,scale:1.00,hp:3500,mp:140,actions:[1,1],tactic:'assault'},
+    {species:1107,lv:84,scale:1.06,hp:12000,mp:340,actions:[2,2],tactic:'assault'},
+    {species:809,lv:80,scale:1.00,hp:9000,mp:64,actions:[1,1],tactic:'support'}
+  ];
+  function royal(story,seed){
+    if(!CampaignStory.royalOpen(story) || story.streak?.run)return null;
+    const battle=BattleCore.create(story,{kind:'arena',name:'王の試練・国王リーヴェ',enemies:royalTeam},seed);
+    if(!battle)return null;
+    battle.royal=true;
+    battle.enemies.forEach((unit,i)=>{
+      const spec=royalTeam[i];
+      unit.hp=unit.stats.hp=spec.hp;
+      unit.mp=unit.stats.mp=spec.mp;
+      unit.tactic=spec.tactic;
+      if(spec.species===809)unit.perks.push('nx_root_return');
+    });
+    return battle;
+  }
+  function validRoyal(story,battle){
+    return battle.royal===true && battle.kind==='arena' && CampaignStory.royalOpen(story) &&
+      !story.streak?.run && battle.arena===undefined && battle.streak===undefined &&
+      battle.shadowChart===undefined && !battle.dungeonEvent && !battle.campaignPhase &&
+      (battle.outcome===null || battle.outcome==='lose' || battle.outcome==='win' && story.royalWon===true) &&
+      battle.enemies?.length===royalTeam.length && royalTeam.every((spec,i)=>{
+        const u=battle.enemies[i];
+        return u?.species===spec.species && u.key==='e'+i && u.lv===spec.lv && u.stats?.hp===spec.hp &&
+          u.stats.mp===spec.mp && u.actionRange?.[0]===spec.actions[0] && u.actionRange[1]===spec.actions[1] &&
+          (i!==2 || Array.isArray(u.perks) && u.perks.includes('nx_root_return'));
+      });
+  }
+
   function wave(story, rank, attempt, stage, seed, previousTeam) {
     const stream = { rng: seed >>> 0 };
     const enemies = window.OriginalRoutesData.arenaEnemies(rank, stage, attempt, () => BattleCore.randomDraw(stream));
@@ -68,6 +101,13 @@
   }
 
   function win(story, battle, random) {
+    if(battle.royal){
+      const first=!story.royalWon;
+      story.royalWon=true;
+      battle.reward.push(first?'リーヴェ「見事だ。そなたの仲間を信じ、進むがよい。」':'リーヴェ「また腕を上げたな。」');
+      if(first && !story.legacyFinalOpen)battle.reward.push('終焉の星脈への道が開いた。');
+      return;
+    }
     if (battle.arena.wave < 3) return;
     const { rank } = battle.arena;
     const { arenaRewards, seedIds } = window.OriginalRoutesData;
@@ -96,5 +136,5 @@
   }
 
   window.Arena = Object.freeze({get title(){return window.OriginalRoutesData.arena[0].title;},
-    get contests(){return window.OriginalRoutesData.arena;}, canStart, start, next, returnAfterDefeat, valid, win});
+    get contests(){return window.OriginalRoutesData.arena;}, canStart, start, royal, validRoyal, next, returnAfterDefeat, valid, win});
 })();

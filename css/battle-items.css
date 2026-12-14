@@ -29,6 +29,15 @@
 }
 
 .bf-item-list .bf-option { min-height: 44px; }
+.bf-item-float.bf-float-buff { color:#ffdf93; }
+.bf-item-list .bf-buff-item { padding-block:4px;gap:2px; }
+.bf-item-list .bf-buff-item small { white-space:pre-line;line-height:1.25; }
+@media (min-width:880px) and (min-height:501px) {
+  .bf-item-list.bf-buff-list { grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); }
+}
+@media (min-height:740px) and (orientation:portrait) {
+  .bf-deck:has(>.bf-reserved):has(>.bf-buff-list) { max-height:51dvh; }
+}
 .bf-item-list .bf-empty { grid-column: 1 / -1; padding: 6px 2px; }
 .bf-item-group { grid-column:1 / -1;margin:0;padding:3px 2px;color:#ebcf94;font-size:.8rem; }
 .bf-item-filters { flex:none;min-width:0; }

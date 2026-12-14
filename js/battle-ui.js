@@ -4,7 +4,7 @@ window.BattleUI = (() => {
   'use strict';
   const ranks=window.BattleData.RANKS;
   const sizes=['','S','L','G','X'];
-  const statusNames={poison:'毒',freeze:'凍結',paralysis:'麻痺',stun:'怯み',weak:'守備低下',might:'攻撃上昇',shield:'守護',guard:'防御',veil:'異常無効'};
+  const statusNames={poison:'毒',freeze:'凍結',paralysis:'麻痺',stun:'怯み',weak:'守備低下',might:'攻撃上昇',shield:'守護',haste:'素早さ上昇',guard:'防御',veil:'異常無効'};
   const actionKinds={physical:'物理',magic:'魔法',status:'妨害',heal:'回復',revive:'蘇生',shield:'守護',might:'強化',guard:'防御'};
   const resultNames={win:'勝利！',lose:'全滅した…',escape:'逃げきった！',scout:'仲間になった！','enemy-fled':'敵は逃げ出した'};
   const enemyStatusLabels={joined:'捕獲済み',held:'現在所持中'};
@@ -281,6 +281,9 @@ window.BattleUI = (() => {
   }
   // Display preference for this page only. Never part of a save or order.
   let showMoveText=true;
+  // Keep only the selected command for ordinary encounters in this session.
+  // It never initiates movement, a first turn, or a battle loaded from disk.
+  const wildAuto=new WeakSet();
   function mount(host,options){
     const {story,battle}=options,core=window.BattleCore;
     if(!host||!battle||!core)throw new Error('戦闘画面を開くためのデータがありません。');
@@ -302,6 +305,8 @@ window.BattleUI = (() => {
 
     let view='home',notice='',drawer='',busy=false,auto=false,dead=false,finished=false;
     let orders={},source=null,choice=null,groupIndex=0,roundSkip=false,plan='party';
+    const wild=battle.kind==='wild' && !battle.dungeonEvent && !battle.shadowChart && !battle.campaignPhase;
+    if(wild && !options.resumed && !battle.outcome && wildAuto.has(story))plan='auto';
     let nextStartAt=0,recruitPanel=null,growthPanel=null,cue=null;
     let timer=null,anim=null,bannerTimer=null,finishTimer=null,finishReady=true,displayLog=battle.log?.slice()||[];
     const growthView=window.BattleGrowth;
@@ -332,10 +337,28 @@ window.BattleUI = (() => {
       for(const u of units()){const v=copyUnit(u);visible.set(u.key,v);paintUnit(v);}
       turn.textContent='第 '+battle.turn+' ターン';
     }
-    function autoStop(){chained=false;auto=false;clearTimeout(timer);timer=null;}
+    let generation=0,restartAt=0;
+    function cancelAutoTimer(){generation++;clearTimeout(timer);timer=null;}
+    function autoStop(){
+      chained=auto=false;
+      if(plan==='auto')plan='party';
+      cancelAutoTimer();
+    }
+    function stopAuto(){
+      if(dead)return;
+      if(wild)wildAuto.delete(story);
+      autoStop();renderDeck();
+    }
+    const autoReady=async()=>!document.hidden && (!options.autoReady || await options.autoReady()) && !document.hidden;
     function queueAuto(){
-      if(!auto||dead||busy||battle.outcome||drawer)return;
-      clearTimeout(timer);timer=setTimeout(()=>{if(auto&&!dead&&!busy&&!drawer)commit({type:'round'});},540);
+      if(!auto||dead||busy||battle.outcome||drawer||cue||phaseDialog)return;
+      cancelAutoTimer();
+      const token=generation;
+      timer=setTimeout(async()=>{
+        const ready=await autoReady();
+        if(dead||token!==generation||!auto||busy||drawer||battle.outcome)return;
+        if(ready)commit({type:'round'});else stopAuto();
+      },540);
     }
     function note(text){
       clearTimeout(bannerTimer);banner.textContent=text||'';banner.hidden=!text;
@@ -381,6 +404,7 @@ window.BattleUI = (() => {
       if(e.type==='miss')floatText(key,'回避','miss',e.skill,e.hitIndex);
       if(e.type==='item'&&e.kind==='blast'&&fxAllowed())floatText(key,'−'+Math.abs(e.amount),'damage','item');
       if(e.type==='item'&&e.kind!=='meat'&&e.kind!=='blast'&&fxAllowed()){
+        if(e.kind==='buff')return floatText(key,statusNames[BattleData.ITEMS[e.skill].effect],'buff','item');
         let label=[e.amount>0?'HP +'+e.amount:'',e.mpDelta>0?'MP +'+e.mpDelta:''].filter(Boolean).join('\n');
         if(e.kind==='revive')label='復活　'+label;
         if(e.kind==='cure')label=e.cleared?.length===1?(statusNames[e.cleared[0]]||e.cleared[0])+' 回復':'状態異常回復';
@@ -464,13 +488,24 @@ window.BattleUI = (() => {
     }
     function noticeLine(){if(notice){const n=node('p','bf-notice',notice);n.setAttribute('role','status');panel.append(n);}}
     let itemTab='tools',toolCategory='all';
+    const buffSummary={might:'与ダメージ＋30%',shield:'被ダメージ−32%',haste:'素早さ＋50%'};
     function renderItemList(list, groups, category, meat){
       list.replaceChildren();
+      list.classList.toggle('bf-buff-list',category==='buff');
       for(const group of groups){
         if(category!=='all' && category!==group.id)continue;
         if(!meat && category==='all' && groups.length>1)list.append(node('h3','bf-item-group',group.label));
-        for(const item of group.items)
-          list.append(actionButton('bfItem',item.id,item.name+' ×'+item.count,item.reason||item.description,item.usable));
+        for(const item of group.items){
+          const drug=item.kind==='buff' && BattleData.ITEMS[item.id];
+          const label=(drug?drug.icon+' ':'')+item.name+' ×'+item.count;
+          const details=drug?(drug.all?'味方全員':'味方1体')+'・3ターン\n'+buffSummary[drug.effect]:item.description;
+          const option=actionButton('bfItem',item.id,label,item.reason||details,item.usable);
+          if(drug){
+            option.classList.add('bf-buff-item');
+            option.title=item.description;
+          }
+          list.append(option);
+        }
       }
       if(!list.childElementCount)list.append(node('p','bf-empty',meat?'勧誘用の肉を持っていません。':'戦闘で使える道具を持っていません。'));
       list.scrollTop=0;
@@ -593,6 +628,8 @@ window.BattleUI = (() => {
       const list=node('div','bf-options bf-tactics');
       const status=node('p','bf-tactics-status');
       status.setAttribute('role','status');
+      const hint='「手を出すな」は回復・補助か防御。'+(battle.kind==='arena'&&!battle.royal?'':'直接命令のほか、')+'反撃や毒のダメージは有効。';
+      status.textContent=hint;
       for(const ally of battle.allies){
         const row=node('label','bf-tactic-row');
         const select=node('select','bf-tactic-choice');
@@ -606,7 +643,8 @@ window.BattleUI = (() => {
         select.onchange=()=>{
           const result=options.onTactic?.(ally,select.value);
           select.value=ally.tactic;
-          status.textContent=result===true?ally.name+'の作戦を保存しました。':result||'作戦を変更できません。';
+          status.textContent=result===true?ally.name+'の作戦を変更しました。'+
+            (ally.tactic==='holdFire'?hint:''):result||'作戦を変更できません。';
         };
         row.append(node('strong','',ally.name),select);
         list.append(row);
@@ -622,6 +660,14 @@ window.BattleUI = (() => {
     // for this sitting only, never carried across a reload.
     let chained=false,leaving=false;
     const checkpoint=n=>n%10===0 || (n>=55 && n<=95 && n%5===0);
+    function chainAllowed(){
+      if(battle.royal || battle.shadowOffer || battle.campaignPhase || battle.kind==='boss')return false;
+      if(battle.kind==='training')return battle.outcome!=='escape' && TrainingGround.continuing(battle);
+      if(battle.outcome!=='win')return false;
+      if(battle.streak)return !checkpoint(battle.streak.n);
+      if(battle.kind==='arena')return battle.arena?.wave<3;
+      return battle.dungeonEvent?.kind==='ancient' && battle.dungeonEvent.wave<3;
+    }
     const streakActions=(...actions)=>{
       const group=node('div','bf-commands streak-actions');
       group.append(...actions);panel.append(group);
@@ -640,10 +686,23 @@ window.BattleUI = (() => {
         panel.append(detail);
       }
     }
-    async function streakChoice(action,keepAuto=false){
-      if(dead || finished || leaving || !battle.streak || drawer || busy)return;
-      leaving=true;chained=false;autoStop();panel.inert=true;
-      const changed=await options.onStreak(action,keepAuto);
+    // Manual "next" and the countdown use the same decision. A stop, a hidden
+    // page or a failed save invalidates even an in-flight continuation.
+    async function resultChoice(action){
+      if(dead || finished || leaving || drawer || busy || growthPanel || recruitPanel)return;
+      const carry=action==='next' && chained && chainAllowed();
+      leaving=true;cancelAutoTimer();
+      if(carry){
+        const token=generation,ready=await autoReady();
+        if(dead)return;
+        if(!ready || token!==generation || !chained){
+          leaving=false;stopAuto();return;
+        }
+      }
+      if(!battle.streak){finish(carry);return;}
+      autoStop();panel.inert=true;
+      const token=generation;
+      const changed=await options.onStreak(action,carry,()=>token===generation && !document.hidden && !dead);
       if(dead || changed)return;
       leaving=false;panel.inert=false;notice='記録を確認してください。';renderDeck();
     }
@@ -658,6 +717,7 @@ window.BattleUI = (() => {
       streakActions(...group);
     }
     function showStreakCommands(){
+      if(view==='tactics'){showTactics();return;}
       if(view==='retire'){
         deckHead('ここで棄権しますか？');
         panel.append(node('p','bf-notice','この試合は数えず、'+story.streak.run.wins+'連勝で精算します。'));
@@ -667,7 +727,8 @@ window.BattleUI = (() => {
       streakHead();
       const chain=button('auto',auto?'オート停止':'連続オート',auto?'pause':'auto');
       chain.setAttribute('aria-pressed',String(auto));
-      streakActions(button('start','行動開始','check','bf-primary'),chain,button('retire','棄権','back'));
+      const tactics=options.onTactic?[button('tactics','作戦','command')]:[];
+      streakActions(button('start','行動開始','check','bf-primary'),chain,...tactics,button('retire','棄権','back'));
       noticeLine();
     }
     function applyTextMode(toggle,list){
@@ -709,12 +770,21 @@ window.BattleUI = (() => {
         if(reward.childNodes.length)panel.append(reward);
         if(battle.streak){streakResult();return;}
         const ironArenaDefeat=battle.kind==='arena' && outcome==='lose' && story.difficultyId==='iron';
-        const finishLabel=outcome==='win' && battle.campaignPhase==='surface-wardens' ? '決戦へ進む' :
+        const finishLabel=outcome==='win' && battle.dungeonEvent?.kind==='ancient' ?
+          (battle.dungeonEvent.wave<3?'次の戦いへ':battle.dungeonEvent.set<3?'続行を選ぶ':'探索へ戻る') :
+          outcome==='win' && battle.campaignPhase==='end-5' && !options.legacyFinalClear ? '逆流の核を見届ける' :
+          outcome==='win' && battle.dungeonId===28 && /^end-[1-4]$/.test(battle.campaignPhase) ? 'B'+(battle.floorNumber+1)+'へ進む' :
+          outcome==='win' && battle.campaignPhase==='surface-wardens' ? '決戦へ進む' :
           battle.shadowOffer?'次へ':battle.kind==='training' ? (TrainingGround.continuing(battle)?'次の修練へ':outcome==='lose'?'街に戻る':'修練を終える') :
-          battle.kind==='arena' && !ironArenaDefeat ? (outcome==='win'&&battle.arena.wave<3?'次の試合へ':'受付へ戻る') :
+          battle.kind==='arena' && !ironArenaDefeat ? (outcome==='win'&&!battle.royal&&battle.arena.wave<3?'次の試合へ':'受付へ戻る') :
           outcome==='lose'||(outcome==='win'&&battle.kind==='boss')?'街に戻る':'探索へ戻る';
         const next=button('finish',finishLabel,'check','bf-primary bf-finish');
-        next.disabled=!finishReady;panel.append(next);return;
+        next.disabled=!finishReady;
+        if(chained){
+          const pause=button('pause-chain','オート停止','pause');
+          pause.disabled=!finishReady;streakActions(next,pause);
+        }else panel.append(next);
+        return;
       }
       if(battle.streak){showStreakCommands();return;}
       switch(view){
@@ -763,7 +833,8 @@ window.BattleUI = (() => {
         default:{
           const manual=Object.keys(orders).length>0;
           const warning=core.turnWarning(battle);
-          const heading=deckHead(warning?'瞳に星光が集まる……':'行動を選ぶ',auto?'連続オート中':plan==='auto'?'連続オート':plan==='escape'?'逃走':manual?'':'おまかせ');
+          const omen=battle.campaignPhase==='end-astnok'?'魔眼が見開かれた！':'瞳に星光が集まる……';
+          const heading=deckHead(warning?omen:'行動を選ぶ',auto?'連続オート中':plan==='auto'?'連続オート':plan==='escape'?'逃走':manual?'':'おまかせ');
           if(warning){
             const title=heading.querySelector('h2');
             title.setAttribute('aria-label',warning);
@@ -787,7 +858,10 @@ window.BattleUI = (() => {
           escapeButton.setAttribute('aria-pressed',String(plan==='escape'));
           const itemButton=button('items','道具・肉','items');
           const ordersButton=button('orders','命令する','command');
-          if(battle.kind==='arena'){
+          if(battle.royal){
+            escapeButton.disabled=true;
+            escapeButton.title='王の試練からは逃げられません。';
+          }else if(battle.kind==='arena'){
             ordersButton.disabled=true;
             ordersButton.title='格闘場では仲間の作戦に任せます。';
             itemButton.disabled=true;
@@ -833,7 +907,7 @@ window.BattleUI = (() => {
     }
     const fxAllowed=()=>{
       const mode=typeof options.fxMode==='function'?options.fxMode():options.fxMode;
-      return mode!=='off'&&(mode!=='boss'||battle.kind==='boss');
+      return mode!=='off'&&(mode!=='boss'||battle.kind==='boss'||battle.royal===true);
     };
     async function playCue(kind){
       if(!fxAllowed()||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
@@ -846,9 +920,9 @@ window.BattleUI = (() => {
       }
       return true;
     }
-    function finish(){
+    function finish(continueAuto=false){
       if(dead||finished||!battle.outcome)return;
-      finished=true;autoStop();options.onFinish?.(battle.outcome);
+      finished=true;autoStop();options.onFinish?.(battle.outcome,continueAuto);
     }
     function skip(){
       if(!busy||cue)return;
@@ -957,7 +1031,11 @@ window.BattleUI = (() => {
         const event=events[index++];
         if(event.kind==='meat')continue;
         itemEvents.push(event);
-        applyEvent(event);if(!roundSkip)note(event.text);
+        applyEvent(event);
+        if(!roundSkip){
+          const drug=event.kind==='buff' && BattleData.ITEMS[event.skill];
+          note(drug?drug.name+'　'+(drug.all?'味方全員':'味方1体')+'の'+buffSummary[drug.effect]+'（3ターン）':event.text);
+        }
       }
       if(itemEvents.length&&!roundSkip){
         window.HealingSound?.play(window.HealingSound.kind({type:'item',kind:itemEvents[0].kind},itemEvents));
@@ -1032,13 +1110,14 @@ window.BattleUI = (() => {
       finishTimer=setTimeout(()=>{
         if(dead||recruitPanel||growthPanel)return;
         box.inert=false;finishReady=true;
-        if(battle.streak){
+        if(battle.streak || chained){
           for(const btn of panel.querySelectorAll('.streak-actions button'))btn.disabled=false;
           if(chained && !drawer){
+            cancelAutoTimer();
+            const token=generation;
             timer=setTimeout(()=>{
-              if(chained && !document.hidden)streakChoice('next',true);
-              else if(!dead){autoStop();renderDeck();}
-            },1600);
+              if(!dead && token===generation && chained)resultChoice('next');
+            },battle.streak?1600:1200);
           }
         }
         const next=panel.querySelector('[data-bf="finish"]');
@@ -1098,7 +1177,7 @@ window.BattleUI = (() => {
       if(dead||busy||cue||phaseDialog||battle.amaterasuSpeechPending||battle.outcome)return;
       const item=battle.pendingItem?{...battle.pendingItem}:null;
       const locked={...command,turn:battle.turn,item};
-      clearTimeout(timer);timer=null;clearTimeout(bannerTimer);
+      cancelAutoTimer();clearTimeout(bannerTimer);
       busy=true;roundSkip=false;notice='';note('');renderDeck();
       try{
         const preview=item&&core.previewItem(story,battle,item);
@@ -1130,7 +1209,7 @@ window.BattleUI = (() => {
         await animate(response.events||[],locked.turn);
         if(dead)return;
         if(battle.outcome){
-          const carry=auto && battle.streak && battle.outcome==='win' && !checkpoint(battle.streak.n);
+          const carry=auto && !document.hidden && chainAllowed();
           autoStop();chained=Boolean(carry);
           options.onOutcome?.(battle.outcome);
           if(battle.outcome==='win')sound('reward');
@@ -1141,6 +1220,7 @@ window.BattleUI = (() => {
           if(battle.outcome==='escape'){finish();return;}
           if(!presentRecruits()&&!presentGrowth())armFinish(played?0:300);
         }
+        if(battle.campaignPhase==='end-astnok' && core.turnWarning(battle))autoStop();
         if(command.type==='escape'&&!battle.outcome)notice='逃げきれなかった。';
         orders={};groupIndex=0;plan='party';view='home';
       }finally{
@@ -1156,7 +1236,8 @@ window.BattleUI = (() => {
       // Ignore the second tap even when it lands on the new turn's button.
       const now=performance.now();if(now<nextStartAt)return;
       nextStartAt=now+400;
-      auto=plan==='auto' || Boolean(battle.streak && auto);
+      auto=plan==='auto' || auto;
+      if(wild){if(auto)wildAuto.add(story);else wildAuto.delete(story);}
       commit({type:plan==='escape'?'escape':'round',orders:plan==='party'?{...orders}:{}});
     }
     function click(e){
@@ -1166,21 +1247,25 @@ window.BattleUI = (() => {
       if(b.dataset.bf==='close'){drawerClose();renderDeck();return;}
       if(b.dataset.bf==='log'){if(drawer==='log')drawerClose();else drawerOpen('log');renderDeck();return;}
       if(drawer)return;
-      if(b.dataset.bf==='auto'&&auto){autoStop();renderDeck();return;}
+      if((b.dataset.bf==='auto'&&auto)||b.dataset.bf==='pause-chain'){
+        // The stop control is replaced by a start control in the same spot.
+        restartAt=performance.now()+400;
+        stopAuto();return;
+      }
+      if(b.dataset.bf==='auto' && performance.now()<restartAt)return;
       if(b.dataset.bf==='skip'){skip();return;}
       if(busy)return;
       if(battle.streak){
         if(leaving)return;
-        if(b.dataset.bf==='finish'){if(finishReady)streakChoice(battle.outcome==='win'?'next':'settle');return;}
-        if(b.dataset.bf==='cashout'){if(finishReady)streakChoice('settle');return;}
-        if(b.dataset.bf==='pause-chain'){autoStop();renderDeck();return;}
+        if(b.dataset.bf==='finish'){if(finishReady)resultChoice(battle.outcome==='win'?'next':'settle');return;}
+        if(b.dataset.bf==='cashout'){if(finishReady)resultChoice('settle');return;}
         if(!battle.outcome){
           if(b.dataset.bf==='retire'){autoStop();view='retire';renderDeck();return;}
-          if(b.dataset.bf==='retire-yes' && view==='retire'){streakChoice('settle');return;}
+          if(b.dataset.bf==='retire-yes' && view==='retire'){resultChoice('settle');return;}
           if(b.dataset.bf==='auto'){plan='auto';nextStartAt=0;start();return;}
         }
       }
-      if(b.dataset.bf==='finish'){if(finishReady)finish();return;}
+      if(b.dataset.bf==='finish'){if(finishReady)resultChoice('next');return;}
       if(b.dataset.battleUnit||b.dataset.bfUnitKey){
         const t=unit(b.dataset.battleUnit||b.dataset.bfUnitKey);if(!t)return;
         if(['target','item-target'].includes(view)){chooseTarget(t.key);return;}
@@ -1243,14 +1328,14 @@ window.BattleUI = (() => {
       cue?.cancel();cue=null;closeAccord?.();
       recruitPanel?.destroy();recruitPanel=null;
       growthPanel?.destroy();growthPanel=null;
-      if(battle.streak)document.removeEventListener('visibilitychange',pauseOnHide);
+      document.removeEventListener('visibilitychange',pauseOnHide);
       root.removeEventListener('click',click);root.removeEventListener('keydown',keydown);
       formation.destroy();root.remove();if(!document.querySelector('.bf-screen'))document.body.classList.remove('bf-active');
     }
     function pauseOnHide(){
-      if(document.hidden && (auto || chained)){autoStop();renderDeck();}
+      if(document.hidden && (auto || chained || leaving))stopAuto();
     }
-    if(battle.streak)document.addEventListener('visibilitychange',pauseOnHide);
+    document.addEventListener('visibilitychange',pauseOnHide);
     root.addEventListener('click',click);root.addEventListener('keydown',keydown);
     sync();if(!presentRecruits())presentGrowth();renderDeck();
     if(battle.amaterasuSpeechPending){
@@ -1264,13 +1349,16 @@ window.BattleUI = (() => {
       // The mounting caller first needs its view handle to run the normal exit.
       queueMicrotask(finish);
     }else if(!options.resumed&&!battle.outcome){
-      if(battle.streak && options.continueAuto){auto=true;renderDeck();}
+      if(options.continueAuto && !document.hidden && !battle.royal && !battle.campaignPhase &&
+         (battle.streak || battle.arena || battle.kind==='training' || battle.dungeonEvent?.kind==='ancient')){
+        auto=true;renderDeck();
+      }
       playCue(battle.kind==='boss'?'boss':'encounter').then(()=>{
-        if(!dead&&!busy){focusCommand();if(battle.streak && auto)queueAuto();}
+        if(!dead&&!busy){focusCommand();if(auto)queueAuto();}
       });
     }else focusCommand();
     if(!battle.streak&&!battle.outcome&&battle.turn===1&&battle.log?.length===1){note(battle.log[0].text);bannerTimer=setTimeout(()=>note(''),1600);}
-    return Object.freeze({destroy,skip,field,formation,refresh:()=>{if(!busy&&!dead){sync();renderDeck();}}});
+    return Object.freeze({destroy,skip,stopAuto,field,formation,refresh:()=>{if(!busy&&!dead){sync();renderDeck();}}});
   }
   return Object.freeze({mount,mountField});
 })();

@@ -6,7 +6,7 @@
   const { battleStats, enemyMonster, traitsOf, perksOf, gainXP, lose, activeParty, speciesSlots, fitFormation } = window.Companions;
   const HELPFUL = new Set(['heal', 'shield', 'might', 'guard', 'revive']);
   const HARMFUL_EFFECTS = Object.keys(AILMENTS);
-  const HELPFUL_EFFECTS = ['shield', 'might', 'guard', 'veil'];
+  const HELPFUL_EFFECTS = ['shield', 'might', 'guard', 'veil', 'haste'];
   // Boss-only variants. The base moves and all other users remain intact.
   const astriaMoves = {
     signature782:{...ACTIONS.signature782, keepGuard:true},
@@ -14,11 +14,14 @@
   };
   const purgeExceptGuard=HELPFUL_EFFECTS.filter(key=>key!=='guard');
   function turnWarning(battle,turn=battle.turn) {
-    const script=window.CampaignDungeons?.phaseForBattle(battle)?.enemies[0]?.scripted;
+    const lead=window.CampaignDungeons?.phaseForBattle(battle)?.enemies[0];
+    if(lead?.burst && !battle.outcome && turn%lead.burst.cycle===0)return lead.burst.warning;
+    const script=lead?.scripted;
     return script?.warning && !battle.outcome && turn%script.cycle===0 &&
       battle.enemies[0]?.mp>=ACTIONS[script.move].mp ? script.warning : '';
   }
-  const BATTLE_ITEMS = new Set(['heal', 'mp', 'mix', 'cure', 'revive', 'meat', 'blast']);
+  const BATTLE_ITEMS = new Set(['heal', 'mp', 'mix', 'cure', 'revive', 'meat', 'blast', 'buff']);
+  const buffLabels = {might:'与ダメージ上昇', shield:'被ダメージ軽減', haste:'素早さ上昇'};
   const allItemTargets = item => Boolean(item.all || item.kind==='blast');
   // A prepared throw belongs to one live turn. Only its committed result is saved.
   const preparedThrows = new WeakMap();
@@ -28,7 +31,8 @@
   const has = (unit, trait) => unit.traits.includes(trait);
   const isColossal = unit => speciesSlots(unit.species) === 4;
   const techniques = unit => ['hit', ...unit.perks.filter(id => Object.hasOwn(ACTIONS,id)), 'guard'];
-  const effectiveSpeed = unit => unit.stats.spd * (has(unit, 'lead') ? 1.15 : 1) * (unit.effects.paralysis ? .5 : 1);
+  const effectiveSpeed = unit => unit.stats.spd * (has(unit, 'lead') ? 1.15 : 1) *
+    (unit.effects.paralysis ? .5 : 1) * (unit.effects.haste ? 1.5 : 1);
   const statNames = ['hp','mp','atk','def','spd','wis'];
   const fragmentForBattle = (story,id) => window.FragmentDungeon?.forBattleId(story,id);
   const validDungeonId = (id,story) => Number.isInteger(id) &&
@@ -143,7 +147,7 @@
       if (kind==='boss' && phase?.routeId==='star-cave'){
         const spec=phase.enemies[i];
         unit.stats.mp=spec.mp ?? unit.stats.mp*(spec.mpMultiplier ?? 1);
-      }else if (kind === 'boss') unit.stats.mp *= 2;
+      }else if (kind === 'boss') unit.stats.mp = phase?.enemies[i].finalMP ?? unit.stats.mp*2;
       unit.hp = unit.stats.hp; unit.mp = unit.stats.mp;
       if (entry.actions) unit.actionRange = [...entry.actions];
       if (phase) applyCampaignLoadout(unit,phase.enemies[i]);
@@ -238,7 +242,8 @@
 
   function itemUseError(story, battle, id) {
     if (!story || !battle || battle.outcome) return '戦闘は終了しています。';
-    if (battle.kind === 'arena') return '格闘場では道具と肉を使えません。';
+    if (battle.kind === 'arena' && !battle.royal) return '格闘場では道具と肉を使えません。';
+    if (battle.royal && ITEMS[id]?.kind==='meat') return '王の試練では勧誘できません。';
     if (battle.itemTurn === battle.turn) return 'このターンの道具は使用済みです。';
     if (typeof id !== 'string' || !BATTLE_ITEMS.has(ITEMS[id]?.kind)) return 'この道具は戦闘中に使えません。';
     if (!(story.bag[id] > 0)) return ITEMS[id].name + 'の残りは0個です。';
@@ -449,7 +454,7 @@
       if (best) return {action:best[0],target:thaw.key};
     }
     const tactic = unit.tactic;
-    const threshold = { support: .79, assault: .32, balanced: .60, trick: .51, conserve: .34 }[tactic];
+    const threshold = { support: .79, holdFire: .79, assault: .32, balanced: .60, trick: .51, conserve: .34 }[tactic];
     // New recovery skills evaluate the effect on the individual receiving it.
     // Parties that only know the original techniques keep their R3 decisions.
     if (support.some(([,action]) => action.expanded)) {
@@ -471,6 +476,9 @@
 
     }
 
+    // Each AI opportunity first tries an ally-only move. Never fall through
+    // to the out-of-MP or colossal basic-attack fallback on this tactic.
+    if (tactic === 'holdFire') return {action:'guard',target:unit.key};
     if (!attacks.length) {
       // X can still spend its remaining opportunities on basic attacks after trying its distinct skills.
       return shortOnMp || isColossal(unit) ? {action:'hit',target:enemies[0].key} : {action:'guard',target:unit.key};
@@ -550,7 +558,7 @@
     if (battleWard && tactic !== 'conserve' && fraction(weak) < .66 && !weak.effects.shield) {
       return { action: battleWard[0], target: weak.key };
     }
-    if ((tactic === 'support' || tactic === 'trick') && turn < 7) {
+    if (['support','trick','holdFire'].includes(tactic) && turn < 7) {
       const tank = injured.at(-1);
       const shield = support.find(([, action]) => action.kind === 'shield' && action.all === (allies.length >= 2)) ??
         support.find(([, action]) => action.kind === 'shield');
@@ -590,7 +598,7 @@
           }
           if (action.guardWhen && !friend.effects.guard && conditionMet(action.guardWhen,unit,friend)) score += friend.stats.hp * .12;
           if ((action.kind === 'might' || action.rally) && !friend.effects.might && enemies.length > 1 &&
-              turn < 7 && ['support','trick'].includes(unit.tactic)) score += Math.max(14,friend.stats.atk * .28);
+              turn < 7 && ['support','trick','holdFire'].includes(unit.tactic)) score += Math.max(14,friend.stats.atk * .28);
         }
         score -= action.mp * (unit.tactic === 'conserve' ? 2.2 : 1.1);
         if (score > 0 && (!best || score > best.score)) best = {action:id,target:target.key,score};
@@ -663,7 +671,8 @@
     }
     const opportunities = teams.flatMap((team, side) => alive(team).flatMap(unit => {
       const colossal = isColossal(unit);
-      const count = actionCount(unit, random, colossal);
+      const burst=side && campaignPhase?.enemies[team.indexOf(unit)]?.burst;
+      const count = burst && battle.turn%burst.cycle===0 ? burst.count : actionCount(unit, random, colossal);
       const openingSpeed = !colossal && battle.turn === 1 && has(unit, 'star825') ? 1.25 : 1;
       const speedFactor = has(unit,'r6_first') && battle.turn===1 ? 1.20 :
         has(unit,'r6_steel') ? .88 : has(unit,'r6_tide') && unit.effects.weak ? 1.20 : 1;
@@ -1114,7 +1123,7 @@
   function applyExperience(story, battle) {
     const enemyLevel = Math.max(...battle.enemies.map(unit => unit.lv));
     const training=battle.kind==='training';
-    const xp = training ? TrainingGround.experience(battle.enemies) : Math.floor(battle.enemies.reduce((sum,enemy) =>
+    const xp = training ? TrainingGround.experience(battle.enemies,battle.training) : Math.floor(battle.enemies.reduce((sum,enemy) =>
       sum+11+enemy.lv*2.8+SPECIES[enemy.species].rank*4,0) * (battle.kind==='boss'?2.15:1));
     const adjust = (amount,lv) => training ? amount : Math.floor(amount*Math.max(.60,1-Math.max(0,enemyLevel-lv-8)*.016));
     const survivors = alive(battle.allies);
@@ -1159,7 +1168,7 @@
     if (battle.kind !== 'arena') syncMembers(story,battle);
     if (battle.outcome==='lose') {
       if (battle.kind==='arena' && story.difficultyId!=='iron') {
-        battle.reward.push(battle.streak?'敗退による損失はありません。':'参加費以外の損失はありません。');
+        battle.reward.push(battle.royal?'使った道具以外の損失はありません。':battle.streak?'敗退による損失はありません。':'参加費以外の損失はありません。');
         return;
       }
       const before=story.gold;
@@ -1207,7 +1216,11 @@
     let hp = unit.hp, mp = unit.mp, result;
     const effects = {...unit.effects};
     const cleared = [];
-    if (kind === 'revive') {
+    if (kind === 'buff') {
+      // The item resolves before initiative. The first tick is at this round's end.
+      effects[item.effect] = Math.max(3, effects[item.effect] ?? 0);
+      result = buffLabels[item.effect]+'（3ターン）。';
+    } else if (kind === 'revive') {
       hp = item.reviveRatio ? Math.max(1,Math.floor(unit.stats.hp * item.reviveRatio)) : 1;
       for (const key of Object.keys(effects)) delete effects[key];
       result = 'HP'+hp+'で復活した。';
@@ -1319,6 +1332,7 @@
         battle.pendingItem || !Streak.isCurrent(story,battle))) {
       return {ok:false,advanced:false,events,reason:'勝ち抜きでは現在の試合を作戦に任せて進めます。'};
     }
+    if (battle.royal && command.type==='escape')return {ok:false,advanced:false,events,reason:'王の試練からは逃げられません。'};
     if (command.turn !== undefined && command.turn !== battle.turn) {
       return {ok:false,advanced:false,events,reason:'このターンの行動は確定済みです。'};
     }
@@ -1386,7 +1400,7 @@
       }
     };
     if (!reserved) logEvent(battle, battle.turn + 'ターン目', 'round');
-    const orders = battle.kind === 'arena' ? {} : command.orders || {};
+    const orders = battle.kind === 'arena' && !battle.royal ? {} : command.orders || {};
     resolveRound(battle,orders,random,events,faint,command.type==='escape',story.difficultyId);
     settle(story,battle,random);
     return {ok:true,advanced:true,events};
@@ -1403,7 +1417,8 @@
         !Array.isArray(unit.perks) || !unit.perks.every(s=>typeof s==='string') ||
         !unit.effects || Array.isArray(unit.effects) || typeof unit.effects!=='object' ||
         !Object.values(unit.effects).every(n=>Number.isSafeInteger(n)&&n>0) ||
-        !['support','assault','balanced','trick','conserve'].includes(unit.tactic)) return false;
+        typeof unit.tactic!=='string' || !Object.hasOwn(window.BattleData.TACTICS,unit.tactic) ||
+        (!isAlly && unit.tactic==='holdFire')) return false;
     if(unit.openingWeapon!==undefined && (!isAlly || typeof unit.openingWeapon!=='string' ||
         !WEAPONS[unit.openingWeapon]?.opening))return false;
     const range=unit.actionRange;
@@ -1414,8 +1429,9 @@
   function restore(raw, story) {
     if (!raw || raw.version!==1 || !['wild','boss','arena','training'].includes(raw.kind) ||
         (raw.dungeonId !== undefined && (['arena','training'].includes(raw.kind) || !validDungeonId(raw.dungeonId,story))) ||
+        (raw.royal!==undefined && !Arena.validRoyal(story,raw)) ||
         (raw.streak!==undefined ? !window.Streak?.valid(story,raw) :
-          (story?.streak?.run || (raw.kind==='arena' && !Arena.valid(raw.arena,story)))) ||
+          (story?.streak?.run || (raw.kind==='arena' && !raw.royal && !Arena.valid(raw.arena,story)))) ||
         typeof raw.name!=='string' ||
         !Number.isSafeInteger(raw.rng) || raw.rng<0 || raw.rng>0xffffffff ||
         !Number.isSafeInteger(raw.turn) || raw.turn<1 || !Number.isInteger(raw.itemTurn) || raw.itemTurn<0 || raw.itemTurn>raw.turn ||
@@ -1481,7 +1497,7 @@
     // omitted by formation migration; drop just the draft in that case.
     const pending = restored.pendingItem;
     delete restored.pendingItem;
-    if (restored.kind !== 'arena' && !restored.outcome && restored.itemTurn !== restored.turn && typeof pending?.id === 'string' && BATTLE_ITEMS.has(ITEMS[pending.id]?.kind)) {
+    if ((restored.kind !== 'arena' || restored.royal) && !restored.outcome && restored.itemTurn !== restored.turn && typeof pending?.id === 'string' && BATTLE_ITEMS.has(ITEMS[pending.id]?.kind)) {
       const group = allItemTargets(ITEMS[pending.id]);
       const meat = ITEMS[pending.id].kind === 'meat';
       const team = meat ? restored.enemies : restored.allies;

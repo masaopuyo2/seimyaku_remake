@@ -33,6 +33,9 @@
     if(value?.version!==2) return null;
     const data=SaveTransfer.normalizeCampaign(value);
     if(!data)return null;
+    if((value.story.royalWon && !data.story.royalWon) ||
+       (value.story.legacyFinalOpen && !data.story.legacyFinalOpen) ||
+       (value.story.dungeonClears?.includes(28) && !data.story.dungeonClears?.includes(28)))return null;
     const oldFragments=value.story.fragments, nextFragments=data.story.fragments;
     if(oldFragments?.version===2 && (!sameData(oldFragments.pieces,nextFragments?.pieces) ||
         oldFragments.nextPieceId!==nextFragments?.nextPieceId || !sameData(oldFragments.routes.map(Fragments.normalizeChart),nextFragments?.routes) ||
@@ -53,6 +56,7 @@
   function saveWarning(message,locked=false) {
     diag.note('save-rejected',Number(locked));
     goodStorage=false;
+    combatView?.stopAuto?.();
     if(locked){saveBlocked=message;pendingSave=null;}
     el('saveStatus').textContent='保存停止';
     const warning=el('saveWarning');
@@ -98,6 +102,9 @@
       Object.entries(old.first).some(([n,row])=>!current.first[n] ||
         Object.keys(row).some(key=>current.first[n][key]!==row[key]))))return false;
     return !before || (!before.starterId || before.starterId===next.starterId) &&
+      (!before.royalWon || next.royalWon) && (!before.legacyFinalOpen || next.legacyFinalOpen) &&
+      (!CampaignStory.royalOpen(before) || CampaignStory.royalOpen(next)) &&
+      (!before.dungeonClears?.includes(28) || next.dungeonClears?.includes(28)) &&
       (!before.flags.guardCleared || next.flags.guardCleared) && (!before.flags.audienceComplete || next.flags.audienceComplete) &&
       (before.nextUid??0)<=(next.nextUid??0) && (before.arenaWins??0)<=(next.arenaWins??0) &&
       (before.fragments?.nextId??0)<=(next.fragments?.nextId??0) &&
@@ -167,7 +174,7 @@
       else if(chapterBoss && battle.outcome!=='lose')track=battle.dungeonId===28 ? 'deepFinal' :
         chapterBoss.music || (battle.dungeonId===20 && battle.floorNumber===34 ? 'finalBoss' : 'boss');
       else if(screen==='battleScreen' && battle) {
-        if(battle.kind==='arena')track='arena';
+        if(battle.kind==='arena')track=battle.royal?'royal':'arena';
         else if(!battle.outcome)track=battle.kind==='boss' || battle.encounter?.kind==='boss' ? 'boss' : 'battle';
         else if(battle.outcome==='lose')track='town';
       }
@@ -412,7 +419,7 @@
     const prompt=kind==='master'?'「探索隊か。よければ私の仲間と腕試しをしないか？」':kind==='giant'?
       '足音が止まり、巨大な影がこちらを向いた。挑戦する？':follow?
         '報酬を手に入れた。さらに強い相手との3連戦に挑む？':
-        '石の闘技場に古い刻印が残っている。3連戦を勝ち抜くと報酬を受け取れる。';
+        '石の闘技場に古い刻印が残っている。3連戦ごとに報酬を3つ獲得。さらに強い相手に挑むかは、その都度選べる。';
     const closeLabel=follow?'撤退する':'いまは進まない';
     sheet('dungeonEvent',title,'探索イベント',[
       textNode('p',prompt),
@@ -433,7 +440,7 @@
     el(follow?'dungeonEventRetreat':'dungeonEventBack').focus({preventScroll:true});
   }
 
-  function startDungeonBattle(state,nextWave=false,rounds) {
+  function startDungeonBattle(state,nextWave=false,rounds,continueAuto=false) {
     if (!state || state!==eventState() || battle || !mine ||
         state.status!==(nextWave?'active':'ready') || staleDisk(campaignKey)) return false;
     const encounter=DungeonEventCombat.encounter(story,activeDungeon(),game.floorNumber,state,game.lootLayout);
@@ -446,7 +453,7 @@
     state.status='active';
     if(rounds)opening.recipeRounds=rounds;
     battle=opening;
-    mountCombat();
+    mountCombat({continueAuto});
     return true;
   }
 
@@ -470,7 +477,8 @@
   function grantDungeonBattlePrize(owner) {
     const event=owner.dungeonEvent, state=eventState();
     if (!event || !state || state.status!=='active' || owner.outcome!=='win') return;
-    const ancientSet=event.kind==='ancient' && state.wave===3 && state.rewarded<state.set;
+    const ancientSet=event.kind==='ancient' && state.wave===3 && event.wave===3 &&
+      event.set===state.set && state.rewarded===state.set-1;
     if (event.kind!==state.kind || event.seed!==state.seed) return;
     if (event.kind!=='master' && event.kind!=='nest' && !ancientSet) return;
     const rewards=FieldLoot.eventRewards(story,activeDungeon(),game.floorNumber,event.kind,state.seed,state.set ?? 0,game.lootLayout);
@@ -478,7 +486,7 @@
     for (const entry of rewards) owner.reward.push(entry.text);
   }
 
-  function finishDungeonBattle(owner) {
+  function finishDungeonBattle(owner,continueAuto) {
     const state=eventState(), event=owner.dungeonEvent;
     if (!state || state.kind!==event.kind || state.status!=='active') {
       returnToField();
@@ -492,7 +500,7 @@
     if (event.kind==='ancient' && owner.outcome==='win') {
       if (state.wave<3) {
         state.wave++;
-        if (startDungeonBattle(state,true,owner.recipeRounds)) return;
+        if (startDungeonBattle(state,true,owner.recipeRounds,continueAuto)) return;
       } else if (state.set<3) {
         state.set++;state.wave=1;state.status='ready';
         returnToField('古戦場の報酬を受け取った。');
@@ -539,6 +547,7 @@
     const campaignPhase=route?.campaign ? route.engine.phase(mine,game.floorNumber) : null;
     const objective=town ? Story.objectiveStep(story) : null;
     el('objective').textContent=town?objective.text:
+      battle?.campaignInterlude && battle.campaignPhase==='end-astnok' ? '終星魔王アストノクとの決戦に挑む' :
       campaignPhase && !mine?.campaignWins?.includes(campaignPhase.phaseId) ?
         campaignPhase.title+'へ進み、目印を調べよう':observationHall?'9つの扉から探したい種族を選ぼう':site?.kind==='treasure'?'宝箱を調べ、奥の出口から次の階へ':
       site?.kind==='ancient'?'古戦場に挑戦するか、奥の出口から次の階へ':
@@ -623,11 +632,21 @@
       desk.onclick=()=>{if(modal.open && modal.dataset.panel==='arenaRanks' && owner===story && atArenaDesk())openStreak();};
       list.prepend(desk);
     }
+    if(CampaignStory.royalOpen(owner)){
+      const button=textNode('button','','arena-rank');
+      button.id='royalDesk';button.type='button';
+      const copy=textNode('span','','arena-rank-copy');
+      copy.append(textNode('b','王の試練'),textNode('small','国王リーヴェと対戦'));
+      button.append(textNode('span','王','arena-rank-chip'),copy,
+        textNode('span',owner.royalWon?'勝利済み':owner.legacyFinalOpen?'任意挑戦':'挑戦可能','arena-rank-status'));
+      button.onclick=()=>{if(modal.open && modal.dataset.panel==='arenaRanks' && owner===story && atArenaDesk())royalContest();};
+      list.prepend(button);
+    }
     sheet('arenaRanks','格闘場','格闘場受付',[
-      textNode('p','挑戦するランクを選んでください。'),
+      textNode('p',CampaignStory.royalOpen(owner)?'挑戦する試合を選んでください。':'挑戦するランクを選んでください。'),
       list
     ],[{id:'arenaBack',label:'戻る'}]);
-    (list.querySelector('#streakDesk')||list.querySelector('[data-arena-rank="'+Math.min(owner.arenaWins,Arena.contests.length-1)+'"]:not(:disabled)')||
+    (list.querySelector('#royalDesk')||list.querySelector('#streakDesk')||list.querySelector('[data-arena-rank="'+Math.min(owner.arenaWins,Arena.contests.length-1)+'"]:not(:disabled)')||
       el('arenaBack')).focus();
   }
   // Streak rewards and each battle checkpoint are committed together. On a
@@ -710,7 +729,7 @@
       }
     },summary);
   }
-  async function streakDecision(owner,action,auto=false) {
+  async function streakDecision(owner,action,auto=false,stillActive=()=>true) {
     if(!owner.streak || battle!==owner || saveAction || !story?.streak?.run)return false;
     const advance=action==='next';
     const result=await streakWrite(()=>{
@@ -727,8 +746,9 @@
       return summary;
     });
     if(!result)return false;
+    const continueAuto=auto && stillActive();
     combatView?.destroy();combatView=null;
-    if(advance){mountCombat({continueAuto:auto});return true;}
+    if(advance){mountCombat({continueAuto});return true;}
     returnToField();
     if(atArenaDesk())openStreak(result);
     else sheet('streak-lost','勝ち抜きの記録','灯台広場',[
@@ -737,6 +757,24 @@
       textNode('p','敗退しても、獲得した初回報酬は格闘場の受付で確認できます。','kbd-note')
     ],[{label:'街へ戻る',primary:true}]);
     return true;
+  }
+  function royalContest() {
+    const owner=story;
+    const begin=()=>{
+      if(!isPlaying() || story!==owner || !atArenaDesk() || battle || saveAction || saveBlocked)return;
+      if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+      const opening=Arena.royal(story,SessionRandom.fresh());
+      if(!opening){showToast('出場できる仲間を編成してください');return;}
+      battle=opening;mountCombat();
+    };
+    sheet('royalContest','王の試練','格闘場受付',[
+      textNode('p',CampaignStory.finalOpen(owner)?'リーヴェ「腕試しといこうか。何度でも受けて立つぞ。」':
+        'リーヴェ「わしと相棒たちを越えてみせよ。終焉の星脈へ通じる門を開こう。」'),
+      textNode('p','無料の一戦。HP・MP全快で開始。命令と道具は使用可。肉と逃走は不可。勝敗による賞金・経験値はありません。','kbd-note'),
+      textNode('p',owner.difficultyId==='iron'?'人生縛りでは倒れた仲間を永久に失います。全滅時は所持金の半分と重要品以外の道具を失います。':
+        '敗北しても使った道具以外は失いません。何度でも再挑戦できます。','kbd-note')
+    ],[{id:'royalStart',label:'国王に挑む',primary:true,run:begin},
+       {id:'royalBack',label:'戻る',stay:true,run:arenaDesk}],arenaDesk);
   }
   function arenaContest(rank) {
     const owner=story,contest=Arena.contests[rank],name=BattleData.RANKS[rank];
@@ -766,12 +804,12 @@
   }
   function trainingHall() {
     const owner=story;
-    const body=[textNode('p','各10戦。戦闘の間はHP・MPを引き継ぎ、倒した敵に応じて経験値を獲得します。')];
+    const body=[textNode('p','各'+TrainingGround.fights+'戦。戦闘の間はHP・MPを引き継ぎ、倒した敵に応じて経験値を獲得します。')];
     const buttons=[];
     for(const [key,room] of Object.entries(TrainingGround.rooms)){
       const usable=TrainingGround.available(owner,key);
       const fee=room.fee.toLocaleString('ja-JP')+' G';
-      const condition=key==='standard'?'B級優勝後に城主リーヴェから案内を受ける':'終焉の星脈が開いた後に城主リーヴェから案内を受ける';
+      const condition=key==='standard'?'B級優勝後に城主リーヴェから案内を受ける':'七つの観測地点を踏破して城主リーヴェに報告する';
       body.push(textNode('p',room.name+'　'+(usable ? fee+' ・ Lv.'+room.min+'〜'+room.max : condition)));
       if(usable && TrainingGround.canStart(owner,key)){
         buttons.push({id:'training-'+key,label:room.name+'へ入場（'+fee+'）',primary:true,run:()=>{
@@ -1037,6 +1075,7 @@
     if(!scene){after?.();return;}
     const owner=story;
     const article=textNode('article','','endgame-scene');
+    if(scene.awakening)article.classList.add('astnok-reveal');
     if(scene.species){
       const portrait=starterImage(scene.species);
       portrait.classList.add('endgame-phase-portrait');
@@ -1048,9 +1087,9 @@
       if(after)after();
       else el('gameCanvas').focus({preventScroll:true});
     };
-    sheet('endgameTransition',scene.title,'星脈の記録',[article],[
+    sheet('endgameTransition',scene.title,scene.awakening?'終焉の星脈　B5':'星脈の記録',[article],[
       {id:'endgameContinue',label:scene.button ?? '続ける',primary:true}
-    ]);
+    ],scene.awakening?()=>{}:null);
     el('endgameContinue').focus({preventScroll:true});
   }
 
@@ -1067,8 +1106,9 @@
     const scene=CampaignStory.fieldScene(route.id,game.floorNumber,'phase') ?? {
       title:phase?.title ?? '祭壇の光',lines:['祭壇が再び光を放った。']
     };
-    showCampaignScene({...scene,lines:recovery ? [...scene.lines,recovery] : scene.lines,
-      species:phase?.enemies[phase.leadIndex ?? 0]?.species,button:'決戦を続ける'},
+    const awakening=phase?.phaseId==='end-astnok';
+    showCampaignScene({...scene,awakening,lines:recovery ? [...scene.lines,recovery] : scene.lines,
+      species:phase?.enemies[phase.leadIndex ?? 0]?.species,button:awakening?'終星魔王アストノクに挑む':'決戦を続ける'},
       ()=>{
         if(battle!==prepared)return;
         delete prepared.campaignInterlude;
@@ -1094,7 +1134,9 @@
       return;
     }
 
-    const defeated=CampaignDungeons.presentation(route,phase,owner.floorNumber);
+    const defeated=CampaignDungeons.presentation(route,mine?.legacyFinalClear ?
+      {...phase,victory:'イリュゼの杖から月影が離れ、光と影がそれぞれの溝を下っていく。波止場へ向かっていた逆流は、ここで途切れた。'} :
+      phase,owner.floorNumber);
     if(next.kind==='floor'){
       returnToField();
       showFinale(defeated,'victory',()=>{
@@ -1223,8 +1265,12 @@
     if(route && !owner.shadowChart)Observation.recordHabitat(story,battle,route.id);
     persist();
     combatView=BattleUI.mount(el('battleHost'),{
-      story,battle,resumed,continueAuto,
-      onStreak:owner.streak?(action,auto)=>streakDecision(owner,action,auto):null,
+      story,battle,resumed,continueAuto,legacyFinalClear:mine?.legacyFinalClear===true,
+      onStreak:owner.streak?(action,auto,active)=>streakDecision(owner,action,auto,active):null,
+      autoReady:async()=>{
+        await flushSave();
+        return battle===owner && !stopped && goodStorage && !saveAction && !saveBlocked && !pendingSave;
+      },
       discoveryNotice:()=>discoveryNotice,label:battle.kind==='arena'||!route||chapterBoss||owner.shadowChart?battle.name:
         `${route.name}・${floorLabel(game.floorNumber,route)}`,mode:'field',fxMode:()=>BattleSettings.mode,
       background:{route:painted,area:game.area,room:game.room?.key,
@@ -1239,7 +1285,7 @@
         const result=BattleCore.step(story,battle,command);
         if(result.ok){
           grantDungeonBattlePrize(owner);
-          if(owner.outcome==='win'){
+          if(owner.outcome==='win' && !owner.royal){
             const wave=owner.kind==='arena'?owner.arena.wave:
               owner.dungeonEvent?.kind==='ancient'?owner.dungeonEvent.wave:0;
             discoveryNotice=RecipeDiscovery.victory(story,owner,wave);
@@ -1277,7 +1323,7 @@
           persist();
         }
       },
-      onFinish:()=>{
+      onFinish:(_outcome,continueAuto=false)=>{
         if(battle!==owner || !owner.outcome)return;
         if(owner.streak){streakDecision(owner,owner.outcome==='win'?'next':'settle',false);return;}
         if(owner.shadowOffer && route?.fragment && owner.outcome==='win'){offerShadow(owner,route);return;}
@@ -1290,22 +1336,30 @@
         if(chapterBoss && owner.outcome==='win'){
           finishCampaignBattle(route,owner,chapterBoss);return;
         }
-        if(owner.dungeonEvent){finishDungeonBattle(owner);return;}
+        if(chapterBoss?.phaseId==='end-astnok' && owner.outcome==='escape' && withdraw('final-escape')){
+          returnToField('決戦から逃れ、灯台広場へ帰還した');return;
+        }
+        if(owner.dungeonEvent){finishDungeonBattle(owner,continueAuto);return;}
         if(owner.kind==='training'){
           battle=TrainingGround.next(story,owner);
-          if(battle){mountCombat();return;}
+          if(battle){mountCombat({continueAuto});return;}
           if(owner.outcome==='lose')game.restore(Mine.safeTown(game.snapshot()));
           for(const mon of story.roster){
             const stats=Companions.battleStats(mon);
             mon.hp=stats.hp;mon.mp=stats.mp;
           }
-          returnToField(owner.outcome==='lose'?'全滅し、灯台広場へ帰還した':'10戦の修練を終えた');
+          returnToField(owner.outcome==='lose'?'全滅し、灯台広場へ帰還した':TrainingGround.total(owner.training)+'戦の修練を終えた');
+          return;
+        }
+        if(owner.royal){
+          if(Arena.returnAfterDefeat(story,owner,game)){returnToField('灯台広場に帰還した');return;}
+          returnToField(owner.outcome==='win'?'王の試練に勝利した！':'格闘場の受付に戻った');
           return;
         }
         if(owner.kind==='arena'){
           battle=Arena.next(story,owner);
           if(battle&&owner.recipeRounds)battle.recipeRounds=owner.recipeRounds;
-          if(battle){mountCombat();return;}
+          if(battle){mountCombat({continueAuto});return;}
           if(Arena.returnAfterDefeat(story,owner,game)){
             returnToField('灯台広場に帰還した');
             return;
@@ -1682,6 +1736,9 @@
       return;
     }
     if(battle){mountCombat({resumed:true});return;}
+    if(mine?.dungeonId==='star-vein-end' && mine.legacyFinalClear && withdraw('clear')){
+      moveToCourt(28);returnToField('終焉の星脈を踏破した！');return;
+    }
     viewport();hud();syncDialogue();persist();schedule();say('start');
     if(!current()){
       maybePlayEnding();
@@ -1983,7 +2040,7 @@
     if(item.kind==='guide' || item.kind==='purify' || item.kind==='recipeClue' || item.kind==='recipeManual')
       return fieldItem(id,undefined,true);
     if(!fieldKinds.has(item.kind)){
-      if(['meat','blast','cure'].includes(item.kind))return fieldFailure('戦闘中の道具から選べます。');
+      if(['meat','blast','cure','buff'].includes(item.kind))return fieldFailure('戦闘中の道具から選べます。');
       if(id==='mirror')return fieldFailure('配合の継承画面で使えます。');
       if(id==='lantern')return fieldFailure('持っている間は坑道の地図に目印が出ます。');
       if(Fragments.TUNING.some(option=>option.id===id))return fieldFailure('星路の入口の調律台で使えます。');

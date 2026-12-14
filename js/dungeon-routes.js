@@ -192,7 +192,18 @@ window.CampaignDungeons = (() => {
     return true;
   }
 
+  // R40-9 sealed the route on the fifth win. Keep its receipt intact,
+  // including on a repeat visit, without crediting a fictitious sixth win.
+  function migrateFinal(run,battle,story) {
+    const route=get(run?.dungeonId);
+    if(route?.sourceId!==finalId || !route.cleared(story) || !Array.isArray(run.campaignWins) ||
+        run.campaignWins.length!==5 || !run.campaignWins.every((id,i)=>id===route.engine.sequence[i]) ||
+        (battle && (battle.outcome!=='win' || phaseForBattle(battle)?.phaseId!=='end-5')))return;
+    run.legacyFinalClear=true;
+  }
+
   function runSequence(route,run) {
+    if(route.sourceId===finalId && run.legacyFinalClear===true)return route.engine.sequence.slice(0,5);
     if(!route.starCave)return route.engine.sequence;
     return route.engine.sequence.slice(Math.floor((run.starCaveStart-1)/10));
   }
@@ -233,10 +244,10 @@ window.CampaignDungeons = (() => {
       wildMusic:'blade-and-whistle',wildEncounter:wildName,
       definition:{...data,id:data.artId,routeId:data.id,key:data.id,unlock:RANKS.indexOf('S'),
         deep:data.sourceId!==surfaceId,boss:last.enemies[last.leadIndex ?? 0].species},
-      hint:data.sourceId===29 ? '全100階。10階ごとの守り手を倒すと次の出発階を選べる。' : data.sourceId===finalId ? '5階・5連戦。撤退後の再挑戦はB1から。' :
+      hint:data.sourceId===29 ? '全100階。10階ごとの守り手を倒すと次の出発階を選べる。' : data.sourceId===finalId ? '全5階・計6戦。最深部は連戦。撤退後の再挑戦はB1から。' :
         (data.sourceId===surfaceId ? '星盤の守り手を越え、B34の祭壇へ。' : '最深部の異変を止めよう。'),
       unlockHint:data.sourceId===29 ? '裏の物語を終え、波止場の灯台守から遠い白光の話を聞くと解放。' : data.sourceId===surfaceId ? '天測台踏破を報告した後、トアの調査結果を聞くと解放。' :
-        (data.sourceId===finalId ? '裏の7ダンジョンを踏破すると解放。' : '城で異変の報告を聞くと解放。'),
+        (data.sourceId===finalId ? '七つの灯をつなぎ、王の試練に勝利すると解放。' : '城で異変の報告を聞くと解放。'),
       cleared:story=>data.sourceId===29 ? (starCaveOpen(story) && caveWins(story).includes(100)) :
         Boolean(story?.dungeonClears?.includes(data.sourceId)),
       unlocked:story=>{
@@ -255,7 +266,8 @@ window.CampaignDungeons = (() => {
   const forBattleId=id=>bySource.get(id) ?? null;
   const hasWon=(run,phase)=>run?.campaignWins?.includes(phase.phaseId) === true;
   const stageAt=(route,number)=>route.stages.get(number) ?? [];
-  const pending=(route,run,number)=>stageAt(route,number).find(phase=>!hasWon(run,phase)) ?? null;
+  const pending=(route,run,number)=>run?.legacyFinalClear===true && route.sourceId===finalId ? null :
+    stageAt(route,number).find(phase=>!hasWon(run,phase)) ?? null;
 
   function scenery(route,phase,number) {
     const zone=route.data.zones?.findLast(zone=>zone.from<=number);
@@ -283,6 +295,8 @@ window.CampaignDungeons = (() => {
 
   function winOrder(route,run) {
     if(!Array.isArray(run?.campaignWins) || !savedStartValid(route,run))return false;
+    if(run.legacyFinalClear!==undefined && (route.sourceId!==finalId || run.legacyFinalClear!==true ||
+        run.campaignWins.length!==5))return false;
     const sequence=runSequence(route,run);
     return run.campaignWins.length<=sequence.length &&
       run.campaignWins.every((id,index)=>id===sequence[index]);
@@ -306,14 +320,18 @@ window.CampaignDungeons = (() => {
   // This transition runs after the victory settlement and before the next
   // battle snapshot. Restoring that snapshot never enters this branch.
   const restoredAtAltar=new WeakSet();
+  const preparedFinals=new WeakMap();
   function advance(run,game,story,battle) {
     const route=get(run?.dungeonId), phase=phaseForBattle(battle);
     if(!route || !phase || battle.outcome!=='win' || !hasWon(run,phase) ||
+        (route.sourceId===finalId && run.campaignWins.at(-1)!==phase.phaseId) ||
         game.floorNumber!==battle.floorNumber || !route.engine.atGuardian(game))return null;
     const next=pending(route,run,battle.floorNumber);
     if(next){
+      if(next.phaseId==='end-astnok' && preparedFinals.has(battle))return preparedFinals.get(battle);
       const encounter=route.engine.boss(run,game,story);
       const stage={kind:'stage',phase,encounter};
+      if(next.phaseId==='end-astnok' && encounter)preparedFinals.set(battle,stage);
       if(phase.phaseId==='surface-wardens' && encounter?.campaignPhase==='surface-astria' &&
           !restoredAtAltar.has(battle)){
         restoredAtAltar.add(battle);
@@ -498,6 +516,7 @@ window.CampaignDungeons = (() => {
 
     function valid(run,world,story) {
       if(run?.dungeonId!==id || !DungeonEvents.extendedRun(run,route) || !winOrder(route,run) ||
+          (run.legacyFinalClear && story && !route.cleared(story)) ||
           (route.starCave && story && (run.starCaveStart===100 ? !caveWins(story).includes(90) :
             !starCaveStarts(story).includes(run.starCaveStart))) ||
           !Mine.valid({...run,loot:undefined}) ||
@@ -550,7 +569,9 @@ window.CampaignDungeons = (() => {
     }
 
     function returnTown(game,run,story,reason) {
-      if(!current(run,game) || !['exit','stone','loss','clear'].includes(reason) ||
+      const escapedFinal=reason==='final-escape' && sourceId===finalId && game.floorNumber===5 &&
+        pending(route,run,5)?.phaseId==='end-astnok';
+      if(!current(run,game) || (!escapedFinal && !['exit','stone','loss','clear'].includes(reason)) ||
           reason==='exit' && !entryGate(game) || reason==='stone' && !(story.bag.return>0) ||
           reason==='clear' && (run.campaignWins.length!==runSequence(route,run).length || !route.cleared(story)))return false;
       const target=reason==='exit' ? run.returnWorld : Mine.safeTown(game.snapshot(),run);
@@ -571,7 +592,7 @@ window.CampaignDungeons = (() => {
     return engine;
   }
 
-  return Object.freeze({routes,get,forBattleId,phaseForBattle,presentation,recordWin,advance,validBattle,
+  return Object.freeze({routes,get,forBattleId,phaseForBattle,presentation,recordWin,advance,validBattle,migrateFinal,
     memory,readMemory,starCaveStarts,restoreStarCave,canStarCaveRetry,recordStarCaveLoss});
 })();
 

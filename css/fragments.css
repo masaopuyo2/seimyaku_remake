@@ -111,8 +111,11 @@ dialog[open]:has(.fr-desk) #modalBtns { margin-top:12px; }
 .fr-odds > div { padding:4px;border:1px solid #395856;background:#162b30; }
 .fr-odds dt { color:var(--jr-muted);font-size:11px; }
 .fr-odds dd { color:#f5dfaf;font-weight:750; }
-.fr-estimate { display:flex;align-items:baseline;justify-content:space-between;color:#f5dfaf;font-size:13px; }
-.fr-estimate small { color:var(--jr-muted); }
+.fr-estimate {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 0;padding:9px 6px;border:1px solid #efd0984d;background:#0b171f99;border-radius:9px;color:#f5dfaf;font-size:14px;text-align:center;font-variant-numeric:tabular-nums}
+.fr-estimate>span:not(:first-child):not(.fr-forecast){border-left:1px solid #efd09838}
+.fr-estimate small {display:block;color:var(--jr-muted);font-size:12px}
+.fr-estimate .fr-forecast{display:flex;align-items:center;justify-content:space-between;gap:3px;flex-wrap:wrap;grid-column:1/-1;padding:7px 6px 0;border-top:1px solid #efd09838;color:#9ceadf}
+.fr-forecast small{color:inherit}
 .fr-stone {
   --fr-gem:#76c5c4;--fr-light:#d1ede0;--fr-grade:#3f737d;
   position:relative;display:block;flex:none;width:27px;height:31px;

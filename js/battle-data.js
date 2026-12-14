@@ -3109,6 +3109,7 @@
     "support": {"name":"回復優先", "desc":"早めの回復と味方の守備を優先。"},
     "trick": {"name":"かく乱", "desc":"毒・ひるみ・守備低下で戦況を動かす。"},
     "conserve": {"name":"節約", "desc":"通常攻撃を中心に、危険なときだけMPを使う。"},
+    "holdFire": {"name":"手を出すな", "desc":"自分から攻撃せず、回復・補助か防御。直接命令と反撃、毒のダメージは有効。"},
   };
 
   const AILMENTS = {
@@ -3190,6 +3191,11 @@
     "greatSalve": {"name":"上質な野草薬", "icon":"✚", "kind":"heal", "value":0.68, "bonus":16, "cost":210, "unlock":1, "desc":"仲間1体のHPを最大値の68%と16回復。"},
     "groupSalve": {"name":"癒やしの粉", "icon":"✚", "kind":"heal", "all":true, "value":0.28, "bonus":0, "cost":300, "unlock":1, "desc":"生存している仲間全員のHPを最大値の28%回復。"},
     "groupElixir": {"name":"星泉の雫", "icon":"✚", "kind":"heal", "all":true, "value":0.62, "bonus":0, "cost":750, "unlock":4, "desc":"生存している仲間全員のHPを最大値の62%回復。"},
+    "mightPotion": {"name":"猛攻の薬", "icon":"▲", "kind":"buff", "effect":"might", "cost":1500, "unlock":2, "desc":"3ターン、味方1体の物理・魔法ダメージを30%増やす。"},
+    "shieldPotion": {"name":"堅守の薬", "icon":"◇", "kind":"buff", "effect":"shield", "cost":1500, "unlock":2, "desc":"3ターン、味方1体の被ダメージを32%減らす。"},
+    "hastePotion": {"name":"疾風の薬", "icon":"»", "kind":"buff", "effect":"haste", "cost":1500, "unlock":2, "desc":"3ターン、味方1体の素早さを50%上げる。"},
+    "mightElixir": {"name":"闘神の秘薬", "icon":"✦", "kind":"buff", "effect":"might", "all":true, "cost":5000, "unlock":6, "desc":"3ターン、生存中の味方全員の物理・魔法ダメージを30%増やす。"},
+    "shieldElixir": {"name":"守護の秘薬", "icon":"◈", "kind":"buff", "effect":"shield", "all":true, "cost":5000, "unlock":6, "desc":"3ターン、生存中の味方全員の被ダメージを32%減らす。"},
     "bomb": {"name":"爆弾", "icon":"✷", "kind":"blast", "value":18, "cost":280, "unlock":0, "desc":"戦闘中、敵全体に18ダメージ。"},
     "purifyPowder": {"name":"浄化の粉", "icon":"✧", "kind":"purify", "value":100, "cost":500, "desc":"探索中、階をまたいで100歩の間、野生の魔物が出現しない。"},
     "guideBranch": {"name":"導きの枝", "icon":"♧", "kind":"guide", "cost":230, "unlock":0, "desc":"今いるフロアの階段までの道を地図に示す。"},
@@ -3199,6 +3205,7 @@
     "steak": {"name":"熟成肉", "icon":"◆", "kind":"meat", "value":0.33, "cost":300, "unlock":0, "desc":"時間をかけて熟成させた肉。香草肉より魔物に好まれる。"},
     "prime": {"name":"星蜜肉", "icon":"◆", "kind":"meat", "value":0.54, "cost":1000, "unlock":3, "desc":"星蜜に漬け込んだ上等な肉。甘い香りが野生の魔物を惹きつける。"},
     "royalMeat": {"name":"星皇肉", "icon":"◆", "kind":"meat", "value":1.08, "cost":5000, "unlock":5, "townOnly":true, "desc":"星蜜肉をしのぐごちそう。ひときわ強く魔物の気を引く。"},
+    "divineMeat": {"name":"星神肉", "icon":"◆", "kind":"meat", "value":10.8, "desc":"勝ち抜きメダル限定。星皇肉の10倍の効果。勧誘率の上限は80％。"},
     "statSeed0": {"name":"HPの種", "icon":"♧", "kind":"seed", "stat":0, "desc":"編成中の仲間1体のHPを永久に2〜4上げる。"},
     "statSeed1": {"name":"MPの種", "icon":"♧", "kind":"seed", "stat":1, "desc":"編成中の仲間1体のMPを永久に2〜4上げる。"},
     "statSeed2": {"name":"攻撃力の種", "icon":"♧", "kind":"seed", "stat":2, "desc":"編成中の仲間1体の攻撃力を永久に2〜4上げる。"},

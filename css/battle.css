@@ -282,7 +282,8 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-tactic-row { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px; }
 .bf-tactic-row strong { overflow-wrap:anywhere; }
 .bf-tactic-choice { min-height:44px;flex:none;padding:5px 8px;color:#f2e7c9;background:#1e393b;border:1px solid #687e74; }
-.bf-tactics-status:not(:empty) { padding:4px 8px;color:#efcd8a;font-size:.82rem; }
+.bf-tactics-status:not(:empty) { margin:0;padding:4px 8px;color:#efcd8a;font-size:.82rem; }
+.bf-options.bf-tactics { grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); }
 
 /* Keep the two basic orders out of the scrolling techniques. */
 .bf-deck:has(>.bf-basics){height:min(42dvh,360px)}

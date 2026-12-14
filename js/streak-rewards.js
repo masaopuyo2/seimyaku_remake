@@ -16,7 +16,7 @@ window.StreakRewards=(()=>{
   const offers=[
     [5,'prime'],[5,'revivalStone'],[10,'seed'],[10,'recipeClueLow'],
     [15,'royalMeat'],[30,'mirror'],[30,'grandRevivalStone'],[30,'recipeClueMid'],
-    [50,'seeds',5],[50,'recipeClueHigh'],[50,'weapon'],[50,'fragment'],
+    [50,'divineMeat'],[50,'seeds',5],[50,'recipeClueHigh'],[50,'weapon'],[50,'fragment'],
     [100,'mystic'],[200,'nebula',1,true],[300,'mystery',1,true],[500,'transcendentElixir']
   ].map(([cost,id,count=1,once=false])=>({cost,id,count,once}));
   const guests={guest1:1102,guest2:1103};

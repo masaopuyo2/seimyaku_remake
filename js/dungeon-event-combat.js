@@ -189,7 +189,25 @@ window.DungeonEventCombat = (() => {
     const natural=rows.reduce((sum,row,i)=>sum+combatPower(Companions.enemyMonster(row.id,levels[i])),0);
     const threat=[.70,.98,1.36][meta.set-1]+.09*(meta.wave-1);
     const scale=clamp(party.power*threat/Math.max(1,natural),.08,64);
-    return rows.map((row,i)=>({species:row.id,lv:levels[i],scale}));
+    // A few enemies can inherit a whole party's speed and damage budget.
+    // Preserve the formation and its durability budget, then cap individual
+    // stats relative to the living party. No extra random draws.
+    const allies=Companions.activeParty(story).filter(mon=>mon.hp>0).map(mon=>Companions.battleStats(mon));
+    const mean=key=>allies.reduce((sum,stats)=>sum+stats[key],0)/allies.length;
+    const cap=factors=>factors[meta.set-1]+.04*(meta.wave-1);
+    const offense=Math.max(mean('atk'),mean('wis'))*cap([.95,1.11,1.22]);
+    const speed=mean('spd')*cap([.87,.98,1.08]);
+    const defense=mean('def')*cap([1.05,1.24,1.34]);
+    return rows.map((row,i)=>{
+      const mon=Companions.enemyMonster(row.id,levels[i]);
+      const stats=Companions.battleStats(mon,scale);
+      const actions=typicalActions(Companions.traitsOf(mon));
+      const limit=offense*(actions>=2.5?.82:actions>1?.90:1);
+      return {species:row.id,lv:levels[i],scale,statMultipliers:{
+        atk:Math.min(1,limit/stats.atk),wis:Math.min(1,limit/stats.wis),
+        spd:Math.min(1,speed/stats.spd),def:Math.min(1,defense/stats.def)
+      }};
+    });
   }
 
   function giant(def,habitat,random) {

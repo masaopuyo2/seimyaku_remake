@@ -20,6 +20,7 @@ window.MenuCards = (() => {
   const itemGroups = [
     ['heal','回復',['heal','mp','mix','revive']],
     ['cure','治療',['cure']],
+    ['buff','強化薬',['buff']],
     ['growth','育成',['seed','levelMax']],
     ['travel','探索・戦闘',['return','guide','purify','blast']],
     ['recruit','勧誘・配合',['meat','rare','recipeClue','recipeManual']],

@@ -2,7 +2,7 @@
 window.AdventureMusic = (() => {
   'use strict';
 
-  const ids = new Set(['town','dungeon','deepDungeon','fragment','battle','boss','arena','finalBoss','deepFinal','amaterasu']);
+  const ids = new Set(['town','dungeon','deepDungeon','fragment','battle','boss','arena','royal','finalBoss','deepFinal','amaterasu']);
   const ambience = new Set(['town','dungeon','deepDungeon','fragment']);
   const battleAsset = {asset:'battle', loopStart:6.545, loopEnd:178.180, gain:1};
   // The original is a complete 48-bar cycle. The remaster repeats a
@@ -21,6 +21,8 @@ window.AdventureMusic = (() => {
   function target() { return scene; }
   function visible() { return !pageHidden && !document.hidden; }
   function catalog(id,edition) {
+    // One 72-bar battle loop from Royal Trial, shared by the two modes.
+    if (id==='royal') return {asset:'royal',loopStart:0,loopEnd:148.96551020408162,gain:1};
     if (id==='fragment') return fragmentAssets[edition];
     if (edition==='remaster') return id==='battle' ? battleAsset : window.RemasterMusicCatalog?.[id];
   }
@@ -172,7 +174,7 @@ window.AdventureMusic = (() => {
     }
     if (!classic) return;
     stopRetiring();
-    const scoreId=id==='fragment' ? 'dungeon' : id;
+    const scoreId=id==='fragment' ? 'dungeon' : id==='royal' ? 'arena' : id;
     if (classic.play(scoreId,channel,{restart})) classicId=id;
   }
 
@@ -222,7 +224,7 @@ window.AdventureMusic = (() => {
       return;
     }
     if (classicId===id && classicContext===context) {
-      classic.play(id==='fragment' ? 'dungeon' : id,channel);
+      classic.play(id==='fragment' ? 'dungeon' : id==='royal' ? 'arena' : id,channel);
       return;
     }
     if (recorded || classicId) halt({immediate:true});

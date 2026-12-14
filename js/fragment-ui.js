@@ -360,13 +360,23 @@ window.FragmentUI = (() => {
       body.append(slots,tune);
       if(selected.every(Boolean)){
         const {base,min,max}=FragmentPoints.estimate(...selected,tuning);
-        const estimate=node('p','合計 '+pointLabel(base),'fr-estimate');
+        const estimate=node('div',null,'fr-estimate');
+        const [lo,hi]=FragmentPoints.adjustment(tuning);
+        const after=rangeName(...[lo,hi].map(n=>FragmentPoints.display(base+n*FragmentPoints.unit)));
+        const cell=(key,value,style='')=>{
+          const box=node('span',null,style);
+          box.append(node('small',key),node('strong',value+' pt'));
+          estimate.append(box);
+        };
+        cell('断片合計',FragmentPoints.display(base));
+        cell('調律','＋'+rangeName(lo,hi));
+        cell('調律後',after);
         const from=rankName(FragmentPoints.rank(min)), to=rankName(FragmentPoints.rank(max));
         estimate.dataset.fragmentEstimate='';
-        estimate.append(node('small',rangeName(from,to)+'級・'+rangeName(FragmentPoints.display(min),FragmentPoints.display(max))+' ptの見込み'));
+        cell('生成見込み　'+rangeName(from,to)+'級',rangeName(FragmentPoints.display(min),FragmentPoints.display(max)),'fr-forecast');
         body.append(estimate);
       }
-      body.append(hint('最終ポイントには −3〜＋3 pt の振れ幅があり、生成時に確定します。個体の小数分も合計します。'),create);
+      body.append(hint('小数分も合計し、調律後に±3 ptの範囲で変動します。同じ断片2個と同じ調律なら、左右を替えてもロードしても結果は同じです。'),create);
       go('fragment-create','断片ダンジョンを生成',body,home);
     }
 

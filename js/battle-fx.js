@@ -103,6 +103,7 @@ window.BattleFX = (() => {
     mp:{ink:blueMedicine,icon:'vial',duration:730},
     mix:{ink:blueMedicine,icon:'vial',duration:850},
     revive:{ink:amberMedicine,icon:'stone',duration:970},
+    buff:{ink:amberMedicine,icon:'vial',duration:740},
     cure:{ink:violetMedicine,icon:'vial',duration:760}
   };
   const feedingTime={duration:1220,impact:.56};
@@ -127,10 +128,15 @@ window.BattleFX = (() => {
       '       dggdd ', '    ddGllGHhd', '  ddhHGhhHmmd', ' dhhHHhYYhmsd',
       'dhhHHhYwYhmsd', 'dhHhYYYwYYYsd', 'dhHhhYwwwYmsd', ' dhmmYYwYYsd ',
       '  dhmhYwYsd  ', ' ddccshYdd   ', 'dcwwcddd     ', 'dwwcccd      ', ' ddccd       ', '   dd        '
+    ],
+    divineMeat:[
+      '    w   w   w', '    Yw wYw wY', '    YYYYYYYYY', '  ddhYwYvYwYd',
+      ' dhHHhvwwvhmd', 'dhHhhvvwwvvmd', 'dhhvvwwwwwwvd', ' dhmhvvwwvvmd',
+      '  dhmhvwwvmd ', ' ddccshvvmd  ', 'dcwwcddddd   ', 'dwwcccd      ', ' ddccd       ', '   dd        '
     ]
   };
   const roastInk={d:'#392632',s:'#692f37',m:'#a64a3c',h:'#db7350',H:'#ffa663',Y:'#f7c849',
-    c:'#bd9873',w:'#fff0bf',g:'#364d3e',G:'#568756',l:'#afd175'};
+    c:'#bd9873',w:'#fff0bf',g:'#364d3e',G:'#568756',l:'#afd175',v:'#b48dff'};
   function roastSprite(g,id,turn){
     const rows=meatCuts[id]||meatCuts.meat;
     for(let row=0;row<rows.length;row++){
@@ -254,6 +260,20 @@ window.BattleFX = (() => {
       const g=root.child(point.x,point.y,s);
       if(kind==='heal'||kind==='mix')gatherHerbs(g,t,seed+index);
       if(kind==='mp'||kind==='mix')riseDew(g,t);
+      if(kind==='buff'){
+        // Gold chevrons climb beside the vial and meet in a glint.
+        for(let i=0;i<3;i++){
+          const u=norm(.05+.1*i,.76+.1*i,t);
+          if(u<=0||u>=1)continue;
+          const y=12-26*u,x=14-11*u*u;
+          for(const side of [-x,x]){
+            g.path(p[1],[[side-3,y+3],[side,y],[side+3,y+3]]);
+            g.path(p[3],[[side-3,y+2],[side,y-1],[side+3,y+2]]);
+          }
+        }
+        const light=peak(t,.5,.75,.98);
+        if(light>0)star(g,0,-15,7*light,p);
+      }
       if(kind==='revive'){
         for(let i=0;i<3;i++){
           const u=norm(.05+i*.10,.71+i*.09,t);
