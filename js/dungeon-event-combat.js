@@ -28,6 +28,11 @@ window.DungeonEventCombat = (() => {
 
   function readMeta(value) {
     if(!value || !kinds.has(value.kind) || !validSeed(value.seed))return null;
+    if(Object.hasOwn(value,'tuningRev')){
+      if(!Retune.special(value.kind) || value.tuningRev!==2 ||
+         value.set!==undefined || value.wave!==undefined)return null;
+      return {kind:value.kind,seed:value.seed,tuningRev:2};
+    }
     if(value.kind==='ancient'){
       if(!validStage(value.set) || !validStage(value.wave))return null;
       return {kind:value.kind,seed:value.seed,set:value.set,wave:value.wave};
@@ -52,7 +57,7 @@ window.DungeonEventCombat = (() => {
       const chart=FragmentDungeon.forBattleId(story,battle.dungeonId);
       const route=FragmentDungeon.forRecord(chart,story);
       if(!route||!DungeonEvents.eligible(route,battle.floorNumber,story,route.engine.LOOT_LAYOUT))return false;
-      const expected=Retune.encounter(route,battle.floorNumber,meta)?.enemies;
+      const expected=Retune.encounter(route,battle.floorNumber,meta,meta.tuningRev??1)?.enemies;
       return !!expected && expected.length===battle.enemies?.length &&
         expected.every((row,i)=>row.species===battle.enemies[i]?.species&&row.lv===battle.enemies[i]?.lv);
     }

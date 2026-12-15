@@ -3,9 +3,9 @@ window.Retune=(()=>{
  'use strict';
  const config=Object.freeze({
   cap:200000,refund:[1,1,1,1,2,2,3,5,8,10],unit:1000,tune:[20,30],
-  levels:[110,120,140,160,180,200],waves:[60,70,80,90,100,100],
+  levels:[110,120,140,160,180,200],waves:[40,45,50,55,60,70],
   chaos:[.10,.25,.40,.60,.75,.90],fixed:[1,1,2,3,4,5],slots:[2,2,3,3,4,5],
-  denRate:.09,eliteRate:.06,drop:.45,eliteStar:.25,tuneRate:.03,
+  denRate:.09,eliteRate:.06,drop:1,eliteStar:.25,tuneRate:.03,
   royalRate:.02,meatSize:[0,1,.75,.5,0],steps:3000,escort:.5,maxLevel:90,baseLevel:58,
   wildSlope:.0022,bossSlope:.0025,hpSlope:.011,minHp:20000,hpAnchor:100000,
   loot:{piece:20,fragmentTuning4:15,mystic:10,chaos:5,royalMeat:15,mirror:10,seed:15,recipeClueHigh:10}
@@ -106,22 +106,31 @@ window.Retune=(()=>{
  const special=k=>k==='den'||k==='elite';
  const pick=(arr,r)=>arr[Math.floor(r()*arr.length)];
  // Reconstruct both event formations from the saved site, never from the battle RNG.
- function encounter(route,n,meta){
+ const legacyWaves=[60,70,80,90,100,100];
+ function eventScale(wave){
+   const k=wave-1;
+   return .92+.046*k+.0011*k**1.39;
+ }
+ // Only already-started battles without a revision use the old difficulty.
+ function encounter(route,n,meta,revision=2){
+   if(revision!==1 && revision!==2)return null;
    const p=route.power,k=meta.kind,i=tier(p);
    if(!special(k)||i<0)return null;
-   const random=FragmentPoints.random(meta.seed),den=k==='den',wave=config.waves[i];
+   const random=FragmentPoints.random(meta.seed),den=k==='den',wave=(revision===1?legacyWaves:config.waves)[i];
+   const scale=revision===1?Streak.scale(wave):eventScale(wave);
    const ids=den||random()<config.eliteStar?[pick(stars,random)]:[];
    let left=4-(ids.length?M[ids[0]].size:0);
    while(left>0){
      const id=pick(support.filter(id=>!ids.includes(id)&&M[id].size<=left),random);
      ids.push(id);left-=M[id].size;
    }
-   const enemies=ids.map(species=>({species,lv:Math.min(99,Streak.level(wave)+Math.floor(random()*3)-1),scale:Streak.scale(wave)}));
+   const enemies=ids.map(species=>({species,lv:Math.min(99,Streak.level(wave)+Math.floor(random()*3)-1),scale}));
    return {kind:'wild',name:DungeonEvents.label(k),dungeonId:route.sourceId,floorNumber:n,enemies,
-     observationHidden:true,dungeonEvent:meta,seed:meta.seed};
+     observationHidden:true,dungeonEvent:revision===1?{kind:k,seed:meta.seed}:{kind:k,seed:meta.seed,tuningRev:2},seed:meta.seed};
  }
  const egg=(type,r)=>({kind:'egg',result:Eggs.roll(type,r)});
  function denPrize(p,r){
+   // Keep the original drop draw so the type and contents keep their seed positions.
    if(!high(p)||r()>=config.drop)return null;
    return egg(r()<config.chaos[tier(p)]?'chaos':'mystic',r);
  }

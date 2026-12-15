@@ -169,6 +169,7 @@ window.ChartDesk=(()=>{
      card.append(head,el('div',r.types.map(type).join('＋')+'　元 '+rank(r.rank)+'　'+(r.generation!==2?'換算 ':'')+fmt(T.value(s,r))+'・全'+r.floors+'階'),
       el('small',(r.claimed?'踏破済み':'未踏破')+'　'+(count==null?'探索記録なし':'探索 '+count+'回')+(T.recent(s,id)===0?'　前回':'')),
       el('small','初回　'+r.rewards.map(F.rewardName).join('／')+(extras(r)?' ＋ '+extras(r)+' ×'+T.config.fixed[T.tier(T.value(s,r))]:'')));
+     if(T.high(T.value(s,r)))card.append(el('small','再踏破報酬あり　毎回抽選 1枠','r-note'));
      if(st.mon){
       const {actual,regular}=findKnown(r);
       card.append(el('small','遭遇実績　'+(actual.join('、')||'なし')+'\n通常候補　'+(regular.join('、')||'なし'),'r-note'))

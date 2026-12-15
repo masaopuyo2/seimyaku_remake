@@ -55,6 +55,7 @@ window.DungeonDetail = (() => {
       ['解放状況','解放済み'],
       ['踏破状況',data.cleared?'踏破済み':'未踏破'],
       ['初回報酬',rewardStatus(data.reward)],
+      ['再踏破報酬',data.reward?.repeat?'毎回、抽選で1枠':null],
       ['使用した断片',data.materials?.join(' ＋ ')]
     ]));
     const summary = (data.identifier && section) || data.description || data.hint;
@@ -179,6 +180,9 @@ window.DungeonDetail = (() => {
       ['探索回数（R36以降）',Number.isSafeInteger(reward.visits) ? reward.visits+'回' :
         data.identifier?'記録なし':null]
     ]));
+    if (reward.repeat) {
+      body.append(node('h3','再踏破報酬'),note('2回目以降も、踏破するたびに抽選報酬を1枠獲得できます。'));
+    }
     if (reward.items?.length) {
       const list = node('ul',null,'dd-reward-list');
       for (const item of reward.items) list.append(node('li',item));

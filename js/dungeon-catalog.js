@@ -100,7 +100,7 @@ window.DungeonDetailData = (() => {
         items.push((tier?'混沌の卵':'神秘の卵')+' ×'+Retune.config.fixed[tier]+'（強化分）');
         if(Retune.config.slots[tier]>2)items.push('追加抽選 '+(Retune.config.slots[tier]-2)+'枠');
       }
-      return {items,claimed:record.claimed,status,
+      return {items,claimed:record.claimed,status,repeat:tier>=0,
         visits:Fragments.entryCount(story,record.id),
         ...(status==='付与処理済'?{note:'保留中の報酬がある場合は、調律台で受け取れます。'}:{})};
     }
