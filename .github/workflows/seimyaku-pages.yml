@@ -1,0 +1,104 @@
+name: Seimyaku PWA
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions: {}
+concurrency:
+  group: seimyaku-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.target_commitish == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Draft listings require push access. No repository writes.
+    steps:
+      - name: Download the draft or published PWA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/releases"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            gh api "$api?per_page=100" > releases.json
+            jq -e '[.[] | select(.draft and any(.assets[]; .name | endswith("_PWA.zip")))] |
+              if length == 1 then .[0] else error("Expected exactly one draft with a _PWA.zip attachment") end' releases.json > release.json
+          else
+            jq '.release' "$GITHUB_EVENT_PATH" > release.json
+            test "$(gh api "$api/latest" --jq .id)" = "$(jq .id release.json)"
+          fi
+          id=$(jq -er '[.assets[] | select(.state=="uploaded" and (.name | endswith("_PWA.zip")))] |
+            if length == 1 then .[0].id else error("Expected one uploaded PWA ZIP") end' release.json)
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "$api/assets/$id" -H 'Accept: application/octet-stream' > game.zip
+      - name: Check release integrity without running game code
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, stat, zipfile
+          P = pathlib.Path
+          def check(ok, message):
+              if not ok:
+                  raise SystemExit(message)
+          rel = json.loads(P('release.json').read_text())
+          asset, = [a for a in rel['assets'] if a['name'].endswith('_PWA.zip')]
+          name = asset['name']
+          m = re.fullmatch(r'Seimyaku2_(R[0-9]+(?:-[0-9]+)*)_PWA\.zip', name)
+          check(m, 'Unexpected PWA filename')
+          version = m[1]
+          sha = hashlib.sha256(P('game.zip').read_bytes()).hexdigest()
+          if asset.get('digest'):
+              check(asset['digest'] == 'sha256:'+sha, 'ZIP digest mismatch')
+          root = P('site')
+          root.mkdir()
+          with zipfile.ZipFile('game.zip') as z:
+              check(sum(i.file_size for i in z.infolist()) < 900*1024**2, 'Site too large')
+              for i in z.infolist():
+                  n = i.filename
+                  parts = n.rstrip('/').split('/')
+                  check(all(p and not p.startswith('.') and chr(92) not in p for p in parts), 'Unsafe path')
+                  check(not stat.S_ISLNK(i.external_attr >> 16), 'Symlink')
+                  check(parts[0] in ('assets','css','js','pwa') or n in ('index.html','sw.js','manifest.webmanifest'), 'Unexpected root')
+                  if i.is_dir():
+                      continue
+                  out = root/n
+                  out.parent.mkdir(parents=True, exist_ok=True)
+                  with out.open('xb') as f:
+                      f.write(z.read(i))
+          files = {p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()}
+          cat = 'pwa/offline-assets.js'
+          check({'sw.js','index.html','manifest.webmanifest','pwa/pwa.js',cat} <= files, 'Missing PWA files')
+          check(re.search(r'<title>[^<]* '+version+r'</title>', (root/'index.html').read_text()), 'Version mismatch')
+          manifest = json.loads((root/'manifest.webmanifest').read_text())
+          check(all(manifest[k]=='./' for k in ('id','scope','start_url')), 'PWA scope changed')
+          rows = json.JSONDecoder().raw_decode((root/cat).read_text().split('OFFLINE_ASSETS=',1)[1].lstrip())[0]
+          check(set(dict(rows)) == files-{'sw.js',cat} and len(rows)==len(files)-2, 'Incomplete offline catalog')
+          for path, expected in rows:
+              data = (root/path).read_bytes()
+              if path.endswith(('.html','.js','.css','.webmanifest','.txt')):
+                  data = data.replace(b'\r\n',b'\n')
+              check(hashlib.sha256(data).hexdigest()==expected, 'Content mismatch: '+path)
+          result = f'PASS {version} / {len(rows)} files checked / SHA256 {sha}'
+          print(result)
+          P(os.environ['GITHUB_STEP_SUMMARY']).write_text(result+'\n')
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'release'
+        with:
+          path: site
+  deploy:
+    if: github.event_name == 'release'
+    needs: verify
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4
