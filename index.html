@@ -4,37 +4,58 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b161c">
-<title>星脈の継ぎ手 Ⅱ ─ 星明の洞穴 R42-3</title>
+<title>星脈の継ぎ手 Ⅱ ─ 星明の洞穴 R42-4</title>
+<script>
+(()=>{
+  function warn(){
+    const msg=document.getElementById('saveWarning');
+    if(!msg)return;
+    msg.textContent='ゲームの更新が完了していません。通信できる場所で星脈Ⅱのタブとアプリをすべて閉じ、開き直してください。セーブの削除は不要です。';
+    msg.hidden=false;
+    document.querySelectorAll('button').forEach(b=>b.disabled=true);
+  }
+  function onError(e){
+    if(!e.target?.hasAttribute?.('integrity'))return;
+    window.seimyakuLoadFailed=true;
+    warn();
+  }
+  window.addEventListener('error',onError,true);
+  document.addEventListener('DOMContentLoaded',()=>{
+    if(window.seimyakuLoadFailed)warn();
+    window.removeEventListener('error',onError,true);
+  },{once:true});
+})();
+</script>
 <!-- pwa:start -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="pwa/icon-192.png" type="image/png">
-<link rel="stylesheet" href="pwa/pwa.css">
-<script src="pwa/pwa.js" defer></script>
+<link rel="stylesheet" href="pwa/pwa.css?v=380e5c72e54951d5" integrity="sha256-OA5ccuVJUdVan5PTB4dEecK/zzN0PHUCooLuzBakynE= sha256-43Iwjjm9E1x4TGxxVy0lXwlMjgbTxneALw6SX66PMTM=">
+<script src="pwa/pwa.js?v=10286c76ff2f4ebe" integrity="sha256-EChsdv8vTr7CQzHDFG7n5d3YO71V8wUBBBdAzQ4admU= sha256-xoN5I+Gsb4f3oN9UZ8Nw/C5RJhus9F/VZSNIj3iqX88=" defer></script>
 <!-- pwa:end -->
-<link rel="stylesheet" href="css/ui.css">
-<link rel="stylesheet" href="css/phase2.css">
-<link rel="stylesheet" href="css/controls.css">
-<link rel="stylesheet" href="css/story-cues.css">
-<link rel="stylesheet" href="css/menu-cards.css">
-<link rel="stylesheet" href="css/journal.css">
-<link rel="stylesheet" href="css/save-recovery.css">
-<link rel="stylesheet" href="css/town-facilities.css">
-<link rel="stylesheet" href="css/observation.css">
-<link rel="stylesheet" href="css/battle.css">
-<link rel="stylesheet" href="css/battle-backgrounds.css">
-<link rel="stylesheet" href="css/level-up-panel.css">
-<link rel="stylesheet" href="css/battle-cues.css">
-<link rel="stylesheet" href="css/battle-items.css">
-<link rel="stylesheet" href="css/dungeon-intro.css">
-<link rel="stylesheet" href="css/dungeon-finale.css">
-<link rel="stylesheet" href="css/dungeon-chooser.css">
-<link rel="stylesheet" href="css/recruit-panel.css">
-<link rel="stylesheet" href="css/breeding.css">
-<link rel="stylesheet" href="css/monster-status.css">
-<link rel="stylesheet" href="css/sound-settings.css">
-<link rel="stylesheet" href="css/fragments.css">
-<link rel="stylesheet" href="css/dungeon-detail.css">
-<link rel="stylesheet" href="css/eggs.css">
+<link rel="stylesheet" href="css/ui.css?v=ccec1d9840cc50c6" integrity="sha256-zOwdmEDMUMZ2lp9XWvSEwzqv+tS/HsmFc6koFyNcT3g= sha256-DbERb1wRZDxE8c1gmkGfFdnzYzBPgVZa0I3OF/xHJqg=">
+<link rel="stylesheet" href="css/phase2.css?v=4097a2b9373e0c21" integrity="sha256-QJeiuTc+DCFC2iqrS8d78Fpb59uzk1aeDmhRqXDYxZc= sha256-nnOiDxco7eyY0+tuz3iB9sgYYDbI0BJARdxx7HhQ2DY=">
+<link rel="stylesheet" href="css/controls.css?v=26fcf09f0724c63e" integrity="sha256-Jvzwnwckxj72MJu/LKuQdSy3j+XNSWEQFjgR7We0wwA= sha256-j7dDnPs8Z8Q4qAx/fz5NV58xhTAh0Y7P5LnvXG04ZSY=">
+<link rel="stylesheet" href="css/story-cues.css?v=1015390b68efb164" integrity="sha256-EBU5C2jvsWQLxXJVy0nDlqWHnU4WWSvMOWa9Uh+jcms= sha256-Q/uH5LofWIU/9apKvm4naoz9UhA7U6Dr1QceVhW2BAE=">
+<link rel="stylesheet" href="css/menu-cards.css?v=16e4ee14ea1b0b39" integrity="sha256-FuTuFOobCzm4wSNoXQs0ediDB5nCFMB0UpDA4tFogVQ= sha256-/agDNsqHG2aVF9IvtPyJZkG2ypK9K1Frj9Ewc1k6U2Q=">
+<link rel="stylesheet" href="css/journal.css?v=8b857b5605e9c935" integrity="sha256-i4V7VgXpyTWhx3vUPtXMVWQN0HQ6zMR1ldZBrIKWyts= sha256-44T8PsxSEnkBO1oM8xZr0+qkcU8a+BWAOc4AS5nJ2nU=">
+<link rel="stylesheet" href="css/save-recovery.css?v=67c5e2e5050943b8" integrity="sha256-Z8Xi5QUJQ7h2iJAAJkueTH5xfoVBMD4lPMsYNFCrABI= sha256-e0sWws5iH5Z/BlcYRLOneUndnUqIT4yiG3ovQFcQoaY=">
+<link rel="stylesheet" href="css/town-facilities.css?v=5e44cd3302ddbd64" integrity="sha256-XkTNMwLdvWRmMjYecwemXq2bZvyx8QuKeb3bacjC0y0= sha256-SsnZ8uCcZXMB2aZSSqjdKBgdmQmPZMudSD0mNyNNUDo=">
+<link rel="stylesheet" href="css/observation.css?v=54ff0b086d294544" integrity="sha256-VP8LCG0pRUTGyyTQjAA3gX7BtfabKSW0oMfnAoAIhvk= sha256-bSsOdFayz7oUpNalDP4er2VCaMexDdF4esB9k4OMfqw=">
+<link rel="stylesheet" href="css/battle.css?v=12bb6ba9a3790188" integrity="sha256-ErtrqaN5AYjyaq6dzrERSoYhA3CEyDSGXYzVg34K+yg= sha256-AIZQkz6u3sWVlP1VZA99C7U+m9tNfsdriXB3HHbeqOU=">
+<link rel="stylesheet" href="css/battle-backgrounds.css?v=ae72397a31aae631" integrity="sha256-rnI5ejGq5jFBPqhYqNtlkd41yx8qCAiOmM5/Sld9Nc4= sha256-535z5BN/sudAkn6tGBPoR2wPMHCPzdTVyOYRcKIxCY4=">
+<link rel="stylesheet" href="css/level-up-panel.css?v=0af3a6e3965409a3" integrity="sha256-CvOm45ZUCaP2BxKFo5GtjQ6orzom+H106noOlyljcW4= sha256-ds6jff9cFvRYLH2/lPxJ4Qj2ohNGuPtCv4dlnQynw+A=">
+<link rel="stylesheet" href="css/battle-cues.css?v=3f05ea8bc9f95ca9" integrity="sha256-PwXqi8n5XKklC7Nnf7cKGZWMUmSCVUIhRDNRvH/16vg= sha256-dvDo9vQC2APN/cAQLVpLVYAaRAiTMVwZGRIqY4IGYN4=">
+<link rel="stylesheet" href="css/battle-items.css?v=5fea6be9abcb90df" integrity="sha256-X+pr6avLkN/5FGt+EXjmwv1VEDAdFeFjXge0xK8RClk= sha256-4/CM0hzjntoAomrPvg5bGyPskJuylVW7j9Eevk3KymM=">
+<link rel="stylesheet" href="css/dungeon-intro.css?v=d3182b3c0d173396" integrity="sha256-0xgrPA0XM5aLZV1Nitd8VbZfb9UAohfg4ZT3I+AlLQ0= sha256-n5K8Z7yovErVLhcwVsX4cPbdDhEbch62iDb9wkUjwX0=">
+<link rel="stylesheet" href="css/dungeon-finale.css?v=d98e13901a63567b" integrity="sha256-2Y4TkBpjVnvRpXcPzcwk+OEM2+kN7ilO5CeQ93bUAyE= sha256-kemRLri3W6wVO4I6GqSp9JqJjtsgPCL3PbH342eZF4k=">
+<link rel="stylesheet" href="css/dungeon-chooser.css?v=93da1e9792535330" integrity="sha256-k9oel5JTUzBmTHar4clVg0KIevRy9vAW9z5gpnrH3k4= sha256-cYYwzDC+k8JUlgbKH1yNps7zl2Y8baPveu6pM5WFg2U=">
+<link rel="stylesheet" href="css/recruit-panel.css?v=1481b39095321790" integrity="sha256-FIGzkJUyF5B7ILCPXyfsyvB8a4U4JoM6HPLR3dvF+9M= sha256-+hhHwIyuKsz+ItoTBtLoLCksFQBxhorMP7IYs6787/4=">
+<link rel="stylesheet" href="css/breeding.css?v=0d16ce84cbd45810" integrity="sha256-DRbOhMvUWBCoSaCSEqGAVZ0Z+hYZzrNrCA/HLpodbTU= sha256-YRExBvlxn/MD0h+Z005YFZnq9MkW1HC4npcN3mBNftU= sha256-S8QceNAxOvDgxh6d+8H7UNngO7tGRk8u8zcoDFU0HvQ=">
+<link rel="stylesheet" href="css/monster-status.css?v=cbadf33a1afd2390" integrity="sha256-y63zOhr9I5ACc6C/WXcXXr9EoY7mTG2DZSzrD5zG18Q= sha256-jcCO094MdqYMqP8Q40ZF/scGCmSFs/2kQIhfuU10+Sc=">
+<link rel="stylesheet" href="css/sound-settings.css?v=b427014bf467549c" integrity="sha256-tCcBS/RnVJxaEbQ5KRXAQVBSHQoCP2EVBKLey9G5Af0= sha256-OVAJNluVsw877hz3gEUAxj8VOOKfT7grX/8OwPnWR9Y=">
+<link rel="stylesheet" href="css/fragments.css?v=be6e114627c37b05" integrity="sha256-vm4RRifDewUtFdCfAFByZArfX66aMwQisknJBuDZ1/8= sha256-qoGWRUngzSSUcbhYZYKCs1XXicX82nyHudLIwtqPxCY=">
+<link rel="stylesheet" href="css/dungeon-detail.css?v=d96b235ec9d746c9" integrity="sha256-2WsjXsnXRsm06tSkLaP7LjOYsbIvreakppu/8VUz+cE= sha256-3ybXxpydxC/5vMqEYU3qaopycA4dbkKBDS0lM4F+Qxc=">
+<link rel="stylesheet" href="css/eggs.css?v=8a769c7002a546d4" integrity="sha256-inaccAKlRtToFYiWEPKCo8m4kPIPrO526UGffqJa2MM= sha256-lBQ39DycVkS+duiTV7ovGi6lKwBTEU6v3rpqflJ6ei0=">
 <style>
 .br-guide-tabs .br-guide-tab[data-guide-clues] { grid-column:1 / -1; }
 #observationDoorMenu { margin-top: .35rem; min-height: 2.35rem; }
@@ -167,13 +188,13 @@
 }
 #dungeonFinale .r28-finale-pair { width:min(97%,464px); }
 </style>
-<link rel="stylesheet" href="css/individual.css">
-<link rel="stylesheet" href="css/recommendations.css">
-<link rel="stylesheet" href="css/streak.css">
-<link rel="stylesheet" href="css/streak-battle.css">
-<link rel="stylesheet" href="css/art-settings.css">
-<link rel="stylesheet" href="css/r42.css">
-<link rel="stylesheet" href="css/r423.css">
+<link rel="stylesheet" href="css/individual.css?v=b5225932606b93f0" integrity="sha256-tSJZMmBrk/DE/iExDXljnyIkbGI+P5fh3j4llXrdLYY= sha256-x85A/MBRedI+Tr3pacfepBuhBqDJic0UEwzYC8FaLnc= sha256-kE3TkzRlf406B9OoLDaDrRbviGArjImCw+nQrsA/oKw=">
+<link rel="stylesheet" href="css/recommendations.css?v=3088d2fd6eb74ce6" integrity="sha256-MIjS/W63TOY5fJTmX5r8SUkxRjoPK8L9db6YWWmxPyo= sha256-dEN16DGI6kJ481QWpUcTkpeQB1RDNppVJiEruBCX7YQ= sha256-DcGt38Le9vOAk1/efx6MkdtOMk3q9s/bn+de9Gqmu8Y=">
+<link rel="stylesheet" href="css/streak.css?v=599b34d5578d5023" integrity="sha256-WZs01VeNUCP7GSDtERKnrnBjeLzGyOMY0TD+bNfcbmQ= sha256-4CBkRwK2yvbNd8emgPbxBv0yrsH5Z4eIgK0mRZdODgQ=">
+<link rel="stylesheet" href="css/streak-battle.css?v=17524597113a6c8e" integrity="sha256-F1JFlxE6bI4Rpk1Kln8feQ0WENKBZDnoU//+SNTWcv0= sha256-+ohIP3VsbMqzQSTK4AiEXSJuCLfzUqwIdXkEEG4k+40= sha256-m13GX0s+R+DRTFLs6M1o2eFe5dLsBZ/7aub0Elgzg5c=">
+<link rel="stylesheet" href="css/art-settings.css?v=fb3ba7f164b91921" integrity="sha256-+zun8WS5GSG7Rp5PZhsatMPXSoQUvCmMFq/YtIcmlt4= sha256-FH8gc/FG/+YPizACAebeQIu912lqhwBFZYOxriiKqTY= sha256-h2oFhmiaySaaBdKbrTQpfQff1uCjK0P3LveDvF3mw1Q=">
+<link rel="stylesheet" href="css/r42.css?v=3b845f78d20d15dd" integrity="sha256-O4RfeNINFd2vJqZSNZt/CWLzKsPn7aE5XJM7kCjhc8k= sha256-cTKFcqTjIy6MPYtlQpIj177CvU0YkRq7XHAS7D4NKs0=">
+<link rel="stylesheet" href="css/r423.css?v=65a673f0e5b1e73a" integrity="sha256-ZaZz8OWx5zqsCQdClMnQDwnBK/ak45f+bzvsVuCkAT4= sha256-WB/NK8XIRlBOvKmt6kjEIhQdsSpkrhdOTH1yDRG/P+w=">
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -197,7 +218,28 @@
 <header class="top"><div class="top-inner"><div class="brand"><svg aria-hidden="true"><use href="#i-crest"/></svg><span>星脈の継ぎ手 <b>Ⅱ</b></span></div><nav aria-label="ゲーム設定"><button id="sound" class="navbtn" aria-pressed="true"><svg class="icon"><use href="#i-sound"/></svg><span>効果音</span></button><button id="help" class="navbtn"><svg class="icon"><use href="#i-help"/></svg><span>操作方法</span></button></nav></div></header>
 <main class="wrap">
 <section id="startScreen" aria-label="タイトル画面">
-<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R42-3</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">夜明け前、灯台街に城の鐘が響いた。</p><div class="title-actions"><button id="newGame" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>はじめから<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="resume" class="secondary"><svg class="icon"><use href="#i-book"/></svg>つづきから</button></div><div class="title-tools"><button type="button" id="titleSaveTransfer">セーブ引き継ぎ</button><button type="button" id="titleSaveRecovery" disabled>セーブ復元</button><button type="button" id="titleSoundSettings">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
+<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R42-4</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">夜明け前、灯台街に城の鐘が響いた。</p><div class="title-actions"><button id="newGame" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>はじめから<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="resume" class="secondary"><svg class="icon"><use href="#i-book"/></svg>つづきから</button></div><div class="title-tools"><button type="button" id="titleSaveTransfer">セーブ引き継ぎ</button><button type="button" id="titleSaveRecovery" disabled>セーブ復元</button><button type="button" id="titleSoundSettings">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
+<script>
+(()=>{
+  function warn(){
+    const msg=document.getElementById('saveWarning');
+    if(!msg)return;
+    msg.textContent='ゲームの更新が完了していません。通信できる場所で星脈Ⅱのタブとアプリをすべて閉じ、開き直してください。セーブの削除は不要です。';
+    msg.hidden=false;
+    document.querySelectorAll('button').forEach(b=>b.disabled=true);
+  }
+  function onError(e){
+    if(!e.target?.hasAttribute?.('integrity'))return;
+    window.seimyakuLoadFailed=true;
+    warn();
+  }
+  window.addEventListener('error',onError,true);
+  document.addEventListener('DOMContentLoaded',()=>{
+    if(window.seimyakuLoadFailed)warn();
+    window.removeEventListener('error',onError,true);
+  },{once:true});
+})();
+</script>
 <!-- pwa:start -->
 <section id="pwaPanel" aria-label="アプリとオフライン設定" hidden>
   <p id="pwaStatus" role="status">オフライン機能を準備中…</p>
@@ -253,36 +295,36 @@
 
 
 <p id="saveWarning" role="alert" hidden></p>
-<script src="js/dungeon.js"></script>
-<script src="js/world-art.js"></script>
-<script src="js/dungeon-themes-a.js"></script>
-<script src="js/dungeon-themes-b.js"></script>
-<script src="js/dungeon-remaster.js"></script>
-<script src="js/dungeon-art.js"></script>
-<script src="js/heroes.js"></script>
-<script src="js/people.js"></script>
-<script src="js/npc-markers.js"></script>
-<script src="assets/maps/fixed-maps.js"></script>
-<script src="js/town-art.js"></script>
-<script src="js/moon-inn.js"></script>
-<script src="js/exploration.js"></script>
-<script src="js/monster-art.js"></script>
-<script src="assets/monsters/portraits-0001.js"></script>
-<script src="assets/monsters/portraits-0211.js"></script>
-<script src="assets/monsters/portraits-0421.js"></script>
-<script src="assets/monsters/portraits-0631.js"></script>
-<script src="assets/monsters/portraits-0841.js"></script>
-<script src="assets/monsters/portraits-1051.js"></script>
-<script src="js/roster-r23.js"></script>
-<script src="js/battle-data.js"></script>
-<script src="js/retuning.js"></script>
-<script src="js/companions.js"></script>
-<script src="js/enemy-formation.js"></script>
-<script src="js/observation.js"></script>
-<script src="js/eggs.js"></script>
-<script src="js/monster-status.js"></script>
-<script src="js/front-story.js"></script>
-<script src="js/story.js"></script>
+<script src="js/dungeon.js?v=51ff472fb7f7acca" integrity="sha256-Uf9HL7f3rMoQatS05aRlfJKEy/u93Rz+uGcKJ4hjK2E= sha256-SdYWgiTQ0PvJetWPuhGJfD9TiGGTd7WtPXXpARocPfw="></script>
+<script src="js/world-art.js?v=913041ce7e45c445" integrity="sha256-kTBBzn5FxEXNnE+iCj9V0Ze3MIcGoMyyNlB5H+Of8PE= sha256-nk7yRpGATBA8851dexJ5awZ24NlKcpkNK41iRMugN+k="></script>
+<script src="js/dungeon-themes-a.js?v=5ffc97b94d91f512" integrity="sha256-X/yXuU2R9RJWaN0oqg32n+9glmDXe4RD0wXiztqTN50= sha256-6YTMQzY7QcA+1VapENTljJo7Uq/JGiI5NnW2QF2f1Lc="></script>
+<script src="js/dungeon-themes-b.js?v=a09e272786719d36" integrity="sha256-oJ4nJ4ZxnTbGZBHgAtlwZl1IiqJLAoGZR8/fnetHzes= sha256-7+fNeTpd3SW8aqFhprw9Tz+6ERSTYyoyk1EpsVRfI/s="></script>
+<script src="js/dungeon-remaster.js?v=4e304dc8d2107f7d" integrity="sha256-TjBNyNIQf31iecZzI8rifGBSLE+wW40Zd1ZWqYnP9Vc= sha256-gat7r4P1y1r797ET9laC1oamqNG4OYB/CoCRRmBZMwg="></script>
+<script src="js/dungeon-art.js?v=ca19d728871a30a7" integrity="sha256-yhnXKIcaMKddTzYx3CE1oBnxFGE3lHhsnklD9V9Zh3k= sha256-mG3jdbUuHEFP4AjU5TcaldgyQCZiFQf/Udge3ASNtX8="></script>
+<script src="js/heroes.js?v=8cc76008fab2b1f6" integrity="sha256-jMdgCPqysfaUF9h6lwDplPkMWiN+hMVqDZ6z/8R7nQU= sha256-M1jyvSRtmYgFVTZbTsr3wRcHrGCCiOGXc0+SKQ8lgWM="></script>
+<script src="js/people.js?v=319fce267548fa01" integrity="sha256-MZ/OJnVI+gFR6g7GDjXWPUlCgZZxeehukOVywjxtMNw= sha256-lkPH9ZOof1DGCed4e42i5/Jve+CoWjKUR76F1w0RLIM="></script>
+<script src="js/npc-markers.js?v=d3f52e8d27d9a6c8" integrity="sha256-0/UujSfZpshJnePiHkLaPL5usrxo/1BicbWOnfTh8u4= sha256-6iBhYpZP1OJhd0omlHul0UwOsUlylVJ4EOYWxBRXkqQ="></script>
+<script src="assets/maps/fixed-maps.js?v=7e032854386a96b2" integrity="sha256-fgMoVDhqlrJRhuKooAzn4c6Jo9w4aeDfrwnJTCyU85k= sha256-4QrzKYvbGGadB7t43Np53MRy44+lvh7b2ExlUIYke2Q="></script>
+<script src="js/town-art.js?v=eebbbe3bb7b3101b" integrity="sha256-7ru+O7ezEBuwaqsReHVEk/6BPHHwEePaKXzfvcb4tY4= sha256-Q0xoCqQapsgt37BiRL6P6tPN3+qSaagLDTNTBcpgyw8="></script>
+<script src="js/moon-inn.js?v=bd1939af766b35d1" integrity="sha256-vRk5r3ZrNdFQ22IGbCOkcgFIS5SrCAHCYtWHoHDsVUo= sha256-3qCs9mErdbVJl8QJcXXbRhrIjsff6pa/Eg1jMdoPHro="></script>
+<script src="js/exploration.js?v=2c0009687e2a9409" integrity="sha256-LAAJaH4qlAlvnyaMOkg/LURQwQEHE5FoSBOLVqigR9Y= sha256-VOWZhhsGH2rNgyDAK9ttRkRdpf3aH08IBJDyK/ASDHQ="></script>
+<script src="js/monster-art.js?v=4885574b496b4623" integrity="sha256-SIVXS0lrRiN+eZfcTfnflrko5fn9g7uHabmXv97Mat0= sha256-XdrjYXQphPLEd3fBEEIdiWgws++q/G5qrfXrybQ6vFY= sha256-C8Stvgxtxl0bfNg4atW/VfH/A23CpPGj4y8goAegNvU="></script>
+<script src="assets/monsters/portraits-0001.js?v=0ba504a333da5462" integrity="sha256-C6UEozPaVGJerZL4B+O+VclksFacFguc7HRN9ySo2IM= sha256-NghkODbTeVvzBngSmghD02tA+KVe8HZ06F9j8m8siJY="></script>
+<script src="assets/monsters/portraits-0211.js?v=4886c06909d5bc74" integrity="sha256-SIbAaQnVvHRA+gIeDJTeVYJsfm07nk+muouWjXu7tpg= sha256-A2BVQwGujoWYTZ356tnocw/eJrzy8+LBPzWSBozBajQ="></script>
+<script src="assets/monsters/portraits-0421.js?v=a897954e8b1381ab" integrity="sha256-qJeVTosTgavNkQl1qgxqSCwhlwmv6LH+bQa33MiRm2g= sha256-9O9jAeEHZlSQQfiG/QXmepYyBoTg6zo5h/47s3I5WlQ="></script>
+<script src="assets/monsters/portraits-0631.js?v=d18cf058c141f16a" integrity="sha256-0YzwWMFB8Woek0FU/wobm4tWSZbot2Nb4Usa0oaxfr8= sha256-V4aoqUEHaH9wpffdnh+WK9ER365LzLntBVGK2RZo9fc="></script>
+<script src="assets/monsters/portraits-0841.js?v=2a24de338c0fb7a8" integrity="sha256-KiTeM4wPt6iAvI7LJp8OJFx18oHU86lGvQDg6BVB6c4= sha256-aUG16rUKwHOPxVKIw0IaRHq/I3sikjfqOBc9+vlFFPQ="></script>
+<script src="assets/monsters/portraits-1051.js?v=8f01d5f669c6556e" integrity="sha256-jwHV9mnGVW7YVj3UbOBeURi899lgom5wX/CV/xo6wws= sha256-xpWCe0/GVLr5yMXchJRGvPCBw+a/ozANPGSv2V/DY7o="></script>
+<script src="js/roster-r23.js?v=62a510b40e676fba" integrity="sha256-YqUQtA5nb7pxbyr7np98GJCCoSIX7azgIu748IMDIpk= sha256-0Itcp2WeKiRt50XmbCK43uSziLCrJhLfYLtg8bI0NIQ="></script>
+<script src="js/battle-data.js?v=01e7627552d83114" integrity="sha256-AedidVLYMRTlfc+IuxzMMndSvEt77Wr+5EL52WK1Lz4= sha256-xAmH8ujtqkVSoTTXA3FKlgL/cCMJ3CTG+Jiv4cqGDtc="></script>
+<script src="js/retuning.js?v=7c068c94eef7ff71" integrity="sha256-fAaMlO73/3H0T+IsjhdgnPq/RJ9wRmDsiLpjZrD9RIQ= sha256-Q3J7dZq6Oxm8+ovcFhKp7j7sLSOJWPnRkXriKgLcE34="></script>
+<script src="js/companions.js?v=6181d7b6d8cf51b1" integrity="sha256-YYHXttjPUbGPfYK6C1JemflWRyjZepk+H1WWxccEGjw= sha256-zrUajgxibw51xEkB5xHVY69h5cuSKYOIeiD6mrbGWeI="></script>
+<script src="js/enemy-formation.js?v=ea1555b78e919bc5" integrity="sha256-6hVVt46Rm8XuUv5SOCF5uDquwCyWpITeGQ96BdiLz5M= sha256-qUF9CBs6hAITatnVi4NQE0tx/8cRN8xq/TOQziP5Sbg="></script>
+<script src="js/observation.js?v=134f7a7879acfa6a" integrity="sha256-E096eHms+mpvlxyJL2DX5kkUl6BWNZrOut+zV2tDf7A= sha256-USmFBefd5PWc7JIWkyXvXErjmlbqDI8pJ4W6dkoj3vc="></script>
+<script src="js/eggs.js?v=47425d30c17ae792" integrity="sha256-R0JdMMF655JU/DnhcnAjcvzjYrYy4En7t2HdxFOTb5g= sha256-2HwrpWG4hf/nFm+GBq8fJIP/E6wsqoIuHSrVGMlTVXY="></script>
+<script src="js/monster-status.js?v=05997027ac6ad900" integrity="sha256-BZlwJ6xq2QAKIy2xGUNFHuNawL4vxBCEz6pzHdIAiIU= sha256-iDZWi6hKwlVjQ3E5HsOBw7OX7r7TxvF1kLvxLOjxEBo="></script>
+<script src="js/front-story.js?v=493e8e0f39eee57c" integrity="sha256-ST6ODznu5XwvgUV6RCtQEh/PU5hdux9bkmbYYJs+KAM= sha256-3KNtB+evJWNrcw9Yua9Kbt+SM5HzCkoIHPTlNsThSk8="></script>
+<script src="js/story.js?v=9ae3545040f358ff" integrity="sha256-muNUUEDzWP8RLwCFaCyecrio6IJ1zFI5rFjgHQRjHfY= sha256-YLsEr0fvzZsbiIljJKA2/1pKB4z5yvxeouHPYRI7IQc="></script>
 <audio id="battleMusicAsset" src="assets/audio/blade-and-whistle.opus" preload="none" hidden></audio>
 <template id="remasterMusicAssets">
 <audio data-track="royal-remaster" src="assets/audio/remaster/royal-trial.opus" preload="none"></audio>
@@ -299,76 +341,76 @@
 <audio data-track="altered-trails-classic" src="assets/audio/altered-trails.opus" preload="none"></audio>
 <audio data-track="altered-trails-remaster" src="assets/audio/remaster/altered-trails.opus" preload="none"></audio>
 </template>
-<script src="assets/audio/audio.js"></script>
-<script src="js/classic-music.js"></script>
-<script src="assets/audio/remaster/catalog.js"></script>
-<script src="js/battle-music.js"></script>
-<script src="js/atlas.js"></script>
-<script src="js/dungeon-event-art.js"></script>
-<script src="js/dungeon-events.js"></script>
-<script src="js/field-loot.js"></script>
-<script src="js/session-random.js"></script>
-<script src="js/mine.js"></script>
-<script src="js/original-routes-data.js"></script>
-<script src="js/dungeon-event-combat.js"></script>
-<script src="js/original-mine.js"></script>
-<script src="js/dungeon-routes.js"></script>
-<script src="js/fragment-points.js"></script>
-<script src="js/fragment-names.js"></script>
-<script src="js/fragments.js"></script>
-<script src="js/fragment-dungeon.js"></script>
-<script src="js/dungeon-chooser.js"></script>
-<script src="js/breeding-ranks.js"></script>
-<script src="js/breeding.js"></script>
-<script src="js/recruitment.js"></script>
-<script src="js/arena.js"></script>
-<script src="js/training-ground.js"></script>
-<script src="js/battle-core.js"></script>
-<script src="js/fx-starforge.js"></script>
-<script src="js/fx-moonveil.js"></script>
-<script src="js/fx-signature-audio.js"></script>
-<script src="js/fx-score.js"></script>
-<script src="js/fx-cameos.js"></script>
-<script src="js/fx-stage.js"></script>
-<script src="js/fx-elements.js"></script>
-<script src="js/fx-contact.js"></script>
-<script src="js/fx-material-audio.js"></script>
-<script src="js/healing-audio.js"></script>
-<script src="js/sound-settings.js"></script>
-<script src="js/battle-fx.js"></script>
-<script src="js/recruit-panel.js"></script>
-<script src="js/level-up-panel.js"></script>
-<script src="js/battle-cues.js"></script>
-<script src="js/menu-cards.js"></script>
-<script src="js/battle-growth.js"></script>
-<script src="js/battle-backgrounds.js"></script>
-<script src="js/battle-ui.js"></script>
-<script src="js/journal.js"></script>
-<script src="js/economy-data.js"></script>
-<script src="js/economy.js"></script>
-<script src="js/observation-ui.js"></script>
-<script src="js/individual.js"></script>
-<script src="js/town-facilities-ui.js"></script>
-<script src="js/special-breeding-recipes.js"></script>
-<script src="js/breeding-guide.js"></script>
-<script src="js/recommendations.js"></script>
-<script src="js/breeding-ui.js"></script>
-<script src="js/dungeon-intro.js"></script>
-<script src="js/dungeon-catalog.js"></script>
-<script src="js/dungeon-detail.js"></script>
-<script src="js/dungeon-finale.js"></script>
-<script src="js/fragment-ui.js"></script>
-<script src="js/egg-presentation.js"></script>
-<script src="js/recipe-discovery.js"></script>
-<script src="js/save-transfer.js"></script>
-<script src="js/save-vault.js"></script>
-<script src="js/runtime-diagnostics.js"></script>
-<script src="js/streak.js"></script>
-<script src="js/streak-rewards.js"></script>
-<script src="js/streak-ui.js"></script>
-<script src="js/r-ui.js"></script>
-<script src="js/master-notes.js"></script>
-<script src="js/chart-desk.js"></script>
-<script src="js/first-light.js"></script>
-<script src="js/star-orb.js"></script>
-<script src="js/app.js"></script></body></html>
+<script src="assets/audio/audio.js?v=cc28aed41ae0a420" integrity="sha256-zCiu1BrgpCDedzIU4s7ZxvlD/J/dUPg0/fMELF/90PM= sha256-BLA8G+9U3Jejd3D44Mp61FHT2688QG3IBEAXPbgfZe8="></script>
+<script src="js/classic-music.js?v=37ffcf7307ab95e7" integrity="sha256-N//PcwerleegZ+eJgzfD6LcMGQYa8CDrTIJvoP1hXcY= sha256-3vqR4S5d4kx+vQtzABjrG8V35FRCyT2y0cDxP8G2wlI="></script>
+<script src="assets/audio/remaster/catalog.js?v=518c84661e46634d" integrity="sha256-UYyEZh5GY00QC8slqR7a7nT/P3EacPk16jd6NbMD0Xk= sha256-9J/+IUL8dc2sSGYk9rwABW0ARhNB96StfzyFHqjMHlU="></script>
+<script src="js/battle-music.js?v=500c1671244bba13" integrity="sha256-UAwWcSRLuhNY595BW6rJStHjjQ7O0EZxDGkjJc2J9/8= sha256-NVd9XrpddPPtDCZx6m8thYoH5ZiB/s6InhSkmRsgMRg="></script>
+<script src="js/atlas.js?v=5562648aba3a1064" integrity="sha256-VWJkiro6EGR41J4cXctxyz9hhw8DUlNARyog2qWwIfA= sha256-RvrzitStE1pADSdwiejtRmEXMTKZEqL/aI0lboqGQlo="></script>
+<script src="js/dungeon-event-art.js?v=76a5457d2301598e" integrity="sha256-dqVFfSMBWY66ajftqgTnW2Y6RrSlBXMEiPIZNR9Ve5g= sha256-0IVgjZK6+zMTzEw42i8v12NlFYVeGxvgZza+5YeSyVo="></script>
+<script src="js/dungeon-events.js?v=6ebc2633aeab5ae9" integrity="sha256-brwmM66rWulOKuHO9/Z/q/ewsnNq7HJCY8D6JejCv/U= sha256-TblIBZk5nu9SdeoYdWu3V8JX6C1tk8KKE4WEh1Dbvt4="></script>
+<script src="js/field-loot.js?v=68fa04a35ef03d7f" integrity="sha256-aPoEo17wPX/DHN5/Z20Q1N+q19NqNp7FXrTN0a6IagU= sha256-lutUNqHgAX0a123Vqs2Dc+I2AoVcjJRqJtM0xI96Ews="></script>
+<script src="js/session-random.js?v=24429bbf71d92105" integrity="sha256-JEKbv3HZIQWEfAzA5xsFA7tiBL9nWTsrPhBDVjHSgHY= sha256-VWGLi5K48s8tmTnyR8O6ZqRO8fa8Lb3OCzCmQViE6qc="></script>
+<script src="js/mine.js?v=2e4019117a3eb516" integrity="sha256-LkAZEXo+tRa5TWD4QrHzXAS3FlzfAb8eX2leE6tv3Bg= sha256-vjRPcAuit2QApX73lf6BIeiY5rGcC9PV71k3Wq1UP0M="></script>
+<script src="js/original-routes-data.js?v=19d01ba5fde84fd7" integrity="sha256-GdAbpf3oT9fiP1+nvTvcUmKGGHUZRat6H1LtE1FMOAY= sha256-t7JIyYvqcbEX/BPhQwdOGF6xzGXT8R7MOOIS0vSYdms="></script>
+<script src="js/dungeon-event-combat.js?v=b49f8b8219414761" integrity="sha256-tJ+LghlBR2HkvRR7zkkkuhtdODwlT9/zz4AjUKCJH/s= sha256-qxF/oRKxSCS+qNJIly+vJAddQw3DDkOrQMFDv2QqcnQ="></script>
+<script src="js/original-mine.js?v=a73918b7cfee598b" integrity="sha256-pzkYt8/uWYtc/1F8HnfyF2H6zKLF4/xrs9s/lP7DGSw= sha256-vzj/r8ni3G3JTg2gJvbjph9GKxGgqbyvi4CsPpkTqKo="></script>
+<script src="js/dungeon-routes.js?v=9476c2609004e42b" integrity="sha256-lHbCYJAE5CuUMw+4G0WIXdx7LxYdaytiewPOGrbxrNc= sha256-2o/w3Euch9sFBqMq0+xX7LGlIwMgfzoP7RARBtPuqd0="></script>
+<script src="js/fragment-points.js?v=ee5fb1ac7ede247d" integrity="sha256-7l+xrH7eJH2sHoX0pnWr1Q9vfgFEO/UBWCrJ5j7TZSk= sha256-3lbaG0bZ0NLCPnhnPYzSOuT6tldsTfy1Wk5JUH5Oyo0="></script>
+<script src="js/fragment-names.js?v=771dc3f00079ea8a" integrity="sha256-dx3D8AB56oplQ4ym7o5oOe21CRF6s72NhB0G7GIurQw= sha256-Q/2hlQkwbPru2fF5xphnAdwHqj3wU6Xvkh27KvkTOSo="></script>
+<script src="js/fragments.js?v=e8ff7209be0ebe76" integrity="sha256-6P9yCb4OvnaqL5GdxJnwn3W+CRP2NXYr+LUbNLn8YN4= sha256-/CT42/lUEHrQmTv6/zSbJM+DMgDNUCKtnN6Y/Z7nmkQ="></script>
+<script src="js/fragment-dungeon.js?v=05a1f5f70a04080f" integrity="sha256-BaH19woECA9P4HW9npAejnRUzHJsTfgl6KlsFLfLrQM= sha256-t5YiPnXZgzjwJe0TrTYOTWwq6/9h6gl72F4QxbSTQKg="></script>
+<script src="js/dungeon-chooser.js?v=4c0c6e14d92f69a7" integrity="sha256-TAxuFNkvaaeiGLNsy1foGvoVjGx58Jl+8B8V+QEc4us= sha256-MHlgln9jE2fjK4vP1rNrGxXMGh8QO+Gns9QRLCHcKvs="></script>
+<script src="js/breeding-ranks.js?v=cf354cc5ccf49172" integrity="sha256-zzVMxcz0kXKzO6dJTrjxqqP4Lv/uztPEDnBc39yOeG8= sha256-kXOjBQquhppe9n/tacE/YZA5UeK8ab2DCW+CqcZrwoA="></script>
+<script src="js/breeding.js?v=1b7efa89b26deef1" integrity="sha256-G376ibJt7vH1XqH2CPi/qcAcv65OeIwJbHgpUss4dpk= sha256-9aDUK/XCbatTGmaxi0dSCTkmQRV8pzZmtXxWc0IUWyI="></script>
+<script src="js/recruitment.js?v=77b3c47c12d593e0" integrity="sha256-d7PEfBLVk+AtgZsVdSp85n1xkbvJrVWMlaEykqzkv6M= sha256-VqhcavI0ROteWhxzO5U2W2MBW4gVxoqWA8POgAY4KO0="></script>
+<script src="js/arena.js?v=35fe66ce43024b95" integrity="sha256-Nf5mzkMCS5WBvtAGRKgxgGiKx3dhXZ4pkKL47Z5Ql1I= sha256-0D/1W0A2uJk0agrPCcmLDku5DqBkgeTGQOj4zw2l1LA="></script>
+<script src="js/training-ground.js?v=8b9a92336fb31448" integrity="sha256-i5qSM2+zFEj/eGZXD1VK8qHF8PLj09/DuCWZgPDZdg0= sha256-7LuAKffro7D8Vdi3tza8AdPpTjGL5r30eaVCYl6YfMc="></script>
+<script src="js/battle-core.js?v=2eacfee5fd4061c5" integrity="sha256-Lqz+5f1AYcU5ppMMxFXtObH9TM5FEntJgzYu49m6RB4= sha256-8IpQ4O4YAj+IxpczfoiI/TSMCRHn3ZKS/l6Wo79kuEg="></script>
+<script src="js/fx-starforge.js?v=da414503f49f9496" integrity="sha256-2kFFA/SflJbPNXPSUTYUqCMsVjmXOzv7eQAKATelQ2Q= sha256-GG2+FrJfEMrJEf4sxlmTgabBadC4NL8spG9ncgzXCmU="></script>
+<script src="js/fx-moonveil.js?v=6307d3adad9eb050" integrity="sha256-YwfTra2esFDs1Qq1+nJ9VGs9fCN24nQ0f1tu9QO9Lnw= sha256-MdiCKLcrErr/XNgizVDvCzN+Zw11Lwcc0IPByz+SZSE="></script>
+<script src="js/fx-signature-audio.js?v=d98130f5af4b76fa" integrity="sha256-2YEw9a9Ldvq1D0ApQreocfRu4md3VYG9+zIc49QBDyI= sha256-j3X0njcycb137i/VzGKRMgam2iISpAKhm7UzmAriKN4="></script>
+<script src="js/fx-score.js?v=b0cd52846c893009" integrity="sha256-sM1ShGyJMAnVZkaD9UkWhB6va/hIy+hni+Iwo+0bsaU= sha256-UpmRxIm2AwPZzdy5WSHc6Lv4Deh1h1bNimDOMilqKNw="></script>
+<script src="js/fx-cameos.js?v=372efaa0c06701c4" integrity="sha256-Ny76oMBnAcS2jbiZP4/6b2sy3+l4sNKl+B9hx6cGNak= sha256-DmzMu9gL2lHZ7MZ817qT9jMSi+s0jglagGKftPA7sxE="></script>
+<script src="js/fx-stage.js?v=dd1746695e78ec97" integrity="sha256-3RdGaV547Jc5rztrYE5V5Xjpf1YKOLTL3hlezvi6yRw= sha256-bWgjy5HYOa0RjBdWLs3nP8pSZOGEU4so8VAfZA5+S2w="></script>
+<script src="js/fx-elements.js?v=4043aa7066de5092" integrity="sha256-QEOqcGbeUJJ6wIPRNrzXY5LUcOKSTMOSx3lQxc4Xkvk= sha256-l9p/22cEZvnsX++rj75x4alxm0B1edAREOIaWlMJzHk="></script>
+<script src="js/fx-contact.js?v=b60f7a7b29bc0191" integrity="sha256-tg96eym8AZGlqOnRKdO+HmjFoKJ/PH9YbvYCG/2MK8c= sha256-b/8wPlc10AxSN+WoPvm6+Ds6WMCTsg6vSDQDJ1VAAMk="></script>
+<script src="js/fx-material-audio.js?v=514fec75925c1ad0" integrity="sha256-UU/sdZJcGtD0zVNtl+W1BDVmuRFw9FExAFzz0zJeAPE= sha256-TKvvPmPsO49Aypo08LR2WkMZwS5k19GIay5RcqPlN6U="></script>
+<script src="js/healing-audio.js?v=7229b3589c60297f" integrity="sha256-cimzWJxgKX9xo83vcKJnLV0Aa3Bf7H2Z7qloG25AWWg= sha256-8q9lfJH9LcZKf/6gJlpCRbpGVSz+rxqTKW26ymM9RX4="></script>
+<script src="js/sound-settings.js?v=99d4921e37e55f80" integrity="sha256-mdSSHjflX4DqjaDpNvEHqYBQLkih6UAATT/gXA66zhk= sha256-Hef/z2v/qzrxIHJAYFTe0oEzf5Kij6gwEKl/YFySQ9U="></script>
+<script src="js/battle-fx.js?v=1c2e56a069845576" integrity="sha256-HC5WoGmEVXbOvo8kL94oVkBQEa5gvqn5S+h4CEPg+fk= sha256-Xm7rsW3goeiyIhOPIqh2SrlNBTLbRY1KrytFLS/zcPI="></script>
+<script src="js/recruit-panel.js?v=f5b70236ff9e3582" integrity="sha256-9bcCNv+eNYJlSn0x+WZvnHavuMWC2vs2FUzHLOykL58= sha256-sPKt3S2OhdmAtnotCK9+DAPeu6nRbS1p5Y47KFL04kQ="></script>
+<script src="js/level-up-panel.js?v=b88b5ff57a6da07f" integrity="sha256-uItf9XptoH8NL4FfiW1gzB9q9sW7f0TLu77jvAsxnNY= sha256-BrE5ZZMgeViuP4SUD4rOG02LKgUgyH8v9mIxaHKwkRY="></script>
+<script src="js/battle-cues.js?v=dd16197a24432ae0" integrity="sha256-3RYZeiRDKuDoARHRJ5lDK6P6FDOON04xiT8YCjNZYXU= sha256-uDYd2iF/wO3dLc8Sd7wCjM5Vn7pL/UZGZS7KvwhIQ5E="></script>
+<script src="js/menu-cards.js?v=e7e5edbc1408861f" integrity="sha256-5+XtvBQIhh/9qHoaJg8xPNUgK1CovNml62LXwgt4AWs= sha256-sj9kd6SRHFt3VyPR4WstfMDqdO7svrSS45i9iftYkVE="></script>
+<script src="js/battle-growth.js?v=839c727922d7db60" integrity="sha256-g5xyeSLX22DB7Pf+ACXqQTVkJNegeV6qu350g4+7ki8= sha256-aOvFL7tyYz8BBOQHSvkUhs8p5RWrAeZDGt+HO22bYW8="></script>
+<script src="js/battle-backgrounds.js?v=9f47f464445caa6a" integrity="sha256-n0f0ZERcqmqVWSJ1in0+/03ogx9W17d7FWXAp9PDukI= sha256-25K78kaTwYVrMDJhG7Demc5wB21sxUrMFJPW5xvFhQE="></script>
+<script src="js/battle-ui.js?v=e8415cfbc4d6324f" integrity="sha256-6EFc+8TWMk8g7gjsT2Dgc7A9cxpd33MqFwf3cIVGVXQ= sha256-WBJCXbcLeQ1qxZAzMZUymhvR7Z4l9xLsmtmA39iib7U="></script>
+<script src="js/journal.js?v=2d61986232a2e062" integrity="sha256-LWGYYjKi4GIjU7YWD4Ka/KxEbVm930UmXx+rwi+5Iqo= sha256-+/VX63Lktl5dsls+cdlRI+TQdMdnl90qnaNMKJirLB8="></script>
+<script src="js/economy-data.js?v=5bb187c3b98d701c" integrity="sha256-W7GHw7mNcBxoBnrWhPLDNaUnRxkoIZ1qOwR6WdQAFFs= sha256-mRwwxRcU0XV3Fv1+qjt9crnwepvqgPRvrfm3/ilGNf4="></script>
+<script src="js/economy.js?v=bc30d52daa6c4824" integrity="sha256-vDDVLapsSCRNqBGB1oceBC/nMjmS8ZS7jsp+T656vpU= sha256-StzdkKCcZG97tW1AsUwe1yfL4VjYBK65dAwCjIB7AGI="></script>
+<script src="js/observation-ui.js?v=4559738c690d7257" integrity="sha256-RVlzjGkNcldy05YUPKGnsJQ3m7Oc294pjPRGOXKoByM= sha256-A78M60xEUTw59WxGMHXru5xSXE0WDeFln8gSzeWgPsM="></script>
+<script src="js/individual.js?v=dd2c316d8355adb0" integrity="sha256-3SwxbYNVrbASs7zw50ryIE/LN+DyY/7kj/3oDzhUlZE= sha256-ufqz+B7T4DZGSpMB6ftcz+AZ2CyhEM8KFe9uhehtRd4="></script>
+<script src="js/town-facilities-ui.js?v=fd323f9faf77916b" integrity="sha256-/TI/n693kWufifNeWVZXiDhUm4RQKTWoKSma8l0duy8= sha256-dDi6jxliUTee+5RYCNFyjVQKc2NGDzOsyTM8CurwhP8="></script>
+<script src="js/special-breeding-recipes.js?v=fa1a3868f545e8e7" integrity="sha256-+ho4aPVF6Oe9do8Rq0pezWnd3hMcjXWRwA9yvHojcdc= sha256-TaUP6LdGc2ZlJcxGdHD9dIiSnwILPpk+BCvCfXUwFnk="></script>
+<script src="js/breeding-guide.js?v=7410878b8288aad7" integrity="sha256-dBCHi4KIqtd5fHPnpEvIPbn1enqlo3TKjYKue0LMJJY= sha256-psXtTsOWGlGhXWaXcKCJRIONEh1GoGQ8JouaE+uwAlA="></script>
+<script src="js/recommendations.js?v=a88a17c8bb9aadd2" integrity="sha256-qIoXyLuardLC9r/XXtf3Yvf5ihlyFjL0xVcq9sG2Jww= sha256-srcBg2QGARuIUMkDR5gH7h/URiahd77fBONseLFxvqE="></script>
+<script src="js/breeding-ui.js?v=2ef0e150c457d3e1" integrity="sha256-LvDhUMRX0+Hv+vdUR/naurER8IW0NA1T1STLvmbemRc= sha256-KmTjqGpfVIMXU0r3HrZ8T5liRHbuzHmdvvZv0Fcut+4="></script>
+<script src="js/dungeon-intro.js?v=b6ec731e9a363c9b" integrity="sha256-tuxzHpo2PJuf7hZZd6nW6MzKkTWb9W+jwzzVRxsKgZw= sha256-dh8LanlQbFjCi5m7LmWiRi+TEmZh6DKBefvUAw3V8Zk="></script>
+<script src="js/dungeon-catalog.js?v=0c5c6e5ddc2374fa" integrity="sha256-DFxuXdwjdPofQ+gcqUzJ8+9CyzVwV90rydxRKdfGoYA= sha256-GLX5OLu0yrhT+TZ+Skth1vwVoOkXKDN8lL6rPAxyoOU="></script>
+<script src="js/dungeon-detail.js?v=0a2e481a6e53ae0b" integrity="sha256-Ci5IGm5TrguMy9GSVKn+3B2KQjfvrTLpE24tdW7B29Q= sha256-oLaYH+JwSNA99rkGVHmcLkviF8/K2PEopzsRCLZJS94="></script>
+<script src="js/dungeon-finale.js?v=8a67e658a4642118" integrity="sha256-imfmWKRkIRh+uR0ZPzmZ3QjfmuEI/mzAJMowjNSCClI= sha256-c00QPDue8oksXwnsuL/DGVmm5WQIICm2ySSmSM8zaG4="></script>
+<script src="js/fragment-ui.js?v=0c3d7b62fdb83673" integrity="sha256-DD17Yv24NnOfy4yFlE1zKpMdA2C55iX9KWVK3sROCc0= sha256-1gi3SFgJrNbLb9+iek/FLmLPivYa++wi6Ek85noIuAo="></script>
+<script src="js/egg-presentation.js?v=bc8421d25b796e7b" integrity="sha256-vIQh0lt5bntId+ByJTS2mmIdHB9aoLOFvjM2bcH7ljg= sha256-AhD6VSt9fXW8e7sBxXzhcSHToDbS3/HKjnuo8clR/OY="></script>
+<script src="js/recipe-discovery.js?v=5ac5f791b62d520c" integrity="sha256-WsX3kbYtUgyrjspDqRUUYDAjB47R3k/xGW8qKFrbK9o= sha256-vz2wy4Pp4L5ZQC1yhj2iHYDW7rroqnmY2BPjrqMVTVQ="></script>
+<script src="js/save-transfer.js?v=695b892178ff9ea4" integrity="sha256-aVuJIXj/nqS3OYiTbSZ4dO+ZQNta+/IDxm8yMROGUJo= sha256-Fv2reFX1q01XY9Nd0fWe6OyVAh9zC4Z2SS6Ry/2KcG8="></script>
+<script src="js/save-vault.js?v=d5d3a6c7290f8940" integrity="sha256-1dOmxykPiUD2DUQkqxEZxnb2YTLNlMrBCCfAWZMRarU= sha256-aWN+NVcITOIVWZXYKALiceOzg+PCc9tZQIYJlAV76YY="></script>
+<script src="js/runtime-diagnostics.js?v=f5906b716e50e248" integrity="sha256-9ZBrcW5Q4kiaZfeDeNEH1JKrtGoMRlvHY7HdFtiazR4= sha256-JG5KJiawS5ZOckBkj5IsQeEmj6jKcC+tneiHGjMbRhw="></script>
+<script src="js/streak.js?v=57b100e6ea07ec5c" integrity="sha256-V7EA5uoH7FxmaKPPXPkKVXrGSRZIJKsXub4rlua3XSI= sha256-HTdbXqyGgs4k6+L5smvBjv//wGSXTdEQ4k88CWafySI="></script>
+<script src="js/streak-rewards.js?v=a353379fa165c3b5" integrity="sha256-o1M3n6Flw7UECIae26uXNoj+qreD/LtSdiW0hhYav9Q= sha256-6oTh48bb6bCB/HgxrwZKZDED4EMxBgTdBl4whLm9090="></script>
+<script src="js/streak-ui.js?v=22f782af8c536e65" integrity="sha256-IveCr4xTbmW/6hqILoPCRLm5Tyx9RFJwjoDp8zcoFvY= sha256-UvT6YPqdbuMfUVFQrHy2ihtZBh4zH7kew1y2NZQkO0Q="></script>
+<script src="js/r-ui.js?v=f1907e2841f29b75" integrity="sha256-8ZB+KEHym3UhHY6Z+3T7GJhatNNkam1JGHRA0CYaitA= sha256-uy7RW6TgggQVn4crMuOO1QHk9s3yIiG1cvF7dArUPbA="></script>
+<script src="js/master-notes.js?v=0db6b4a3abb86450" integrity="sha256-Dba0o6u4ZFC+V4KmnoGekGCiucEv10ghRJKJ4tR6aa0= sha256-koi/q1Wc30873WDgBAGL/+YDnhtGJi4VubkmkN+Nt1A="></script>
+<script src="js/chart-desk.js?v=12c813ea191b64ef" integrity="sha256-EsgT6hkbZO8TESDvEli7izU3pqu22FMdIq7s+3oI/Ds= sha256-g4chD9TvuTjE6a6QqqmamVDh0uq4SJCzMBWduZc4LgE="></script>
+<script src="js/first-light.js?v=8897d7c9bba9d747" integrity="sha256-iJfXybup10cEcPOgWEii9O4Af7SrLD84kn3q+blJTR8= sha256-8VkVixVEd5Ew7vc+YHnp9yNvlQzbg11rsGOsyQMpOMY="></script>
+<script src="js/star-orb.js?v=eba0aae466d0cbdf" integrity="sha256-66Cq5GbQy99IS9qh1Z1k6mf7OPfxCz9syj3lLmnW1GU= sha256-UihbTKSdxdquYC3PE9WviZxB0nwY5lwN5QoFTHBbIqg="></script>
+<script src="js/app.js?v=75a6c414facb5c03" integrity="sha256-dabEFPrLXAOYCylDMRYS8pvWINH3veHgyiWGqo2BCQQ= sha256-xBOSgUylSflIAEsqWUZtYmPwLgHT1b9LowlpDQpCNFk="></script></body></html>

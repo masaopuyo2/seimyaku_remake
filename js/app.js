@@ -1,6 +1,8 @@
 /* The UI coordinates the independent story state and exploration snapshots. */
 (() => {
   'use strict';
+  // A partial PWA update must never touch the save vault.
+  if (window.seimyakuLoadFailed) return;
   const el = id => document.getElementById(id);
   const all = selector => Array.from(document.querySelectorAll(selector));
   const screens = ['startScreen','difficultyScreen','heroScreen','gameScreen','battleScreen'];
@@ -2694,7 +2696,19 @@
     loading=true;
     try {
       game.startTown(gender);
-      raw=JSON.stringify({version:2,world:game.snapshot(),story:{...Story.initialState(difficulty),mira:Mira.fresh()},mine:null,battle:null});
+      const draft={version:2,world:game.snapshot(),story:{...Story.initialState(difficulty),mira:Mira.fresh()},mine:null,battle:null};
+      raw=JSON.stringify(draft);
+      // Validate the round trip before replace() can move the previous campaign.
+      const checked=validateCampaign(raw)?.story;
+      if(RecipeDiscovery.saveFormat(draft)!==15 || checked?.mira?.stage!=='intro' ||
+         checked.mira.skip!==false || checked.dialogue?.scene!=='opening' || checked.dialogue.page!==0)
+        throw Error('incomplete opening');
+    } catch(error) {
+      diag.fault('opening-check',error,12);
+      sheet('new-guide-error','ミラの案内を準備できませんでした','NEW GAME',
+        [textNode('p','セーブは変更していません。星脈Ⅱのタブとアプリをすべて閉じてから、もう一度開いてください。')],
+        [{label:'閉じる',primary:true}]);
+      return;
     } finally {loading=false;}
     try {
       const result=await applyReplacement({raw,playMs:0});
