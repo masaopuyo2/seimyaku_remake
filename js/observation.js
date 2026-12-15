@@ -35,7 +35,7 @@ window.Observation = (() => {
     const habitats={};
     for(const id of party.observed){
       if(!Array.isArray(source[id]))continue;
-      const routes=[...new Set(source[id].filter(key=>typeof key==='string' && window.DungeonRoutes?.get(key,fragmentState)))];
+      const routes=[...new Set(source[id].filter(key=>typeof key==='string' && (window.DungeonRoutes?.get(key,fragmentState)||fragmentState?.fragments?.routes?.some(r=>r.id===key))))];
       if(routes.length)habitats[id]=routes;
     }
     return Object.keys(habitats).length?{observationHabitats:habitats}:{};
@@ -53,6 +53,8 @@ window.Observation = (() => {
   function habitatNames(story,id) {
     return (story?.observationHabitats?.[id] ?? []).flatMap(key=>{
       const route=window.DungeonRoutes?.get(key,story);
+      const chart=story?.fragments?.routes.find(r=>r.id===key);
+      if(chart)return [Fragments.chartNumber(chart)+' '+Fragments.displayName(chart)+(Retune.gone(story,key)?'（分解済み）':'')];
       return route && (route.unlocked(story) || route.cleared(story))?[route.name]:[];
     });
   }

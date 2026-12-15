@@ -76,16 +76,19 @@ window.FragmentDungeon = (() => {
   function guardianMinimum(value) {
     // Interpolate in stored units so rounding down never loses a boundary HP.
     const unit=FragmentPoints.unit;
-    if(value>=100*unit)return 20000+(value-100*unit);
+    if(value>=100*unit)return Retune.config.minHp+(value-Retune.config.hpAnchor);
     const i=hpCurve.findIndex(([x])=>value<=x*unit);
     if(i===0)return hpCurve[0][1];
     const [a,low]=hpCurve[i-1], [b,high]=hpCurve[i];
     return low+Math.floor((value-a*unit)*(high-low)/((b-a)*unit));
   }
 
-  function forRecord(record) {
+  function forRecord(record,story,legacy=false) {
     if(!record)return null;
-    if(routes.has(record))return routes.get(record);
+    if(Retune.gone(story,record.id))return null;
+    const effective=legacy?Retune.base(record):Retune.value(story,record);
+    const cacheKey=legacy?-1:effective;
+    if(routes.get(record)?.has(cacheKey))return routes.get(record).get(cacheKey);
     const id=record.id, numericId=sourceId(id);
     if(numericId===null)return null;
     const name=Fragments.displayName(record);
@@ -93,16 +96,17 @@ window.FragmentDungeon = (() => {
     const artId=record.artId ?? fallbackArtId;
     const art='route-'+String(artId).padStart(2,'0');
     const modern=record.generation===2;
-    const strength=modern ? FragmentPoints.strength(record.points) : null;
-    const pointValue=modern ? record.points : legacyPoints[record.rank]*FragmentPoints.unit;
+    const pointValue=effective,scaled=modern||effective!==Retune.base(record);
+    const strength=legacy?FragmentPoints.strength(pointValue):Retune.strength(pointValue);
+    const level=scaled?Math.floor(strength.level):record.level;
     const points=pointValue/FragmentPoints.unit;
     const minimum=record.tutorial ? 0 : guardianMinimum(pointValue);
     const rankWeights=modern ? FragmentPoints.weights(record.rank) : null;
     const definition={
       id:artId,routeId:id,key:id,name,theme:record.theme,element:record.element,
       fragmentRank:record.rank,fragmentTutorial:record.tutorial,
-      ...(modern?{fragmentPoints:record.points}:{}),
-      level:record.level,levelSpan:record.floors-1,boss:record.boss,floors:record.floors,
+      ...(scaled?{fragmentPoints:pointValue}:{}),
+      level,levelSpan:record.floors-1,boss:record.boss,floors:record.floors,
       unlock:record.rank,deep:record.rank>=RANKS.indexOf('B')
     };
     const pool=record.pool.filter(species=>isWildSpecies(record,species));
@@ -111,7 +115,7 @@ window.FragmentDungeon = (() => {
     const rare=record.rank>=7 ? pool.filter(id=>SPECIES[id].rank===8) : [];
     const common=rare.length ? pool.filter(id=>SPECIES[id].rank<8) : pool;
     const rareChance=record.rank===9 ? .20 : record.rank===8 ?
-      .10+.05*Math.min(1,Math.max(0,(points-81)/18)) : .05;
+      .10+.05*Math.min(1,Math.max(0,(Retune.base(record)/1000-81)/18)) : .05;
     function pickRare(random) {
       if(!modern || record.rank===9)return rare[Math.floor(random()*rare.length)];
       const weight=id=>SPECIES[id].element===record.element ? 2.25 : 1;
@@ -181,7 +185,7 @@ window.FragmentDungeon = (() => {
         expeditionSeed=SessionRandom.fresh();
       }
       const seed=record.seed;
-      const run={version:1,dungeonId:id,seed,expeditionSeed,rng:seedState(id+'/encounters',expeditionSeed),
+      const run={version:1,dungeonId:id,seed,fragmentPower:effective,expeditionSeed,rng:seedState(id+'/encounters',expeditionSeed),
         steps:0,fights:0,lastStep:null,
         returnWorld:game.snapshot()};
       heal(story);
@@ -206,8 +210,8 @@ window.FragmentDungeon = (() => {
     }
 
     function wildEncounter(number,random,vary) {
-      const lv=Math.min(99,record.level+number-1);
-      const scale=modern ? strength.scale : 1+record.rank*.024;
+      const lv=Math.min(99,level+number-1);
+      const scale=scaled ? strength.scale : 1+record.rank*.024;
       let formation;
       if(rare.length){
         // Some imported charts have no alternative residents. Keep one valid
@@ -232,23 +236,23 @@ window.FragmentDungeon = (() => {
 
     function boss(run,game,story) {
       if(!isCurrent(run,game) || game.floorNumber!==record.floors || !atGuardian(game))return null;
-      const species=record.boss,lv=Math.min(99,record.level+record.floors+1);
+      const species=record.boss,lv=Math.min(99,level+record.floors+1);
       const monster=Companions.enemyMonster(species,lv);
-      const scale=modern ? strength.bossScale : 1.18+record.rank*.027;
+      const scale=scaled ? strength.bossScale : 1.18+record.rank*.027;
       const stats=Companions.battleStats(monster,scale);
-      const hp=Math.max(minimum,Math.floor(stats.hp*(modern ? strength.hpScale : 1.35+record.rank*.13)));
+      const hp=Math.max(minimum,Math.floor(stats.hp*(scaled ? strength.hpScale : 1.35+record.rank*.13)));
       const seed=Math.floor(BattleCore.randomDraw(run)*uintRange);
       const stream={rng:(seed^0x6f73516d)>>>0};
       const formation=EnemyFormation.build(escortPool,()=>BattleCore.randomDraw(stream),{
         anchors:[species],element:record.element
       });
       const escortLevel=Math.max(1,lv-(record.tutorial?4:3));
-      const escortScale=modern ? strength.scale*.92 : record.tutorial?.66:.82;
+      const escortScale=scaled ? strength.scale*.92 : record.tutorial?.66:.82;
       const enemies=[{species,lv,scale,hp},...formation.slice(1).map(species=>({species,lv:escortLevel,scale:escortScale}))];
-      if(record.rank===9) {
+      if(record.rank===9 || !legacy&&Retune.high(effective)) {
         for(const entry of enemies.slice(1)) {
           const escort=Companions.enemyMonster(entry.species,entry.lv);
-          entry.hp=Math.max(10000,Companions.battleStats(escort,entry.scale).hp);
+          entry.hp=Math.max(!legacy&&Retune.high(effective)?Math.ceil(hp*Retune.config.escort):10000,Companions.battleStats(escort,entry.scale).hp);
         }
       }
       return {kind:'boss',name:SPECIES[species].name,dungeonId:numericId,floorNumber:game.floorNumber,
@@ -267,7 +271,7 @@ window.FragmentDungeon = (() => {
     }
 
     function valid(run,world) {
-      return Boolean(run?.dungeonId===id && run.seed===record.seed && (run.floorEvents===undefined || run.eventPolicy!==undefined) &&
+      return Boolean((legacy?run?.fragmentPower===undefined:run?.fragmentPower===effective) && run?.dungeonId===id && run.seed===record.seed && (run.floorEvents===undefined || run.eventPolicy!==undefined) &&
         (run.expeditionSeed===undefined || isUint32(run.expeditionSeed)) &&
         Mine.valid({...run,loot:undefined}) && FieldLoot.valid(run,world,record.floors) &&
         (!world || (matches(run,world) && world.gender===run.returnWorld.gender && world.lootLayout===layout &&
@@ -282,12 +286,13 @@ window.FragmentDungeon = (() => {
       wildCandidates,nestEncounter
     });
     const route=Object.freeze({
-      id,sourceId:numericId,fragment:true,record,rank:record.rank,definition,engine,canEnter,
+      id,sourceId:numericId,fragment:true,power:legacy?null:effective,record,rank:record.rank,definition,engine,canEnter,
       name,description:'二つの断片を調律して開いた星路。最奥にヌシが待つ。',
       hint:'最奥　星路のヌシ',introArt:art,backgroundId:art,wildMusic:'blade-and-whistle',
       wildEncounter:'野生の魔物',unlocked,cleared,unlockHint:'E級格闘場で優勝して解放。'
     });
-    routes.set(record,route);
+    if(!routes.has(record))routes.set(record,new Map());
+    routes.get(record).set(cacheKey,route);
     return route;
   }
 

@@ -66,7 +66,9 @@ window.DungeonEvents = (() => {
     }
     if(route.fragment || route.observation){
       // Same eligible floors and event budget. Only the 12.5:10 pair is available.
-      if(policy!==(route.observation?EXTENDED_POLICY:CURRENT_POLICY) || random()>=rate)return 'none';
+      if(policy!==(route.observation?EXTENDED_POLICY:CURRENT_POLICY))return 'none';
+      const spot=random();
+      if(spot>=rate)return route.fragment?Retune.extraKind(route.power,spot-rate):'none';
       return random()<5/9?'nest':'spring';
     }
     const draw=random(), pool=choices(route);
@@ -224,7 +226,7 @@ window.DungeonEvents = (() => {
     if (kind==='giant') room.tiles[y][x]='O';
     const radius=1;
     const event={kind,roomId:room.id,x,y,radius};
-    if(kind==='master') event.path=around.map(([dx,dy,dir])=>({x:x+dx,y:y+dy,dir}));
+    if(kind==='master'||kind==='elite') event.path=around.map(([dx,dy,dir])=>({x:x+dx,y:y+dy,dir}));
     room.event=event;
     return event;
   }
@@ -244,7 +246,19 @@ window.DungeonEvents = (() => {
     const random=rng(['exploration-event-site',route.id,eventKey(run,route),floor.floorNumber]);
     if (kind==='treasure' || kind==='ancient') return specialFloor(floor,kind,random);
     const useFallback=run.eventPolicy===EXTENDED_POLICY || (!route.fragment && policies.includes(run.eventPolicy) && floor.floorNumber%2===0);
-    const event=kind==='lucky'?{kind}:prepareSite(floor,kind,random,layout,useFallback,route.fragment);
+    let event=kind==='lucky'?{kind}:prepareSite(floor,kind,random,layout,useFallback,route.fragment);
+    if(!event&&Retune.special(kind)){
+      // A compact chart can lack a clear 5x5. Place a stationary actor on existing ground only.
+      for(const room of floor.rooms){
+        const loot=FieldLoot.contents(room),points=[...protectedTiles(floor,room),...loot.ground,...loot.chests,floor.spawn];
+        for(let y=1;y<room.h-1&&!event;y++)for(let x=1;x<room.w-1;x++){
+          if(!['.',','].includes(room.tiles[y][x])||points.some(p=>same(p,x,y)))continue;
+          if(!Object.values(directions).some(([dx,dy])=>['.',','].includes(room.tiles[y+dy]?.[x+dx])))continue;
+          event=room.event={kind,roomId:room.id,x,y,radius:0,path:[{x,y,dir:'down'}]};break;
+        }
+        if(event)break;
+      }
+    }
     if (event) floor.event=event;
     else if(useFallback){
       // A compact floor with no safe placement still gets the rolled event.
@@ -263,31 +277,31 @@ window.DungeonEvents = (() => {
       Math.max(Math.abs(event.x-x),Math.abs(event.y-y))<=event.radius);
   }
   function masterActor(room,run,number,tick=run?.steps ?? 0,avoid=null) {
-    if (room?.event?.kind!=='master' || get(run,number)?.kind!=='master') return null;
+    if (!['master','elite'].includes(room?.event?.kind) || get(run,number)?.kind!==room.event.kind) return null;
     const path=room.event.path;
     const index=(Math.max(0,Math.floor(tick)) || 0)%path.length;
     const point=same(avoid,path[index].x,path[index].y)?path[(index+path.length-1)%path.length]:path[index];
-    return {id:'dungeonEvent',kind:'master',role:'eventMaster',...point};
+    return {id:'dungeonEvent',kind:room.event.kind,role:'eventMaster',...point};
   }
   function interaction(game,run,tick=run?.steps ?? 0) {
     const event=game?.room?.event;
     if (!event || game.area!=='mine' || game.motion || game.script ||
-        !['spring','master','giant','ancient'].includes(event.kind)) return null;
+        !['spring','master','elite','giant','ancient'].includes(event.kind)) return null;
     const {x,y,dir}=game.player;
     const [dx,dy]=directions[dir] ?? [0,0];
     const faceX=x+dx,faceY=y+dy;
-    const center=event.kind==='master'?masterActor(game.room,run,game.floorNumber,tick,game.player):event;
+    const center=['master','elite'].includes(event.kind)?masterActor(game.room,run,game.floorNumber,tick,game.player):event;
     const radius=event.kind==='spring'?1:0;
     if (!center || Math.max(Math.abs(faceX-center.x),Math.abs(faceY-center.y))>radius) return null;
     return {id:'dungeonEvent',kind:event.kind,roomId:event.roomId,x:center.x,y:center.y,mode:'face'};
   }
   function stepped(game,run) {
     const site=game?.room?.event;
-    if (game?.area!=='mine' || site?.kind!=='nest' || !same(site,game.player.x,game.player.y) ||
+    if (game?.area!=='mine' || !['nest','den'].includes(site?.kind) || !same(site,game.player.x,game.player.y) ||
         get(run,game.floorNumber)?.status!=='ready') return null;
-    return {id:'dungeonEvent',kind:'nest',roomId:site.roomId,x:site.x,y:site.y,mode:'step'};
+    return {id:'dungeonEvent',kind:site.kind,roomId:site.roomId,x:site.x,y:site.y,mode:'step'};
   }
-  const label=kind=>definitions.find(def=>def.kind===kind)?.label ?? '';
+  const label=kind=>kind==='den'?'魔物の魔窟':kind==='elite'?'エリートマスター':definitions.find(def=>def.kind===kind)?.label ?? '';
 
   return Object.freeze({definitions,beginExtended,extendedFloor,extendedRun,eligible,choices,roll,rng,get,enterFloor,valid,apply,reserved,masterActor,interaction,stepped,label});
 })();

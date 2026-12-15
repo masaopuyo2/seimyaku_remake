@@ -50,7 +50,7 @@ window.DungeonDetail = (() => {
     body.append(facts([
       ['識別番号',data.identifier],
       ['ランク',rank],
-      ['確定ポイント',data.points===undefined ? null : data.points+' pt'],
+      ['実効ポイント',data.points===undefined ? null : data.points+' pt'],
       ['階数',data.floors && '全'+data.floors+'階'],
       ['解放状況','解放済み'],
       ['踏破状況',data.cleared?'踏破済み':'未踏破'],
@@ -226,7 +226,9 @@ window.DungeonDetail = (() => {
         tab.tabIndex = i===index ? 0 : -1;
         panels[i].hidden = i!==index;
       });
-      if (!panels[index].childElementCount) panels[index].append(content[index]());
+      if (!panels[index].childElementCount){
+        panels[index].append(content[index]());RUI.upgrade(panels[index]);
+      }
       body.parentElement?.scrollTo(0,0);
     }
     tablist.onkeydown = event => {

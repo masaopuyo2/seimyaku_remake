@@ -67,7 +67,7 @@ window.CampaignVault = (() => {
 
     function decode(entry) {
       try {
-        if (!entry || ![format,2,3,4,5,6,7,8,9,10,11,12,13].includes(entry.format) || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
+        if (!entry || ![format,2,3,4,5,6,7,8,9,10,11,12,13,14].includes(entry.format) || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
             !Number.isFinite(entry.time) || Math.abs(entry.time)>8640000000000000 || entry.id==='head' && !revision(entry)) return null;
         return validate(entry.raw);
       } catch {return null;}
@@ -76,16 +76,16 @@ window.CampaignVault = (() => {
     function wrap(id, raw, data, playMs, detail={}, time=Date.now(), version=release) {
       // Keep the IndexedDB version at 1. Older readers already refuse a newer record format.
       const level=RecipeDiscovery.saveFormat(data);
-      return {id,format:level,raw,checksum:checksum(raw),time,release:level===13?'R41-1':level===12?'R41':level===11?'R40-9':level===10?'R40-7':level===9?'R40-6':level===8?'R40-4':level===7?'R39-8':level===6?'R39-7':level===5?'R39-6':level===4?'R39-2c':level===3?'R39-2b':level===2?'R39-2':version,saveVersion:data?.version??null,
+      return {id,format:level,raw,checksum:checksum(raw),time,release:level===14?'R42-2':level===13?'R41-1':level===12?'R41':level===11?'R40-9':level===10?'R40-7':level===9?'R40-6':level===8?'R40-4':level===7?'R39-8':level===6?'R39-7':level===5?'R39-6':level===4?'R39-2c':level===3?'R39-2b':level===2?'R39-2':version,saveVersion:data?.version??null,
         playMs,info:data?describe(data):null,...detail};
     }
 
     function isFuture(entry) {
       if(!entry)return false;
-      if(Number.isInteger(entry.format) && entry.format>13)return true;
+      if(Number.isInteger(entry.format) && entry.format>14)return true;
       try {return JSON.parse(entry.raw)?.version>2;} catch {return false;}
     }
-    const protectedLevel=entry=>[2,3,4,5,6,7,8,9,10,11,12,13].includes(entry?.format)?entry.format:format;
+    const protectedLevel=entry=>[2,3,4,5,6,7,8,9,10,11,12,13,14].includes(entry?.format)?entry.format:format;
 
     function fromRaw(raw) {try {return typeof raw==='string' ? validate(raw) : null;} catch {return null;}}
     function parseManual(raw) {
@@ -168,7 +168,7 @@ window.CampaignVault = (() => {
       return head;
     }
 
-    async function replace({expected, expectedManual, raw, manualSlot, candidate, legacyRaw, playMs, legacyTime=false}) {
+    async function replace({expected, expectedManual, raw, manualSlot, candidate, legacyRaw, playMs, legacyTime=false,manualTime}) {
       const data=fromRaw(raw);
       if(raw!=null && !data)throw Error(corrupt);
       const slot=manualSlot && parseManual(manualSlot);
@@ -204,7 +204,7 @@ window.CampaignVault = (() => {
           }
           const manualRaw=JSON.stringify(slot.data);
           if(manual?.slot && manual.slot!==manualSlot)await put(store,{...manual,id:'manualBefore'});
-          await put(store,wrap('manual',manualRaw,fromRaw(manualRaw),playMs??old?.playMs??0,{slot:manualSlot,legacyTime},slot.time));
+          await put(store,wrap('manual',manualRaw,fromRaw(manualRaw),manualTime?.playMs??playMs??old?.playMs??0,{slot:manualSlot,legacyTime:manualTime?.legacyTime??legacyTime},slot.time));
         }
         return {head:await get(store,'head'),manual:await get(store,'manual'),data};
       });

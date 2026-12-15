@@ -925,6 +925,8 @@ window.CampaignStory = (() => {
         restored.dialogue = { scene: dlg.scene, page: dlg.page };
       }
     }
+    if(typeof raw.lastTrip==='string' && raw.lastTrip.length<=64)restored.lastTrip=raw.lastTrip;
+    if(raw.masterNotes)restored.masterNotes=MasterNotes.restore(raw.masterNotes);
     return restored;
   }
 

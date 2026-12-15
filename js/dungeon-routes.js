@@ -691,13 +691,18 @@ window.DungeonRoutes = (() => {
   const bySource = new Map(routes.map(route=>[route.sourceId,route]));
   const get = (id,story) => byId.get(id) ?? window.ObservationRoutes?.get(id) ??
     (story && typeof id==='string' && id.startsWith('fragment-')
-      ? window.FragmentDungeon?.forRecord(window.Fragments?.find(story,id)) : null) ?? null;
+      ? window.FragmentDungeon?.forRecord(window.Fragments?.find(story,id),story) : null) ?? null;
   const forSource = id => bySource.get(id) ?? null;
 
   function forRun(run,story) {
     if (!run || typeof run!=='object') return null;
     // R6 and earlier stored only the mine run. An explicit unknown ID must
     // never read that save as the old mine or generate the wrong floors.
+    if(typeof run.dungeonId==='string'&&run.dungeonId.startsWith('fragment-')&&run.fragmentPower===undefined){
+      const c=Fragments.find(story,run.dungeonId);
+      if(!c||Retune.value(story,c)!==Retune.base(c))return null;
+      return FragmentDungeon.forRecord(c,story,true);
+    }
     const observation=window.ObservationRoutes?.forRun(run);
     if(observation)return observation;
     const route=get(Object.hasOwn(run,'dungeonId') ? run.dungeonId : legacyId,story);
@@ -710,7 +715,7 @@ window.DungeonRoutes = (() => {
     const canEnter = unlocked && route.engine.canEnter(story);
     const reason = !unlocked ? (typeof route.unlockHint==='function' ? route.unlockHint(story) : route.unlockHint)
       : canEnter ? '' : story.roster?.length
-        ? '冒険メニューの「仲間」で出撃する仲間を選ぼう。'
+        ? '職人通りの預かり所で出撃する仲間を選ぼう。'
         : '波止場の灯台守に相談して、出撃する仲間を迎えよう。';
     return {route,unlocked,cleared,canEnter,reason};
   }
@@ -791,7 +796,7 @@ window.DungeonRoutes = (() => {
     if(route.fragment) {
       if(event){
         const state=window.DungeonEvents?.get(run,world.floorNumber);
-        if(state?.status!=='active' || state.kind!=='nest' || event.kind!=='nest' ||
+        if(state?.status!=='active' || state.kind!==event.kind || !['nest','elite','den'].includes(event.kind) ||
           event.seed!==state.seed || battle.shadowChart!==undefined ||
           !window.DungeonEventCombat?.validBattle(event,battle,layout,story))return false;
       }
@@ -802,7 +807,7 @@ window.DungeonRoutes = (() => {
         return finalFloor && battle.shadowChart===route.id && RecipeDiscovery.validShadow(story,battle);
       return battle.kind==='boss' ? finalFloor && validGuardianTeam(route,battle.enemies,story) :
         battle.kind==='wild' && !finalFloor &&
-        battle.enemies.every(unit=>FragmentDungeon.isWildSpecies(route.record,unit?.species));
+        (Retune.special(event?.kind)||battle.enemies.every(unit=>FragmentDungeon.isWildSpecies(route.record,unit?.species)));
     }
     if (event) {
       const state=window.DungeonEvents?.get(run,world.floorNumber);

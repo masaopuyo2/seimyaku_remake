@@ -5,7 +5,7 @@ window.DungeonEventCombat = (() => {
   const ssRank=RANKS.indexOf('SS');
   const xSize=SIZES.indexOf('X');
   const eRank=RANKS.indexOf('E'), dRank=RANKS.indexOf('D');
-  const kinds=new Set(['nest','master','ancient','giant']);
+  const kinds=new Set(['nest','master','ancient','giant','elite','den']);
   const guardianIds=new Set(OriginalRoutesData.guardians.map(row=>row.species));
   const statWeights=Object.freeze({hp:.42,mp:.18,atk:.92,def:.80,spd:.56,wis:.82});
   const traitWeights=Object.freeze({vigor:.13,ward:.075,shell:.075,nimble:.07,keen:.06,
@@ -48,6 +48,14 @@ window.DungeonEventCombat = (() => {
   function validBattle(value,battle,layout,story) {
     const meta=readMeta(value);
     if(!meta || !battle || battle.kind!=='wild')return false;
+    if(Retune.special(meta.kind)){
+      const chart=FragmentDungeon.forBattleId(story,battle.dungeonId);
+      const route=FragmentDungeon.forRecord(chart,story);
+      if(!route||!DungeonEvents.eligible(route,battle.floorNumber,story,route.engine.LOOT_LAYOUT))return false;
+      const expected=Retune.encounter(route,battle.floorNumber,meta)?.enemies;
+      return !!expected && expected.length===battle.enemies?.length &&
+        expected.every((row,i)=>row.species===battle.enemies[i]?.species&&row.lv===battle.enemies[i]?.lv);
+    }
     const extended=window.CampaignDungeons?.forBattleId(battle.dungeonId) ??
       window.ObservationRoutes?.forBattleId(battle.dungeonId);
     if(extended){
@@ -257,6 +265,10 @@ window.DungeonEventCombat = (() => {
 
   function encounter(story,route,floor,event,layout=window.Mine?.LEGACY_LAYOUT ?? 4) {
     const meta=readMeta(event);
+    if(Retune.special(meta?.kind)){
+      if(!route?.fragment||!DungeonEvents.eligible(route,floor,story,route.engine.LOOT_LAYOUT))return null;
+      return Retune.encounter(route,floor,meta);
+    }
     if(route?.fragment){
       if(meta?.kind!=='nest' || !DungeonEvents.eligible(route,floor,story,route.engine.LOOT_LAYOUT))return null;
       return route.engine.nestEncounter(floor,meta);

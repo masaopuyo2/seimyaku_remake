@@ -36,7 +36,7 @@ window.FragmentPoints = (() => {
     return [upper ? min+Math.ceil((max-min)*.55) : min,max];
   }
   const legacyBand=grade=>legacyBands[grade].slice();
-  const adjustment=tuning=>[[0,0],[2,2],[5,5],[7,7],[10,15]][Number(tuning?.at(-1)) || 0];
+  const adjustment=tuning=>[[0,0],[2,2],[5,5],[7,7],[10,15],Retune.config.tune][Number(tuning?.at(-1)) || 0];
   function estimate(a,b,tuning) {
     const base=a.points+b.points, [min,max]=adjustment(tuning);
     return {base,min:Math.max(0,base+min*unit-jitter),max:base+max*unit+jitter};

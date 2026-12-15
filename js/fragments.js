@@ -37,6 +37,7 @@ window.Fragments = (() => {
     {id:'fragmentTuning2',name:'調律Ⅱ',unlock:5,cost:2600,upOne:23,upTwo:7},
     {id:'fragmentTuning3',name:'調律Ⅲ',upOne:32,upTwo:13},
     {id:'fragmentTuning4',name:'調律Ⅳ',upOne:40,upTwo:25},
+    {id:'fragmentTuning5',name:'調律Ⅴ'},
   ].map(Object.freeze));
   const byType = new Map(TYPES.map(type=>[type.id,type]));
   const byTuning = new Map(TUNING.map(tuning=>[tuning.id,tuning]));
@@ -60,7 +61,7 @@ window.Fragments = (() => {
   const unlocked = story=>Boolean(story?.flags?.audienceComplete && (story.arenaWins ?? 0)>2);
   const fresh = ()=>({version:2,nextId:1,nextPieceId:1,pieces:[],routes:[],pending:[]});
   const state = story=>story.fragments ??= fresh();
-  const find = (story,id)=>story?.fragments?.routes.find(record=>record.id===id) ?? null;
+  const find = (story,id)=>Retune.gone(story,id)?null:story?.fragments?.routes.find(record=>record.id===id) ?? null;
   const tutorialDone = story=>find(story,TUTORIAL_ID)?.claimed===true;
 
   // Management data is separate from the chart and its generation seed.
@@ -86,6 +87,7 @@ window.Fragments = (() => {
   function recordEntry(story,id){
     if(!unlocked(story) || !find(story,id))return;
     const {entries}=management(story), count=entries[id] ?? 0;
+    const m=management(story);m.history=[id,...(m.history||[]).filter(v=>v!==id)];
     if(count<Number.MAX_SAFE_INTEGER)entries[id]=count+1;
   }
 
@@ -293,6 +295,8 @@ window.Fragments = (() => {
     const chart=points.combine(first,second,tuningId);
     const record=landscape([first,second],id,chart.rank,tuningId,chart.seed,false,chart);
     if(!validRecord(record,data.nextId+1))return null;
+    if(data.management?.locked?.[firstId]||data.management?.locked?.[secondId])return null;
+    if(tuningId==='fragmentTuning5')management(story).tune5=true;
     data.pieces=data.pieces.filter(row=>row!==first && row!==second);
     if(tuningId!==null)story.bag[tuningId]--;
     data.nextId++;
@@ -332,10 +336,16 @@ window.Fragments = (() => {
     const stock=reward.kind==='item'?story.bag:story.weapons;
     const amount=(stock[reward.id] ?? 0)+reward.count;
     if(amount>STOCK_LIMIT)return false;
+    if(reward.kind==='item'&&reward.id==='fragmentTuning5')management(story).tune5=true;
     stock[reward.id]=amount;
     return true;
   }
 
+  function deliver(story,reward){
+    if(receive(story,reward))return rewardName(reward);
+    state(story).pending.push(reward);
+    return reward.id==='fragmentTuning5'?'特別な報酬（受取待ち）':rewardName(reward)+'（受取待ち）';
+  }
   function claim(story,id) {
     const record=find(story,id);
     if(!unlocked(story) || !record || record.claimed)return [];
@@ -471,13 +481,16 @@ window.Fragments = (() => {
       const clean=(raw,valid)=>Object.fromEntries(Object.entries(raw ?? {}).filter(([id,value])=>ids.has(id) && valid(value)));
       const favorites=clean(fragments.management?.favorites,value=>value===true);
       const entries=clean(fragments.management?.entries,value=>range(value,1));
+      const m=fragments.management;
       fragments.management={favorites,entries};
+      for(const k of ['crystals','locked','removed','boost','history','tune5'])if(m?.[k]!==undefined)fragments.management[k]=m[k];
+      if(!Retune.restore(fragments))return null;
     }
     return {fragments};
   }
 
   return Object.freeze({TYPES,TUNING,TUTORIAL_ID,eggRates:Object.freeze(eggRates),rareRates:Object.freeze(rareRates),
     unlocked,state,find,tutorialDone,stock,gain,key,rewardRank,dropGrade,dropType,
-    eligibleSpecies,wildEligible,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,claim,collect,restore,normalizeChart,
+    eligibleSpecies,wildEligible,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,deliver,claim,collect,restore,normalizeChart,
     chartIndex,chartNumber,displayName,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});
 })();

@@ -52,7 +52,7 @@ window.ObservationBook = (() => {
     return record.held?'加入済み・現在所持':record.owned?'加入済み・現在未所持':'遭遇済み・未加入';
   }
 
-  function open(story,{show,image,save,canCommit,canClaim,guide,back,startAtRewards=false}={}) {
+  function open(story,{show,image,save,canCommit,canClaim,guide,back,startAtRewards=false,startId=null}={}) {
     if(!story || typeof show!=='function')return;
     const state={query:'',rank:'',family:'',size:'',sort:'record',page:0,selected:null};
     const focus = target => target?.focus({preventScroll:true});
@@ -149,7 +149,9 @@ window.ObservationBook = (() => {
       const position=node('span');
       position.setAttribute('aria-live','polite');
       pager.append(previous,position,next);
-      body.append(tools,count,grid,empty,pager);
+      const owned=new Set(story.roster.map(m=>m.species));
+      const mark=RUI.choice([['','全記録'],['have','所持中'],['past','加入済'],['absent','加入済・不在'],['missing','未加入']],state.mark||'',v=>{state.mark=v;state.page=0;render()});
+      body.append(mark,tools,count,grid,empty,pager);
 
       function applyQuery(){
         if(state.query===query.value)return;
@@ -174,7 +176,7 @@ window.ObservationBook = (() => {
       };
       function render(){
         const terms=normalize(state.query).trim().split(/\s+/u).filter(Boolean);
-        const results=entries.filter(record=>(!state.rank||state.rank===record.rank)
+        const results=entries.filter(record=>(!state.mark||(state.mark==='have'?owned.has(record.id):state.mark==='past'?record.owned:state.mark==='absent'?record.owned&&!owned.has(record.id):!record.owned))&&(!state.rank||state.rank===record.rank)
           && (!state.family||state.family===record.family) && (!state.size||state.size===record.size)
           && terms.every(term=>normalize(record.name).includes(term)));
         results.sort(compare[state.sort]);
@@ -196,7 +198,7 @@ window.ObservationBook = (() => {
           tile.append(node('strong','observation-tile-name',record.name));
           return tile;
         }));
-        count.hidden=!entries.length || ![state.query,state.rank,state.family,state.size].some(Boolean);
+        count.hidden=!entries.length || ![state.query,state.rank,state.family,state.size,state.mark].some(Boolean);
         count.textContent=number.format(results.length)+'種';
         grid.hidden=!results.length;
         empty.hidden=Boolean(results.length);
@@ -279,8 +281,8 @@ window.ObservationBook = (() => {
           body.append(info);
         }
       }
-      const previous=()=>roster('species');
-      show('observation-detail',record.name,body,footer(previous,'観測帖に戻る'),previous);
+      const previous=startId===id&&back?back:()=>roster('species');
+      show('observation-detail',record.name,body,footer(previous,startId===id&&back?'メモに戻る':'観測帖に戻る'),previous);
       focus(document.getElementById('observationBack'));
     }
 
@@ -329,7 +331,8 @@ window.ObservationBook = (() => {
       focus(body.querySelector('.observation-claim') || document.getElementById('observationBack'));
     }
 
-    if(startAtRewards)showRewards();
+    if(startId&&Observation.detail(story,startId))detail(startId);
+    else if(startAtRewards)showRewards();
     else roster();
   }
 

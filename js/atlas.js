@@ -7,7 +7,7 @@
     gold:'#f2d397', seen:'#96ceac', unknown:'#829c96', text:'#dce8db'
   };
   const shortName = {
-    square:'灯台広場',harbor:'波止場',shops:'職人通り',gate:'城門',
+    square:'灯台広場',harbor:'波止場',tavern:'三日月亭',trainingCourt:'修練場',shops:'職人通り',gate:'城門',
     hall:'正面広間',corridor:'東回廊',throne:'謁見の間',trail:'星路の入口',
     arenaExterior:'格闘場前庭',arenaInterior:'格闘場受付',arenaFloor:'試合場'
   };
@@ -43,7 +43,21 @@
       for(const id of hints.chestRooms)known.add(id);
       if(hints.goalRoom!==null)known.add(hints.goalRoom);
     }
-    return {town,seen,rooms:g.floor.rooms.filter(r=>known.has(r.id))};
+    let rooms=g.floor.rooms.filter(r=>known.has(r.id));
+    if (town) {
+      const harbor=g.floor.rooms[g.floor.byKey?.harbor],inn=g.floor.rooms[g.floor.byKey?.tavern];
+      if(harbor && inn){
+        if(seen.has(harbor.id)||g.roomId===harbor.id)known.add(inn.id);
+        if(seen.has(inn.id)||g.roomId===inn.id)known.add(harbor.id);
+      }
+      // Keep position data for old or mixed asset sets local to this drawing.
+      rooms=g.floor.rooms.filter(r=>known.has(r.id)).map(r=>
+        r===inn&&harbor&&!(Number.isFinite(r.gx)&&Number.isFinite(r.gy))
+          ? {...r,gx:harbor.gx,gy:harbor.gy-1} : r
+      ).filter(r=>Number.isFinite(r.gx)&&Number.isFinite(r.gy));
+      if(!rooms.length)rooms=[{...g.floor.rooms[g.roomId],gx:0,gy:0}];
+    }
+    return {town,seen,rooms};
   }
   function roomLabel(room, town) {
     return town ? room.name : '第' + (room.id+1) + '室';
@@ -85,7 +99,7 @@
     const labeled = expanded && town;
     const current = g.floor.rooms[g.roomId];
     const title = town ? '灯台街ルノ・星灯城の案内図' : `地下 ${g.floorNumber} 階の地図`;
-    const directions = Object.keys(current.exits).map(d=>japaneseDirection[d]).join('・');
+    const directions = current.key==='tavern'?'南の扉から波止場':Object.keys(current.exits).map(d=>japaneseDirection[d]).join('・')+(current.key==='harbor'?'・三日月亭の扉':'');
     const isExplored = room => seen.has(room.id) || room.id===g.roomId;
     const goals = new Map(town ? [] : rooms.map(room=>[room.id,visibleGoal(room,isExplored(room),hints)]));
     const destination = rooms.find(room=>['stairs','boss'].includes(goals.get(room.id)));
@@ -119,6 +133,8 @@
         const label=[roomLabel(r,town),state,...revealed].join('、')+'。';
         if (!town && !isExplored(r)) return label;
         const exits = Object.entries(r.exits).map(([dir,id]) => japaneseDirection[dir]+'に'+roomLabel(g.floor.rooms[id],town));
+        if(r.key==='tavern')exits.push('南の扉から波止場');
+        if(r.key==='harbor')exits.push('扉から三日月亭');
         return exits.length ? label+exits.join('、')+'。' : label;
       });
       root.append(svg('desc',{id:descId},detail.join(' ')));
@@ -132,6 +148,14 @@
         svg('text',{x:w-17,y:14,'font-size':8,fill:colors.gold},'北'));
     }
     const ids = new Set(rooms.map(r=>r.id));
+    if(town){
+      const a=rooms.find(r=>r.key==='harbor'),b=rooms.find(r=>r.key==='tavern');
+      if(a&&b){
+        const [x1,y1]=pt(a),[x2,y2]=pt(b);
+        root.append(svg('line',{x1,y1,x2,y2,stroke:seen.has(b.id)?colors.trail:colors.edge,
+          'stroke-width':expanded?2.25:1.8,'stroke-dasharray':'3 1.6','data-map-door':'tavern'}));
+      }
+    }
     for (const a of rooms) {
       for (const bId of Object.values(a.exits)) {
         if (a.id >= bId || !ids.has(bId)) continue;

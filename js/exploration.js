@@ -435,7 +435,7 @@
       // Animation time while a browser tab is suspended must never move the
       // player an entire corridor on return.
       let remaining = Math.min(250, Math.max(0, deltaMs));
-      if (!this.motion && !this.held && this.floor.event?.kind==='master') {
+      if (!this.motion && !this.held && ['master','elite'].includes(this.floor.event?.kind)) {
         this.eventElapsed += remaining;
         if (this.eventElapsed >= 700) {
           this.eventElapsed %= 700;

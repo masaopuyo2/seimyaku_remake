@@ -206,6 +206,7 @@ window.TownFacilities = (() => {
       const cart=element('div');
       if(order)showTrade(cart,order);
       const list=element('ul',null,'town-products');
+      RUI.filterList(list,body,'.town-product','商品名・効果を検索');
       body.append(cart,list);
       if(!rows.length)list.append(element('li',mode==='sell'?'売却できる品はありません。':'入荷した商品はありません。','town-muted'));
       const controls=[];
@@ -258,6 +259,7 @@ window.TownFacilities = (() => {
       body.querySelector(focusSelector || '[data-town-tab="'+mode+'"]')?.focus({preventScroll:true});
     }
 
+    const gearState={};
     function gearRoster(focusSelector) {
       const body=page();
       body.classList.add('town-gear-roster');
@@ -270,35 +272,10 @@ window.TownFacilities = (() => {
         show(id,title,body,footer(),back);
         return;
       }
-      const pageCount=Math.ceil(roster.length/pageSize);
-      if(gearPage===null)gearPage=Math.max(0,Math.floor(roster.findIndex(mon=>mon.uid===memberUid)/pageSize));
-      gearPage=Math.min(gearPage,pageCount-1);
-      const heading=element('h3','仲間を選ぶ','town-subheading');
-      const members=MenuCards.group('装備を確認する仲間');
-      members.id='townMember';
-      for(const mon of roster.slice(gearPage*pageSize,(gearPage+1)*pageSize)){
-        const card=MenuCards.member({...MenuCards.companion(mon),status:rosterStatus(mon,onDuty.has(mon.uid))},{
-          image,
-          compact:true,
-          detail:'武器　'+(BattleData.WEAPONS[mon.weapon]?.name || '装備なし'),
-          onSelect:()=>{
-            memberUid=mon.uid;
-            gearDetail();
-          }
-        });
-        card.dataset.townMember=String(mon.uid);
-        members.append(card);
-      }
-      body.append(heading);
-      if(pageCount>1){
-        body.append(pager('townGearPage',gearPage,pageCount,(page,focus)=>{
-          gearPage=page;
-          gearRoster(focus);
-        }));
-      }
-      body.append(members);
+      if(memberUid&&!gearState.uid)gearState.uid=memberUid;
+      const grid=RUI.grid(story,roster,gearState,mon=>{memberUid=mon.uid;gearDetail()},readOnly?'装備を確認':'武器を選ぶ');
+      body.append(grid);
       show(id,kind==='armory'?title:'装備する仲間',body,footer(),back);
-      (body.querySelector(focusSelector || memberSelector(memberUid)) || members.querySelector('button'))?.focus({preventScroll:!focusSelector});
     }
 
     function gearProperties(row,body) {
@@ -374,6 +351,7 @@ window.TownFacilities = (() => {
     function weaponList(view,member,body) {
       body.append(element('h3','所持している武器','town-subheading'));
       const list=element('ul',null,'town-products');
+      RUI.filterList(list,body,'.town-product','商品名・効果を検索');
       if(!view.rows.length)list.append(element('li','所持している武器がありません。','town-muted'));
       const rows=[...view.rows].sort((a,b)=>Number(b.equipped)-Number(a.equipped)||Number(b.enabled)-Number(a.enabled));
       for(const row of rows){

@@ -97,12 +97,16 @@
     return normalized;
   }
 
-  function pack(records) {
+  function clockOf(source){
+    return Number.isSafeInteger(source?.playMs)&&source.playMs>=0&&typeof source.legacyTime==='boolean'
+      ? {playMs:source.playMs,legacyTime:source.legacyTime} : {playMs:0,legacyTime:true};
+  }
+  function pack(records,times={}) {
     // Optional slots not present on this device are omitted from the transfer.
     const present = Object.fromEntries(Object.entries(records).filter(([,v]) => v != null));
     const validRecords=normalizedRecords(present);
     const version=Math.max(...Object.values(validRecords).map(slot=>RecipeDiscovery.saveFormat(slot.data??slot)));
-    return JSON.stringify({format,version,records:validRecords});
+    return JSON.stringify({format,version,records:validRecords,times:Object.fromEntries(Object.keys(validRecords).map(k=>[k,clockOf(times[k])]))});
   }
   function parse(text, campaignValidator) {
     if (typeof text !== 'string') throw Error('セーブファイルを読み込めません。');
@@ -111,12 +115,12 @@
     catch {throw Error('JSON形式のセーブファイルを選んでください。');}
     if (!record(data)) throw Error('星脈2のセーブ形式を確認してください。');
     if (Object.hasOwn(data,'format')) {
-      if (data.format !== format || ![1,2,3,4,5,6,7,8,9,10,11,12,13].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
+      if (data.format !== format || ![1,2,3,4,5,6,7,8,9,10,11,12,13,14].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
       const records=data.records;
       if(!record(records) || Object.keys(records).some(id=>!Object.hasOwn(keys,id)))throw Error('この形式のセーブ枠を読み込めません。');
       const main=Object.fromEntries(Object.entries(records).filter(([id])=>id==='campaign'||id==='manualCampaign'));
       if(!Object.keys(main).length)throw Error('このJSONには本編セーブが含まれていません。');
-      return {...normalizedRecords(main,campaignValidator),...(Object.hasOwn(records,'trial')?{trial:true}:{}),
+      return {times:Object.fromEntries(Object.keys(main).map(k=>[k,clockOf(data.times?.[k])])),...normalizedRecords(main,campaignValidator),...(Object.hasOwn(records,'trial')?{trial:true}:{}),
         ...(Object.hasOwn(records,'manualTrial')?{manualTrial:true}:{})};
     }
     if (data.version === 2 && Object.hasOwn(data,'story')) return normalizedRecords({campaign:data},campaignValidator);

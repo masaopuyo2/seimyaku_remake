@@ -12,7 +12,7 @@ window.Eggs = (() => {
   });
   // The medal egg never enters an ordinary roll or a chart reward.
   const typeIds=Object.freeze(Object.keys(ordinary));
-  const types=Object.freeze({...ordinary,mystery:Object.freeze({name:'？？？？の卵',steps:3000})});
+  const types=Object.freeze({...ordinary,chaos:Object.freeze({name:'混沌の卵',steps:Retune.config.steps,tiers:[0,10,40,50]}),mystery:Object.freeze({name:'？？？？の卵',steps:3000})});
   const mystery=Object.freeze({type:'mystery',species:1101,skill:null});
   // Permille within the egg category, from G through SS.
   const typeWeights=Object.freeze([
@@ -26,11 +26,12 @@ window.Eggs = (() => {
   const pools=Object.fromEntries(Object.entries(ordinary).map(([type,def])=>[
     type,pool.filter(species=>species.rank>=def.min && species.rank<=def.max).map(species=>species.id),
   ]));
+  pools.chaos=Retune.pool;
   const membership=Object.fromEntries(Object.entries(pools).map(([type,list])=>[type,new Set(list)]));
   const empty=()=>({walking:[],waiting:[],notices:[]});
   const state=story=>story.eggs ??= empty();
   const entries=list=>Array.isArray(list)?list:[];
-  const hasType=type=>typeof type==='string' && Object.hasOwn(ordinary,type);
+  const hasType=type=>typeof type==='string' && Object.hasOwn(pools,type);
   const stepCount=value=>Number.isSafeInteger(value) && value>=0;
 
   function weightedIndex(weights,divisor,random) {

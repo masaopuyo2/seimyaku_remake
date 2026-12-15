@@ -4,6 +4,7 @@ window.EggPresentation = (() => {
     monster:{shell:['#263827','#4d643c','#849557','#b9b776','#eee1a4','#fff1c1'],mark:['#42644b','#668457','#a9b766']},
     giant:{shell:['#492f24','#744a32','#b67a44','#dca35b','#f1c278','#ffdfa0'],mark:['#824e32','#b26739','#f4bc70']},
     calamity:{shell:['#23182d','#392139','#613947','#95564f','#c17765','#e8ab80'],mark:['#451f35','#c35152','#f8a275']},
+    chaos:{shell:['#180f30','#321352','#662d80','#a34294','#ff815c','#ffe4a8'],mark:['#351734','#ffd657','#ffffc2']},
     mystery:{shell:['#14142b','#28254b','#3e3a71','#63568c','#8c86bf','#cdc7ee'],mark:['#744c16','#efb639','#ffed9b']},
     mystic:{shell:['#243551','#4c5980','#7b88a7','#b5b4ce','#e9e1da','#fff3de'],mark:['#576b9b','#88c4cb','#fff5ce']},
   });
@@ -49,6 +50,9 @@ window.EggPresentation = (() => {
       marks([[7,8],[8,7],[9,7],[10,7],[11,8],[12,9],[12,10],[11,11],[10,11],[9,10],[9,9],
         [6,10],[6,11],[7,12],[7,13],[8,14],[9,14],[10,15],[11,15],[12,14],[13,14],[14,13],[15,12]],0);
       marks([[7,9],[8,8],[10,8],[11,9],[10,10],[7,11],[8,12],[8,13],[9,13],[12,13],[14,12]],2);
+    }else if(type==='chaos'){
+      ['0111110','1100011','1100011','0000110','0001100','0011000','0011000','0000000','0011000','0011000']
+        .forEach((row,y)=>[...row].forEach((v,x)=>{if(v==='1')mark(7+x,7+y,y<3?2:1)}));
     }else if(type==='mystery'){
       marks([[10,6],[9,7],[11,7],[8,8],[12,8],[7,9],[13,9],[6,10],[14,10],[7,11],[13,11],
         [8,12],[12,12],[9,13],[11,13],[10,14],[6,15],[14,15],[10,16]],1);
@@ -176,13 +180,14 @@ window.EggPresentation = (() => {
     if(walking.length){
       body.append(element('p','ep-note','ダンジョンを歩くと、すべての卵がいっしょに育つ。'));
       const list=element('ul','ep-record-list');
-      for(const row of group(walking,egg=>egg.type+':'+egg.steps)){
+      RUI.filterList(list,body,'.ep-egg-record','卵の名前で検索');
+      for(const row of group(walking,egg=>egg.type+':'+egg.steps).sort((a,b)=>Eggs.types[a.type].steps-a.steps-Eggs.types[b.type].steps+b.steps)){
         const def=Eggs.types[row.type], card=element('li','ep-egg-record'), text=element('div','ep-result-text');
         const progress=element('progress','ep-progress');
         progress.max=def.steps;progress.value=row.steps;
         progress.setAttribute('aria-label',def.name+'の孵化までの進み具合');
         text.append(element('strong','',def.name+(row.count>1?' ×'+row.count:'')),
-          progress,element('small','',steps(row.steps)+' / '+steps(def.steps)));
+          progress,element('small','','あと '+steps(def.steps-row.steps)+'歩'));
         card.append(icon(row.type),text);list.append(card);
       }
       body.append(list);

@@ -51,12 +51,12 @@ window.BreedingWorkshop = (() => {
     return group;
   }
 
-  function open(story, {show, image, save, isHere, canCommit, trainParent}) {
+  function open(story, {show, image, save, isHere, canCommit, trainParent,notes,initialSpecies=null,exit}) {
     if (!Breeding.unlocked(story)) return;
     const parents = [0,0];
     const newPicker = () => ({query:'',rank:'',size:'',family:'',element:'',favorite:'',level:'',party:'',sort:'roster',page:0,expanded:false,scroll:0});
     const pickers = parents.map(newPicker);
-    const drafts=new Map();
+    const drafts=new Map(),recommendState={};
     let draftKey=null,adjustment='';
     let statusOf = MonsterStatus.read(story);
     let bodySide = 'A', candidates = null, selected = null;
@@ -316,14 +316,20 @@ window.BreedingWorkshop = (() => {
       for (const [i, donor] of plan.parents.entries()) {
         if(!donor.uniqueIds.length)continue;
         const side=i?'B':'A';
-        const field=pickerSelect('親'+side+'の固有スキル','breed-donor-'+side,
-          [['','渡さない'],...donor.uniqueIds.map(id=>[id,SKILLS[id].name+' · 親 '+donor.active.get(id)+' SP'])],from[i]??'');
-        field.select.dataset.breedFrom=side;
-        field.select.onchange=()=>{from[i]=field.select.value||null;refreshSkills();};
-        donorControls.push([i,field.select]);
+        const block=element('div','r-panel');block.append(element('strong','','親'+side+'の固有スキル'));
+        const field={label:block};
+        const draw=()=>{
+          const line=RUI.choice([[null,'渡さない'],...donor.uniqueIds.map(id=>[id,SKILLS[id].name+'・'+donor.active.get(id)+' SP'])],from[i],id=>{
+            const trial=from.slice();trial[i]=id;
+            propose(chosen.slice(),trial,id)
+          });
+          line.dataset.breedFrom=side;
+          block.lastElementChild?.matches('.r-choices')&&block.lastElementChild.remove();block.append(line)
+        };
+        donorControls.push(draw);draw();
         controls.append(field.label);
       }
-      if(donorControls.length)skillBox.append(controls,element('small','br-explain','固有スキルを追加するには、先に通常スキルのチェックを外して枠を空けます。'));
+      if(donorControls.length)skillBox.append(controls,element('small','br-explain','満枠のときは交換する系統を選びます。'));
       const general = element('fieldset','br-donor br-common-schools');
       general.append(element('legend','','固有以外のスキル'));
       const schoolControls=[];
@@ -337,9 +343,9 @@ window.BreedingWorkshop = (() => {
         if(context)copy.append(element('small','',context));
         label.append(box,copy);
         box.onchange=()=>{
-          chosen=chosen.filter(id=>id!==item.id);
-          if (box.checked) chosen.push(item.id);
-          refreshSkills();
+          const trial=chosen.filter(id=>id!==item.id);
+          if(box.checked)trial.push(item.id);
+          propose(trial,from.slice(),item.id);
         };
         schoolControls.push([item.id,box]);
         general.append(label);
@@ -356,16 +362,32 @@ window.BreedingWorkshop = (() => {
       summary.ontoggle=()=>{transferOpen=summary.open;};
       const warning=element('p','br-alert','継承枠を超えています。継承する系統を減らしてください。');
       warning.hidden=true;
+      const exchange=element('section','r-note');exchange.hidden=true;skillBox.append(exchange);
+      function propose(next,orig,added){
+        const trial=Breeding.transfer(plan,next,orig);
+        if(trial?.valid){chosen=next;from=orig;refreshSkills();return}
+        refreshSkills();
+        exchange.hidden=false;review.disabled=true;
+        exchange.replaceChildren(element('strong','','「'+skillName(added)+'」と交換する系統を選択'));
+        const prev=Breeding.transfer(plan,chosen,from);
+        for(const row of prev.rows){
+          if(row.id===plan.native||row.id===added)continue;
+          const ids=next.filter(k=>k!==row.id),donors=orig.map(k=>k===row.id?null:k);
+          const after=Breeding.transfer(plan,ids,donors);
+          if(!after?.valid)continue;
+          exchange.append(RUI.button(skillName(row.id)+' → '+skillName(added)+'　未使用 '+prev.free+' → '+after.free+' SP',()=>{
+            chosen=ids;from=donors;refreshSkills()
+          }));
+        }
+        exchange.append(RUI.button('交換をやめる',refreshSkills));exchange.scrollIntoView({block:'nearest'});
+      }
       function refreshSkills(){
+        exchange.hidden=true;
         const forecast=Breeding.transfer(plan,chosen,from);
         const currentIds=new Set(forecast.rows.map(row=>row.id));
         total.textContent=forecast.rows.length+'系統'+(details?' ・ 残り '+Math.max(0,plan.capacity-forecast.rows.length)+'枠':'');
-        for(const [id,box] of schoolControls)box.disabled=id===plan.native || (!box.checked && !currentIds.has(id) && forecast.rows.length>=plan.capacity);
-        for(const [i,select] of donorControls)for(const option of select.options){
-          if(!option.value || option.value===from[i])continue;
-          const nextFrom=[...from];nextFrom[i]=option.value;
-          option.disabled=!Breeding.transfer(plan,chosen,nextFrom).valid;
-        }
+        for(const [id,box] of schoolControls){box.disabled=id===plan.native;box.checked=chosen.includes(id)}
+        for(const draw of donorControls)draw();
         receipt.textContent=total.textContent+'・未使用 '+forecast.free+' SP';
         const list=element('ul');
         for (const row of forecast.rows) {
@@ -383,19 +405,12 @@ window.BreedingWorkshop = (() => {
         mirror.ontoggle=()=>{mirrorOpen=mirror.open;};
         mirror.append(element('summary','','継紋の鏡 ×'+story.bag.mirror));
         const fields=element('div','br-mirror');
-        const first = element('label','br-label','継承する特性');
-        const opt = element('select','br-select'); opt.id = 'breed-swap-trait';
-        opt.add(new Option('使わない',''));
-        for (const id of plan.mirrorTraits) opt.add(new Option(TRAITS[id].name+'を継承',id));
-        opt.value = trait;
-        first.append(opt);
-        const second = element('label','br-label','交換する子の特性');
-        const slots = element('select','br-select'); slots.id = 'breed-swap-slot';
-        SPECIES[plan.species].traits.slice(0,2).forEach((id,i)=>slots.add(new Option(details?TRAITS[id].name:'特性枠'+(i+1),String(i))));
-        slots.value=String(slot);
-        second.hidden=!trait;second.append(slots);
-        opt.onchange=()=>{trait=opt.value;second.hidden=!trait;};
-        slots.onchange=()=>{slot=Number(slots.value);};
+        const first=element('div','r-panel'),second=element('div','r-panel');
+        const rows=SPECIES[plan.species].traits.slice(0,2).map((id,i)=>[i,details?TRAITS[id].name:'特性枠'+(i+1)]);
+        const desc=element('strong','r-note');
+        const update=()=>{second.hidden=!trait;desc.textContent=trait?rows[slot][1]+' → '+TRAITS[trait].name:'鏡は使いません'};
+        first.append('継承する特性',RUI.choice([['','使わない'],...plan.mirrorTraits.map(id=>[id,parents.map((uid,i)=>Companions.traitsOf(story.roster.find(m=>m.uid===uid)).includes(id)?parentSide(i):'').filter(Boolean).join('・')+'　'+TRAITS[id].name])],trait,id=>{trait=id;update()}));
+        second.append('子の交換先',RUI.choice(rows,slot,i=>{slot=i;update()}),desc);update();
         fields.append(first,second);mirror.append(fields);custom.append(mirror);
       }
       return custom;
@@ -481,13 +496,17 @@ window.BreedingWorkshop = (() => {
       guide.type='button';guide.id='breed-guide';
       guide.onclick=()=>BreedingGuide.open(story,{show,image,back:()=>selectParents()});
       tools.append(recommendations,guide);
+      if(notes)tools.append(RUI.button('マスターのメモ',()=>{
+        const offset=body.parentElement.scrollTop;
+        notes(()=>selectParents('',null,offset),(id,returnToNotes)=>{const which=parents[0]&&!parents[1]?1:0;pickParent(which,{id,back:returnToNotes})});
+      }));
       if (story.breedingHistory?.length) {
         const history=element('button','br-history','配合履歴');
         history.type='button';history.id='breed-history';history.onclick=()=>showHistory(0);tools.append(history);
       }
       body.append(fields,preview,tools);
       show('breed','継晶の工房',body,[{id:'breed-review',label:'配合を確認',primary:true,stay:true,
-        run:()=>{if (plan && body.isConnected) confirm(body.parentElement.scrollTop);}},{label:'閉じる'}]);
+        run:()=>{if (plan && body.isConnected) confirm(body.parentElement.scrollTop);}},exit?{label:'メモへ戻る',stay:true,run:exit}:{label:'閉じる'}],exit);
       const review=document.getElementById('breed-review');
       prepare(preview,review);
       body.parentElement.scrollTop=scroll;
@@ -498,7 +517,7 @@ window.BreedingWorkshop = (() => {
     }
 
     function openRecommendations() {
-      Recommendations.open(story,{show,image,parents:[...parents],back:()=>selectParents(),
+      Recommendations.open(story,{show,image,memo:recommendState,parents:[...parents],back:()=>selectParents(),
         apply:(uidA,uidB,id)=>{
           const latest=Breeding.allCandidates(story,uidA,uidB);
           if(!latest?.cards.some(card=>card.id===id)){
@@ -509,174 +528,20 @@ window.BreedingWorkshop = (() => {
         }});
     }
 
-    function pickParent(i,detailUid=null) {
-      const body=page(), state=pickers[i];
-      const current=parents[i], other=parents[1-i];
-      const mate=story.roster.find(m=>m.uid===other);
-      const eligible=story.roster.filter(mon=>mon.lv>=10 && !mon.breedProtected && mon.uid!==other);
-      const inParty=new Set(story.party);
-      const searchable=eligible.map(mon=>{
-        const def=SPECIES[mon.species];
-        return {mon,def};
-      });
-      const byLabel=(a,b)=>a.localeCompare(b,'ja');
-      const families=[...new Set(searchable.map(row=>row.def.family))].sort(byLabel);
-      const levels=[...new Set(eligible.map(mon=>mon.lv))].filter(lv=>lv>10).sort((a,b)=>a-b);
-      const back=()=>selectParents('',i);
-      function setParent(uid,openBody=body) {
-        if(!openBody.isConnected) return;
-        if(uid && !story.roster.some(mon=>mon.uid===uid && mon.lv>=10 && !mon.breedProtected && uid!==parents[1-i])) return;
-        if(openBody===body)state.scroll=body.parentElement.scrollTop;
-        if(parents[i]!==uid){parents[i]=uid;stage='result';refreshCandidates();}
-        if(uid && !parents[1-i]) pickParent(1-i);
-        else back();
-      }
-
-      function parentDetails(mon) {
-        if(!body.isConnected)return;
-        state.scroll=body.parentElement.scrollTop;
-        const detail=page(), member=Companions.details(mon);
-        const identity=element('div','br-profile');
-        const portrait=image(mon.species,mon.uid);portrait.alt='';portrait.draggable=false;
-        const copy=element('div');
-        copy.append(element('strong','',member.name+' #'+mon.uid),
-          element('span','',member.rank+'ランク ・ '+member.size+' '+member.slots+'枠 ・ Lv.'+member.level+' ・ ＋'+member.plus),
-          element('span','',member.family+' ・ '+member.element+' ・ '+(inParty.has(mon.uid)?'出撃中':'控え')+(mon.favorite?' ・ ♥':'')));
-        identity.append(portrait,copy);
-        detail.append(identity,traitPanel(member.traits.map(trait=>trait.id)),
-          element('h3','br-heading','継承元のスキル'));
-        const skills=element('ul','br-parent-skills');
-        for(const school of member.skills)skills.append(element('li','',school.name+'　'+school.points+' SP'));
-        detail.append(skills);
-        const returnPicker=()=>pickParent(i,mon.uid);
-        show('breed-parent-detail',parentSide(i)+'の候補',detail,[
-          {id:'breed-parent-info-back',label:'候補一覧へ',stay:true,run:returnPicker},
-          {id:'breed-parent-info-select',label:'この仲間を選ぶ',primary:true,stay:true,run:()=>setParent(mon.uid,detail)}
-        ],returnPicker);
-      }
-
-      const toolbar=element('div','br-parent-toolbar');
-      const searchLabel=element('label','br-label','仲間を探す'), search=element('input','br-select');
-      search.type='search';search.id='breed-parent-query';search.placeholder='名前・系統・ランク';search.autocomplete='off';search.value=state.query;
-      searchLabel.append(search);
-      const filterGroup=element('details','br-parent-filters');
-      const filterTitle=element('summary','','絞り込み'), filters=element('div','br-parent-filter-grid');
-      const all=['','すべて'];
-      const definitions=[['rank','ランク',[all,...Observation.visibleRanks(story).map(rank=>[rank,rank])]],
-        ['size','サイズ',[all,...SIZES.filter(Boolean).map(size=>[size,size+' '+SIZES.indexOf(size)+'枠'])]],
-        ['element','属性',[all,...Object.entries(ELEMENTS).map(([id,item])=>[id,item.name])]],
-        ['favorite','お気に入り',[all,['yes','お気に入りのみ']]],
-        ['family','系統',[all,...families.map(name=>[name,name])]],
-        ['level','レベル',[['','Lv.10以上'],...levels.map(lv=>[String(lv),'Lv.'+lv+'以上'])]],
-        ['party','所属',[all,['active','編成中'],['reserve','控え']]]];
-      const fields=new Map();
-      for(const [key,title,choices] of definitions){
-        if(!choices.some(([value])=>value===state[key]))state[key]='';
-        const control=pickerSelect(title,'breed-parent-filter-'+key,choices,state[key]);
-        control.select.onchange=()=>{state[key]=control.select.value;state.page=0;render();};
-        fields.set(key,control.select);filters.append(control.label);
-      }
-      const clear=element('button','br-parent-action','絞り込みを解除');clear.type='button';
-      clear.onclick=()=>{
-        state.query='';state.page=0;search.value='';
-        for(const [key,select] of fields){state[key]='';select.value='';}
-        render();search.focus({preventScroll:true});
-      };
-      filterGroup.open=state.expanded;
-      filterGroup.ontoggle=()=>{state.expanded=filterGroup.open;};
-      filterGroup.append(filterTitle,filters,clear);
-      const order=pickerSelect('並べ替え','breed-parent-sort',parentSorts,state.sort);
-      order.select.onchange=()=>{state.sort=order.select.value;state.page=0;render();};
-      const status=element('p','br-parent-count');status.setAttribute('role','status');
-      const inputs=element('div','br-parent-inputs');
-      const meta=element('div','br-parent-order');
-      inputs.append(searchLabel,order.label);
-      meta.append(filterGroup,status);
-      toolbar.append(inputs,meta);
-      const list=MenuCards.group(parentSide(i)+'の候補');list.classList.add('br-parent-results');
-      const paging=element('nav','br-parent-pages');paging.setAttribute('aria-label','親候補のページ');
-      const prev=element('button','br-parent-action','前へ'), next=element('button','br-parent-action','次へ');
-      prev.type=next.type='button';
-      const pageStatus=element('span');paging.append(prev,pageStatus,next);
-      function paginate(step) {
-        state.page+=step;
-        render();
-        body.parentElement.scrollTop=0;
-      }
-      prev.id='breed-parent-prev';next.id='breed-parent-next';
-      prev.onclick=()=>paginate(-1);
-      next.onclick=()=>paginate(1);
-      const applyQuery=()=>{
-        if(state.query===search.value)return;
-        state.query=search.value;state.page=0;render();
-      };
-      search.addEventListener('input',event=>{if(!event.isComposing)applyQuery();});
-      search.addEventListener('compositionend',applyQuery);
-
-      function render() {
-        const query=indexName(state.query).split(/\s+/).filter(Boolean);
-        const matches=searchable.filter(({mon})=>Individual.matches(mon,story,state));
-        const compare=parentOrders[state.sort];
-        if(compare)matches.sort((a,b)=>compare(a.mon,b.mon)||a.mon.uid-b.mon.uid);
-        const last=Math.max(1,Math.ceil(matches.length/parentPageSize));
-        state.page=Math.min(last-1,Math.max(0,state.page));
-        const start=state.page*parentPageSize;
-        const count=definitions.filter(([key])=>state[key]).length;
-        filterTitle.textContent=count ? '絞り込み · '+count+'件適用中' : '絞り込み';
-        clear.disabled=!count && !query.length;
-        status.textContent=matches.length ? (start+1)+'–'+Math.min(matches.length,start+parentPageSize)+' / '+matches.length+'体' : '0体';
-        list.replaceChildren(...matches.slice(start,start+parentPageSize).map(({mon})=>{
-          const card=element('div','br-picker-card');
-          const detail=element('button','br-card-detail','詳細');
-          detail.type='button';
-          detail.dataset.breedParentDetail=mon.uid;
-          detail.setAttribute('aria-label',nameOf(mon)+' #'+mon.uid+'の詳細');
-          detail.onclick=()=>parentDetails(mon);
-          const button=parentCard(mon,()=>setParent(mon.uid),{selected:current===mon.uid});
-          if(other){
-            const pair=i===0?[mon.uid,other]:[other,mon.uid];
-            const options=Breeding.allCandidates(story,...pair);
-            if(options){
-              const prediction=Breeding.offspringStats(mon,mate);
-              const summary=element('span','br-pair-hint');
-              const titles=options.cards.map(c=>{
-                if(hasOrdinaryRoute(c))return SPECIES[c.id].name;
-                const [a,b]=pair.map(uid=>story.roster.find(m=>m.uid===uid).species);
-                return statusOf(c.id).registered && !BreedingGuide.concealed(story,c.id) && BreedingGuide.knowsSpecial(story,a,b,c.id)?SPECIES[c.id].name:'？？？？';
-              });
-              summary.append(element('b','','子 ＋'+prediction.plus+(options.special!=null?'　特殊成立':'')),
-                element('span','',titles.join(' ／ ')));
-              button.append(summary);
-            }else button.disabled=true;
-          }
-          card.append(button,detail);
-          return card;
-        }));
-        if(!matches.length)list.append(element('p','br-muted',eligible.length?'条件に合う仲間がいません。':'選べるLv.10以上の仲間がいません。'));
-        paging.hidden=last<2;
-        pageStatus.textContent=(state.page+1)+' / '+last;
-        prev.disabled=state.page===0;next.disabled=state.page+1===last;
-      }
-      const pinned=element('div','br-fixed-head');
-      if(other){
-        if(mate){
-          const ribbon=element('div','br-pinned'),icon=image(mate.species,mate.uid),change=element('button','br-parent-action','変更');
-          icon.alt='';change.type='button';change.onclick=()=>{state.scroll=body.parentElement.scrollTop;pickParent(1-i);};
-          ribbon.append(icon,element('strong','',parentSide(1-i)+'　'+nameOf(mate)+' #'+mate.uid+'　Lv.'+mate.lv+' ＋'+mate.plus),change);
-          pinned.append(ribbon);
-        }
-      }
-      pinned.append(paging);
-      body.append(pinned,toolbar,list);render();
-      const actions=[{id:'breed-parent-back',label:'戻る',stay:true,run:back}];
-      if(current)actions.push({id:'breed-parent-remove',label:'この親を外す',stay:true,run:()=>setParent(0)});
-      show('breed-parent-picker',parentSide(i)+'を選ぶ',body,actions,back);
-      body.parentElement.scrollTop=state.scroll;
-      if(detailUid!==null) {
-        body.querySelector('[data-breed-parent-detail="'+detailUid+'"]')?.focus({preventScroll:true});
-      }
+    function pickParent(i,fromNote=null){
+      const state=fromNote?{query:SPECIES[fromNote.id].name,species:fromNote.id}:pickers[i],mate=story.roster.find(m=>m.uid===parents[1-i]);
+      const why=m=>m.breedProtected?'配合保護中':m.lv<10?'Lv.10から配合できます':m===mate?'もう片方の親です':'';
+      const rows=story.roster.filter(m=>m.lv>=10 && m!==mate);
+      if(!state.uid)state.uid=parents[i];
+      const panel=RUI.grid(story,rows,state,m=>{
+        if(!isHere()||why(m)||!story.roster.includes(m))return;
+        if(parents[i]!==m.uid){parents[i]=m.uid;stage='result';refreshCandidates()}
+        if(!parents[1-i])pickParent(1-i);else selectParents('',i)
+      },parentSide(i)+'に指定',why);
+      const back=fromNote?.back||(()=>selectParents('',i));
+      if(mate)panel.prepend(RUI.button(parentSide(1-i)+'　'+nameOf(mate)+' #'+mate.uid+'を選び直す',()=>pickParent(1-i)));
+      show('breed-parent-picker',parentSide(i)+'を選ぶ',panel,[{label:fromNote?'メモへ戻る':'工房へ戻る',stay:true,run:back}],back);
     }
-
     function confirm(scroll) {
       const [a,b]=parents.map(uid=>story.roster.find(mon=>mon.uid===uid));
       if(!a||!b||!plan)return;
@@ -720,16 +585,18 @@ window.BreedingWorkshop = (() => {
             selectParents('親や継承条件が変わりました。もう一度選んでください。');
             return;
           }
+          const solved=MasterNotes.resolve(story);
           save();
-          result(child);
+          result(child,solved);
         }}
       ],back);
       document.getElementById('breed-cancel').focus({preventScroll:true});
     }
 
-    function result(child) {
+    function result(child,solved) {
       statusOf=MonsterStatus.read(story);
       const body=page();body.dataset.breedChild=child.uid;
+      if(solved)body.append(element('p','r-note','マスターのメモの謎が解けた！'));
       const destination=story.party.includes(child.uid)?'パーティー':'控え';
       const details=profile(child.species,child.plus,child.lv,destination,Companions.partySlots(story));
       const art=details.querySelector('img');
@@ -767,7 +634,8 @@ window.BreedingWorkshop = (() => {
       if(offset+10<records.length)controls.push({label:'古い履歴',stay:true,run:()=>showHistory(offset+10)});
       show('breed-history','自分の配合履歴',body,controls,back);
     }
-    selectParents();
+    if(initialSpecies){pickParent(0,{id:initialSpecies,back:exit})}
+    else selectParents();
   }
   return Object.freeze({open});
 })();

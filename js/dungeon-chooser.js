@@ -106,7 +106,7 @@ window.ObservationRoutes = (() => {
     const owned=Observation.progress(story).owned;
     return baseRoutes.map(route=>{
       const unlocked=route.unlocked(story,owned),cleared=route.cleared(story),canEnter=route.engine.canEnter(story,owned);
-      const reason=!unlocked ? route.unlockHint : canEnter ? '' : '出撃する仲間を用意してください。';
+      const reason=!unlocked ? route.unlockHint : canEnter ? '' : '職人通りの預かり所で出撃する仲間を選ぼう。';
       return {route,unlocked,cleared,canEnter,reason};
     });
   }
@@ -432,8 +432,11 @@ window.DungeonChooser = (() => {
     if(scroller)scroller.scrollTop=state.scroll ?? 0;
   }
 
-  function createDirectory(options,{enter,inspect,goalId=null,state={}}) {
+  function createDirectory(options,{enter,inspect,goalId=null,state={},story}) {
     const ordered=options.filter(option=>option.unlocked || !option.route.secret);
+    const last=ordered.findIndex(o=>o.unlocked&&o.route.id===story?.lastTrip);
+    if(last>0)ordered.unshift(ordered.splice(last,1)[0]);
+    const chapter=r=>r.starCave?'洞穴':r.observation?'観測':r.sourceId<20?'通常':r.sourceId===20?'表最終':'裏';
     const goalIndex=ordered.findIndex(option=>option.unlocked && option.route.id===goalId);
     if(goalIndex>0)ordered.unshift(ordered.splice(goalIndex,1)[0]);
     const page=node('div','','dungeon-directory');
@@ -457,7 +460,9 @@ window.DungeonChooser = (() => {
     const list=node('ul','','dungeon-directory-list');
     list.id='dungeonDestinations';
     page.append(tools,list);
-    tools.append(filters,nav);
+    const query=RUI.search('星路名で検索',state.q||'',v=>{state.q=v;state.page=0;render()});
+    const chapters=RUI.choice(['全章',...new Set(ordered.map(o=>chapter(o.route)))].map(x=>[x,x]),state.chapter||'全章',v=>{state.chapter=v;state.page=0;render()});
+    tools.append(query,chapters,filters,nav);
 
     function capture(button){
       state.scroll=page.closest('#dialogBody')?.scrollTop ?? 0;
@@ -480,6 +485,12 @@ window.DungeonChooser = (() => {
       const information=node('span','','dungeon-directory-meta');
       information.append(node('span',cleared?'踏破済み':unlocked?'未踏破':'未解放','dungeon-directory-status'));
       if(row.dataset.objective)information.append(node('span','現在の目的地','dungeon-directory-goal'));
+      if(unlocked&&route.id===story?.lastTrip)information.append(node('span','前回','dungeon-directory-goal'));
+      if(unlocked){
+        const floors=route.engine.floorLimit(),start=route.starCave?CampaignDungeons.starCaveStarts(story).at(-1):1;
+        const prize=DungeonDetailData.firstReward(route,story,cleared);
+        information.append(node('small','全'+floors+'階・B'+start+'から'+(prize.items.length?(cleared?'・初回済':'・初回報酬あり'):'・初回なし')));
+      }
       detail.append(node('strong',route.name,'dungeon-directory-name'),information);
       row.append(detail);
       if(unlocked){
@@ -492,14 +503,15 @@ window.DungeonChooser = (() => {
         depart.dataset.dungeonEnter=route.id;
         depart.disabled=!canEnter;
         depart.setAttribute('aria-label',route.name+'に'+(canEnter?'出発する':'出発できない'));
-        if(reason)depart.title=reason;
+        if(reason&&!canEnter)detail.append(node('small',reason,'r-warn'));
         row.append(depart);
       }
       return row;
     }
 
     function render(){
-      const matches=ordered.filter(option=>state.filter==='all'||status(option)===state.filter);
+      const matches=ordered.filter(o=>(state.filter==='all'||status(o)===state.filter)&&
+        (!state.chapter||state.chapter==='全章'||chapter(o.route)===state.chapter)&&RUI.norm(o.route.name).includes(RUI.norm(state.q)));
       const pages=Math.max(1,Math.ceil(matches.length/pageSize));
       state.page=Math.max(0,Math.min(state.page,pages-1));
       const start=state.page*pageSize;

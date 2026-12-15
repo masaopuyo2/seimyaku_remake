@@ -145,15 +145,15 @@ window.Recommendations = (() => {
   function button(css,text,fn){
     const b=el('button',css,text);b.type='button';b.onclick=fn;return b;
   }
-  function open(story,{show,image,parents,back,apply}){
-    const state={query:'',rank:'',fixed:0,party:false,bodies:false,rare:false,target:null,sort:'plus'};
-    let childPage=0,childScroll=0,generation=0,listState;
+  function open(story,{show,image,parents,back,apply,memo={}}){
+    const state=memo.state??={query:'',rank:'',fixed:0,party:false,bodies:false,rare:false,target:null,sort:'plus'};
+    let childPage=memo.childPage||0,childScroll=memo.childScroll||0,generation=0,listState=memo.listState;
     function view(){
       const body=el('div','jr-page br-page rc-page'),pairs=state.target!==null;
       const leave=()=>{
         generation++;
-        if(!pairs){back();return;}
-        Object.assign(state,listState,{sort:state.sort});view();
+        if(!pairs){memo.childPage=page;memo.childScroll=body.parentElement.scrollTop;back();return;}
+        Object.assign(state,listState,{sort:state.sort,fixed:state.fixed,party:state.party,bodies:state.bodies});view();
       };
       const stamp=signature(story);
       const fresh=()=>{
@@ -212,31 +212,37 @@ window.Recommendations = (() => {
         check.onchange=()=>{state[key]=check.checked;refresh();};
       }
       const available=story.roster.filter(eligible);
-      const fixed=select('片親固定','rc-fixed',[],'fixed',Number);
-      function fillParents(){
-        const party=new Set(story.party);
-        const list=available.filter(m=>state.party || !party.has(m.uid));
-        if(!list.some(m=>m.uid===state.fixed))state.fixed=0;
-        const preferred=parents.map(uid=>list.find(m=>m.uid===uid)).filter(Boolean);
-        const choices=[...preferred,...list.filter(m=>!parents.includes(m.uid))].map(m=>{
-          const side=parents.indexOf(m.uid);
-          return new Option((side<0?'':side?'親B・':'親A・')+(m.nickname||SPECIES[m.species].name)+
-            '　Lv.'+m.lv+' ＋'+m.plus+' #'+m.uid+(party.has(m.uid)?' 出撃中':''),m.uid);
-        });
-        fixed.replaceChildren(new Option('片親を固定しない','0'),...choices);
-        fixed.value=String(state.fixed);
-      }
-      fillParents();
-      const reset=button('br-parent-action','全解除',()=>{
-        query.value=state.query=rank.value=state.rank='';state.fixed=0;
-        state.party=state.bodies=false;switches.forEach(c=>c.checked=false);refresh();
+      const pin=el('div','rc-pin'),fixed=button('br-parent-action','片親を固定',()=>{
+        const list=available.filter(m=>state.party||!story.party.includes(m.uid));
+        remember();
+        const panel=RUI.grid(story,list,memo.picker??={},m=>{
+          if(!eligible(m)||!story.roster.includes(m))return;
+          state.fixed=m.uid;memo.pairPage=childPage=0;memo.pairScroll=childScroll=0;view()
+        },'片親に固定',()=>'',parents.map(uid=>list.find(m=>m.uid===uid)).filter(Boolean));
+        show('breed-parent-picker','片親を固定',panel,[{label:'戻る',stay:true,run:view}],view);
       });
-      const pin=el('div','rc-pin');
-      pin.append(fixed,reset);
+      fixed.id='rc-fixed';
+      const unpin=button('br-parent-action','固定解除',()=>{state.fixed=0;refresh()});
+      const reset=button('br-parent-action','条件を全解除',()=>{
+        Object.assign(state,{query:'',rank:'',party:false,bodies:false,rare:false,target:null,fixed:0,sort:'plus'});
+        memo.picker={};memo.pairScroll=memo.pairPage=childScroll=childPage=0;view();
+      });
+      function fillParents(){
+        const m=available.find(m=>m.uid===state.fixed&&(state.party||!story.party.includes(m.uid)));
+        if(!m&&state.fixed){state.fixed=0;hint.textContent+='　対象が条件外のため固定を解除しました。'}
+        fixed.textContent=m?'固定 '+(m.nickname||SPECIES[m.species].name)+' #'+m.uid:'片親を固定';
+        unpin.disabled=!m;
+      }
+      pin.append(fixed,unpin,reset);
+      function remember(){
+        if(pairs){memo.pairPage=page;memo.pairScroll=body.parentElement.scrollTop}
+        else{childPage=page;childScroll=body.parentElement.scrollTop}
+        Object.assign(memo,{childPage,childScroll,listState});
+      }
       const hint=el('p','rc-hint');
       const notice=el('p','rc-notice');notice.setAttribute('role','status');
       const list=el('div',pairs?'rc-pairs':'rc-results');
-      let page=pairs?0:childPage,rows,timer,partyWas=state.party,restore=!pairs && childScroll;
+      let page=pairs?(memo.pairPage||0):childPage,rows,timer,restore=pairs?memo.pairScroll:childScroll;
       const limit=pairs?8:12;
       const nav=el('nav','br-parent-pages');
       const prev=button('br-parent-action','前へ',()=>go(-1)),next=button('br-parent-action','次へ',()=>go(1));
@@ -250,7 +256,7 @@ window.Recommendations = (() => {
         const card=button('rc-child',null,()=>{
           if(!fresh())return;
           childPage=page;childScroll=body.parentElement.scrollTop;
-          listState={...state};
+          memo.pairPage=memo.pairScroll=0;listState={...state};
           if(names.get(row.id)?.includes(textIndex(state.query)))state.query='';
           state.target=row.id;view();
         });
@@ -265,7 +271,7 @@ window.Recommendations = (() => {
           const current=Breeding.allCandidates(story,a.uid,b.uid)?.cards.find(c=>c.id===id);
           if(!current)return;
           generation++;
-          apply(a.uid,b.uid,id,current.body);
+          remember();apply(a.uid,b.uid,id,current.body);
         });
         const routes=[];
         if(card.tags.includes('rank1'))routes.push('位階①');
@@ -278,7 +284,10 @@ window.Recommendations = (() => {
         footer.append(el('span','',routes.join('・')),el('strong','','子 ＋'+plus),
           el('span','','初期能力計 '+sum(birth)),el('b','','選択 ›'));
         box.append(pair,footer);
-        return box;
+        const group=el('section','r-panel');
+        const line=birth.map((x,i)=>['HP','MP','攻','守','速','賢'][i]+' '+x).join('　');
+        group.append(box,RUI.fold('初期能力の内訳',el('p','r-note',line)));
+        return group;
       }
       function draw(){
         const pages=Math.max(1,Math.ceil(rows.count/limit));
@@ -303,8 +312,7 @@ window.Recommendations = (() => {
         tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(Number(state.rare)===i)));
         hint.textContent=pairs?'初期能力計は継承した6能力の合計（スキル補正前）。':
           (state.rare?'特殊配合・スカウト不可種を未入手優先で表示。':'子を選んで親を比較。')+' Lv.10以上・保護中を除く';
-        if(partyWas!==state.party){fillParents();partyWas=state.party;}
-        fixed.value=String(state.fixed);
+        fillParents();
         const run=++generation,active=()=>run===generation && body.isConnected;
         clearTimeout(timer);list.replaceChildren();nav.hidden=true;notice.textContent='組み合わせを確認中…';
         timer=setTimeout(async()=>{

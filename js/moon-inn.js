@@ -4230,7 +4230,7 @@ window.TavernFacility=(()=>{
  ];
  function build(id){
    const tiles=Array.from({length:13},(_,y)=>Array.from({length:19},(_,x)=>x<1||x>17||y<4||y===12?'#':'.'));
-   const room={id,key:'tavern',w:19,h:13,fixed:true,name:'三日月亭',region:'灯台街ルノ',theme:'tavern',
+   const room={id,key:'tavern',gx:0,gy:2,w:19,h:13,fixed:true,name:'三日月亭',region:'灯台街ルノ',theme:'tavern',
      seed:321346696,exits:{},npcs:[],props:[],interactions:[],tiles};
    function point(name,x,y,mode='face'){
      room.interactions.push({id:name,eventId:name,x,y,mode});
@@ -4354,9 +4354,10 @@ window.MoonInn=(()=>{
      case 'bayWindow':return ['海辺の窓','波の音に混じって、どこかの船の鐘が二度鳴った。'];
      case 'hearth':return ['暖炉','薪がぱちりと鳴った。火のそばで、師範が干し芋をひっくり返している。'];
      case 'rumorSailor':{
-       const o=OriginalRoutesData,places=o.dungeons.filter(d=>d.id===0 || d.id<20 && s.dungeonClears?.includes(d.id));
-       const d=places[t%places.length],n=1+Math.floor(t/places.length)%Math.max(1,d.floors-1);
-       const pool=o.wildProfile(d,n).species.flat().filter(id=>id>3);
+       const places=MasterNotes.places(s),route=places[t%places.length];
+       if(!route)return ['古参の船乗り','迷ったら地図を広げてみな。波止場へ帰るまでが旅だぞ。'];
+       const d=route,n=1+Math.floor(t/places.length)%Math.max(1,route.engine.floorLimit()-1);
+       const pool=DungeonDetailData.localWild(s,route,n).filter(id=>id>3);
        const m=M[pool[Math.floor(t/places.length)%pool.length]];
        return ['古参の船乗り',m?[d.name+'の地下'+n+'階でな。松明を向けたら、向こうでも何かが光った。あれは'+m.name+'の目だったよ。',
          '船長の地図に「'+d.name+'、地下'+n+'階」って書き込みがあってな。宝かと思ったら、'+m.name+'の似顔絵が描いてあったよ。',

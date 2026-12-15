@@ -237,6 +237,17 @@
     const reserve=member.reserveSkills || [];
     const counts=tag('p','jr-school-count','活動中 '+member.skills.length+' / '+member.skillCapacity+'系統　保留 '+reserve.length+'系統');
     skills.append(counts);
+    if(showAll){
+      const jump=RUI.search('系統・技名・効果で探す','',v=>{
+        const q=RUI.norm(v);
+        for(const fold of skills.querySelectorAll('[data-skill]')){
+          fold.hidden=!RUI.norm(fold.textContent).includes(q);
+          fold.open=!!q&&!fold.hidden;
+          for(const item of fold.querySelectorAll('li'))item.hidden=!!q&&!RUI.norm(fold.querySelector('summary').textContent+' '+item.textContent).includes(q);
+        }
+      });
+      skills.append(jump);
+    }
     for(const skill of member.skills) {
       const fold=tag('details','jr-fold'), summary=tag('summary','');
       fold.dataset.skill=skill.id;

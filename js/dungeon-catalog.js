@@ -66,7 +66,7 @@ window.DungeonDetailData = (() => {
     if(route.campaign) {
       const wild=groupFloors(floors,floor=>route.stages.has(floor)?[]:
         EnemyFormation.candidates(route.engine.wildPool(floor)),'通常出現');
-      const bosses=[...route.stages].map(([floor,phases])=>({
+      const bosses=[...route.stages].filter(([floor])=>!route.starCave||floor===100).map(([floor,phases])=>({
         label:depthLabel(floor,floor)+' 決戦',
         ids:distinct(phases.flatMap(phase=>phase.enemies.map(enemy=>enemy.species)))
       }));
@@ -94,7 +94,13 @@ window.DungeonDetailData = (() => {
     if(route.fragment) {
       const {record}=route;
       const status=Fragments.rewardStatus(story,record);
-      return {items:record.rewards.map(Fragments.rewardName),claimed:record.claimed,status,
+      const tier=Retune.tier(Retune.value(story,record));
+      const items=record.rewards.map(Fragments.rewardName);
+      if(!record.claimed&&tier>=0){
+        items.push((tier?'混沌の卵':'神秘の卵')+' ×'+Retune.config.fixed[tier]+'（強化分）');
+        if(Retune.config.slots[tier]>2)items.push('追加抽選 '+(Retune.config.slots[tier]-2)+'枠');
+      }
+      return {items,claimed:record.claimed,status,
         visits:Fragments.entryCount(story,record.id),
         ...(status==='付与処理済'?{note:'保留中の報酬がある場合は、調律台で受け取れます。'}:{})};
     }
@@ -110,7 +116,7 @@ window.DungeonDetailData = (() => {
     if(!story)return null;
     route=route?.route ?? route;
     const chartId=record?.id ?? (route?.fragment?route.id:null);
-    if(chartId)route=FragmentDungeon.forRecord(Fragments.find(story,chartId));
+    if(chartId)route=FragmentDungeon.forRecord(Fragments.find(story,chartId),story);
     if(!route)return null;
     const cleared=Boolean(route.cleared(story));
     const unlocked=cleared || Boolean(route.unlocked(story));
@@ -125,14 +131,19 @@ window.DungeonDetailData = (() => {
       name:route.name,unlocked,cleared,floors,art:route.introArt,description:route.description,
       ...(chart?{identifier:Fragments.chartNumber(chart),rank:RANKS[chart.rank],
         materials:chart.types.map((type,i)=>Fragments.TYPES.find(row=>row.id===type).name+
-          (chart.materials ? ' '+FragmentPoints.display(chart.materials[i].points)+' pt' : '')),
-        ...(chart.generation===2?{points:FragmentPoints.display(chart.points)}:{})}:{}),
+          (chart.materials ? ' '+Retune.format(chart.materials[i].points)+' pt' : '')),
+        points:(chart.generation===2?'':'換算 ')+Retune.format(Retune.value(story,chart))}:{}),
       ...(route.observation?{rank:route.rankRange,hint:route.hint}:{}),
       ...(!chart && !route.campaign && !route.observation?
         {encounterNote:'通常出現とヌシ戦の候補です。探索中の特別な遭遇は現地で確認できます。'}:{}),
+      ...(route.starCave?{encounterNote:'B10〜B90の守り手は、挑戦ごとに編成が変わります。'}:{}),
       encounters:encounters(route,story,floors),reward:firstReward(route,story,cleared)
     };
   }
 
-  return Object.freeze({describe});
+  function localWild(story,route,n) {
+    if(!route||route.sourceId<0||route.sourceId>=20||n<1||n>route.engine.floorLimit())return [];
+    return distinct(regularCandidates(route,story,route.engine.contentFloor(n)));
+  }
+  return Object.freeze({describe,localWild,firstReward});
 })();

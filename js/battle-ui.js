@@ -289,7 +289,7 @@ window.BattleUI = (() => {
     if(!host||!battle||!core)throw new Error('戦闘画面を開くためのデータがありません。');
     const root=node('section','bf-screen');root.setAttribute('aria-label','戦闘');root.tabIndex=-1;
     const box=node('div','bf-container'),head=node('header','bf-head');
-    const title=node('h1','bf-title',options.label||battle.name||'戦闘');
+    const title=node('h1','bf-title',Retune.special(battle.dungeonEvent?.kind)?DungeonEvents.label(battle.dungeonEvent.kind):options.label||battle.name||'戦闘');
     const turn=node('span','bf-turn'),logBtn=button('log','履歴','log','bf-top-btn');
     logBtn.setAttribute('aria-expanded','false');
     head.append(icon('location'),title,turn,logBtn);
@@ -456,7 +456,9 @@ window.BattleUI = (() => {
     const setTargets=formation.select;
     function drawerClose(){drawer='';tray.hidden=true;logBtn.setAttribute('aria-expanded','false');if(auto)queueAuto();}
     function drawerOpen(mode,u){
+      const wasAuto=!!auto;
       drawer=mode;autoStop();tray.hidden=false;trayBody.replaceChildren();
+      if(wasAuto)trayBody.append(node('p','bf-log-line','オート停止中。閉じたあとに再開できます。'));
       logBtn.setAttribute('aria-expanded',String(mode==='log'));
       if(mode==='log'){
         trayTitle.textContent='戦闘履歴';
@@ -464,11 +466,17 @@ window.BattleUI = (() => {
         let previousMove='';
         for(const l of displayLog){
           const p=node('p','bf-log-line');
-          if(l.turn!=null)p.append(node('small','','第'+l.turn+'ターン'));
+          if(l.turn!=null){p.dataset.turn=l.turn;p.append(node('small','','第'+l.turn+'ターン'));}
           const line=node('span'),move=l.actionCount>1?l.opportunity+'/'+l.actionIndex:'';
           if(move&&move!==previousMove)line.append(node('b','bf-log-combo','連続行動　'+l.actionIndex+' / '+l.actionCount));
           line.append(document.createTextNode(l.text||String(l)));p.append(line);trayBody.append(p);previousMove=move;
         }
+        const jumps=RUI.el('div',null,'r-line');
+        jumps.append(RUI.button('先頭へ',()=>trayBody.scrollTop=0),RUI.button('最新へ',()=>trayBody.scrollTop=trayBody.scrollHeight));
+        const select=RUI.search('ターン','',()=>{},'number');select.min=1;select.max=battle.turn;
+        const jump=()=>{const target=trayBody.querySelector('[data-turn="'+Number(select.value)+'"]');if(target)trayBody.scrollTop+=target.getBoundingClientRect().top-jumps.getBoundingClientRect().bottom-4};
+        select.onchange=jump;jumps.append(select,RUI.button('移動',jump));
+        trayBody.prepend(jumps);jumps.style.cssText='position:sticky;top:0;background:#162c30';
         trayBody.scrollTop=trayBody.scrollHeight;
       } else {
         const shown=visible.get(u.key)||u,def=getDefinition(u),rs=views.get(u.key).labels;
@@ -644,31 +652,8 @@ window.BattleUI = (() => {
     }
     function showTactics(){
       deckHead('作戦を変える','おまかせや追加行動に反映',true);
-      const list=node('div','bf-options bf-tactics');
-      const status=node('p','bf-tactics-status');
-      status.setAttribute('role','status');
       const hint='「手を出すな」は回復・補助か防御。'+(battle.kind==='arena'&&!battle.royal?'':'直接命令のほか、')+'反撃や毒のダメージは有効。';
-      status.textContent=hint;
-      for(const ally of battle.allies){
-        const row=node('label','bf-tactic-row');
-        const select=node('select','bf-tactic-choice');
-        for(const [id,tactic] of Object.entries(BattleData.TACTICS)){
-          const option=node('option','',tactic.name);
-          option.value=id;
-          select.append(option);
-        }
-        select.value=ally.tactic;
-        select.dataset.bfTactic=ally.uid;
-        select.onchange=()=>{
-          const result=options.onTactic?.(ally,select.value);
-          select.value=ally.tactic;
-          status.textContent=result===true?ally.name+'の作戦を変更しました。'+
-            (ally.tactic==='holdFire'?hint:''):result||'作戦を変更できません。';
-        };
-        row.append(node('strong','',ally.name),select);
-        list.append(row);
-      }
-      panel.append(list,status);
+      panel.append(RUI.tactics(battle.allies,null,(m,id)=>options.onTactic?.(m,id),hint));
     }
     function focusCommand(){
       if(dead||drawer||recruitPanel||growthPanel||cue)return;

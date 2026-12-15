@@ -23,6 +23,9 @@
 
   function allowedSpecies(battle, species, story) {
     const def = SPECIES[species];
+    if(battle.dungeonEvent?.kind==='elite')return def?.rank===star && Retune.stars.includes(species) &&
+      battle.enemies?.some(x=>x.species===species) &&
+      DungeonEventCombat.validBattle(battle.dungeonEvent,battle,undefined,story);
     if (!def || def.rank>=star || def.size===xSize) return false;
     const fragment=window.FragmentDungeon?.forBattleId(story,battle.dungeonId);
     if(fragment)return battle.kind==='wild' && (!battle.dungeonEvent || battle.dungeonEvent.kind==='nest') &&
@@ -53,6 +56,8 @@
 
   function scoutRate(story, battle, enemy, feed) {
     const def = SPECIES[enemy.species];
+    if(def.rank===star)return scoutKind(battle)==='elite' && allowedSpecies(battle,def.id,story)
+      ? Math.min(maxRate,feed/ITEMS.royalMeat.value*Retune.config.royalRate*Retune.config.meatSize[def.size]):0;
     const duplicates = story.roster.reduce((sum, mon) => sum + Number(mon.species === def.id), 0);
     const master = scoutKind(battle) === 'master';
     const nest = scoutKind(battle) === 'nest';
@@ -125,7 +130,7 @@
       if ((!battle.dungeonEvent || allowedSpecies(battle,enemy.species,story)) &&
           Number.isFinite(feed) && feed > 0 && Number.isFinite(rate) && rate > 0 && rate <= maxRate) {
         food[key] = feed;
-        rates[key] = rate;
+        rates[key] = SPECIES[enemy.species]?.rank===star?scoutRate(story,battle,enemy,feed):rate;
         if (!battle.outcome && battle.fullBelly?.[key] === true &&
             allowedSpecies(battle,enemy.species,story)) full[key] = true;
       }
@@ -170,7 +175,7 @@
     let text;
     if (success) {
       const baseCap = window.Companions.levelCap({plus: 0});
-      const level = Math.min(target.lv, scoutKind(battle) === 'master' ? baseCap : 99);
+      const level = Math.min(target.lv, ['master','elite'].includes(scoutKind(battle)) ? baseCap : 99);
       const mon = window.Companions.newRecruit(story.nextUid, target.species, level);
       if (level > baseCap) mon.caughtLevel = level;
       mon.origin = 'scout';
