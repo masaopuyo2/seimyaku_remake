@@ -192,7 +192,14 @@
     if (!parents) return null;
     const [first, second] = parents;
     let plan;
-    if (selection === undefined) {
+    if(selection?.orb===true){
+      if(!['A','B'].includes(selection.body)||!(story.bag.starOrb>=StarOrb.settings.cost))return null;
+      const [kept,giver]=selection.body==='A'?[first,second]:[second,first];
+      if(selection.id!==kept.species||StarOrb.reason(kept,giver,selection.trait))return null;
+      plan={...inheritance(first,second,kept.species,false),tags:['orb'],source:'orb',
+        orb:{v:1,trait:selection.trait,donor:giver.species},keepUID:kept.uid,pin:story.artPins?.[kept.uid]||null,
+        alias:kept.nickname||null,stock:story.bag.starOrb};
+    } else if (selection === undefined) {
       plan = breedingPlan(first, second);
     } else {
       const card = selection && candidateList(first, second, selection.body)?.cards.find(row => row.id === selection.id);
@@ -201,7 +208,8 @@
       plan = {...inheritance(first, second, card.id, special), tags: card.tags, source: special ? 'special' : card.tags[0]};
     }
     const def = SPECIES[plan.species];
-    const mirrorTraits = [...new Set([...traitsOf(first), ...traitsOf(second)])].filter(id =>
+    plan.losses=StarOrb.losses(parents);
+    const mirrorTraits = plan.orb ? [] : [...new Set([...traitsOf({...first,awakened:null}), ...traitsOf({...second,awakened:null})])].filter(id =>
       Object.hasOwn(TRAITS, id) && !TRAITS[id].owner && !TRAITS[id].size && !TRAITS[id].fixed && !def.traits.includes(id) &&
       (def.size !== xSize || !actionTraits.has(id)));
     const party = window.Companions.activeParty(story);
@@ -214,7 +222,8 @@
   function quote(plan, output) {
     return JSON.stringify([plan.species, plan.plus, plan.birth, plan.special, plan.destination,
       plan.partyBefore,plan.parents.map(p=>[p.uid,p.species,p.lv,p.plus,p.rate,p.free,[...p.active]]),
-      output.rows.map(row=>[row.id,row.points]), output.free, output.sources]);
+      output.rows.map(row=>[row.id,row.points]), output.free, output.sources,
+      ...(plan.orb||plan.losses.length?[plan.orb,plan.keepUID,plan.alias,plan.pin,plan.stock,plan.losses]:[])]);
   }
 
   function snapshot({uid, species, lv, plus, nickname}) {
@@ -228,6 +237,7 @@
     const child = newMonster(uid, plan.species, 1, plan.plus);
     if (!child) return null;
     child.birth = [...plan.birth];
+    if(plan.orb){child.awakened={...plan.orb};if(plan.alias)child.nickname=plan.alias}
     child.skills = output.rows.map(({id, points}) => ({id, points}));
     child.sp = output.free;
     if (swap) child.swap = {slot: swap.slot, trait: swap.trait};
@@ -242,7 +252,7 @@
   // Re-read the two actual UIDs on confirmation. The replacement is a single
   // synchronous update, so toggling choices, backing out, or confirming twice
   // cannot consume parents or a mirror more than once.
-  function execute(story, uidA, uidB, {skills, from = none(), swap, selection, expectedChildUid, expectedQuote} = {}) {
+  function execute(story, uidA, uidB, {skills, from = none(), swap, selection, expectedChildUid, expectedQuote, acknowledge} = {}) {
     let request;
     if (expectedChildUid !== undefined) {
       if (!Number.isSafeInteger(expectedChildUid) || expectedChildUid < 1) return null;
@@ -256,7 +266,9 @@
     }
     const plan = preview(story, uidA, uidB, selection);
     if (!plan || !Number.isSafeInteger(story.nextUid + 1) || !Number.isSafeInteger(plan.plus)) return null;
-    if (!plan.special && plan.source !== 'body' && !window.BreedingRanks.withinCeiling(plan.species)) return null;
+    if ((plan.orb||plan.losses.length) && (expectedChildUid===undefined||!expectedQuote))return null;
+    if (plan.losses.length&&acknowledge!==JSON.stringify(plan.losses))return null;
+    if (!plan.orb && !plan.special && plan.source !== 'body' && !window.BreedingRanks.withinCeiling(plan.species)) return null;
     if (swap && (!(story.bag.mirror > 0) || ![0, 1].includes(swap.slot) || !plan.mirrorTraits.includes(swap.trait))) return null;
     const output = transfer(plan, skills, from);
     if (!output?.valid || (expectedQuote !== undefined && expectedQuote !== quote(plan, output))) return null;
@@ -283,6 +295,10 @@
       breedingHistory: [...story.breedingHistory, record],
       ...(swap ? {bag: {...story.bag, mirror: story.bag.mirror - 1}} : {})
     });
+    if(plan.orb){
+      story.bag.starOrb-=StarOrb.settings.cost;
+      if(plan.pin)(story.artPins??={})[child.uid]=plan.pin;
+    }
     return child;
   }
   window.Breeding = Object.freeze({unlocked, offspringOf, breedingPlan, offspringStats, candidates, allCandidates,

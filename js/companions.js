@@ -158,6 +158,7 @@
       result[swap.slot] = swap.trait;
       if (result[3] === swap.trait) result[3] = BattleData.summitTrait(species[mon.species].form, result);
     }
+    if(mon.awakened)result.push(mon.awakened.trait);
     return result;
   }
 
@@ -179,7 +180,8 @@
     return [normal * 500 + earned * plus, currentDenominator * startDenominator * 500];
   }
 
-  function inheritedStats(mon) {
+  function inheritedStats(mon, trial) {
+    const boost = typeof trial==='number' ? trial : mon.awakened && mon.uid>0 ? StarOrb.factor(mon.species) : 1;
     const def = species[mon.species], birth = mon.birth || def.base;
     const adjusted = plusGrowthCurve(mon);
     if (adjusted) {
@@ -187,12 +189,12 @@
       // The monster growth coefficients use hundredths, as does the rank factor.
       return birth.map((value, i) => value + (mon.seedStats?.[i] ?? 0) +
         Math.floor(Math.round(def.growth[i] * 100) * (100 + def.rank) * curveNumerator /
-          (10000 * curveDenominator)));
+          (10000 * curveDenominator)*boost));
     }
     const levels = mon.lv - 1;
     const growthSteps = levels * (.60 + .40 * levels / (levels + 16));
     const growthBonus = mon.uid > 0 ? 1 + def.rank / 100 : 1;
-    return birth.map((value, i) => value + (mon.seedStats?.[i] ?? 0) + Math.floor(def.growth[i] * growthSteps * growthBonus));
+    return birth.map((value, i) => value + (mon.seedStats?.[i] ?? 0) + Math.floor(def.growth[i] * growthSteps * growthBonus * boost));
   }
   function battleStats(mon, scale = 1) {
     const values = inheritedStats(mon);
@@ -355,6 +357,7 @@
     }
     moves.push(moveView('guard', '基本行動'));
     return {
+      ...(mon.awakened?{awakened:true}:{}),
       uid: mon.uid, speciesId: def.id, name: mon.nickname || def.name, speciesName: def.name,
       description: def.desc, rank: ranks[def.rank], family: def.family, size: sizeNames[def.size],
       slots: speciesSlots(def.id), element: elements[def.element].name, elementId: def.element, level: mon.lv, levelCap: cap,
@@ -362,7 +365,7 @@
       hp: mon.hp, maxHp: stats.hp, mp: mon.mp, maxMp: stats.mp, stats,
       tactic: {id: mon.tactic, name: tactic.name, description: tactic.desc},
       traits: traitsOf(mon).map(id => ({id, name: traits[id].name, description: traits[id].desc,
-        kind: traits[id].owner ? '固有特性' : traits[id].size ? 'サイズ特性' : traits[id].fixed ? '固定特性' : '通常特性'})),
+        kind: mon.awakened?.trait===id?'継承':traits[id].owner ? '固有特性' : traits[id].size ? 'サイズ特性' : traits[id].fixed ? '固定特性' : '通常特性'})),
       skills, skillCapacity: skillCapacity(def.size), reserveSkills: (mon.reserveSkills || []).map(skillView), moves, sp: mon.sp, weapon: mon.weapon ? { id: mon.weapon, name: weapons[mon.weapon].name,
         description: weapons[mon.weapon].effect || Object.entries(weapons[mon.weapon].stats).map(([key, value]) =>
           statNames[statKeys.indexOf(key)] + ' +' + value).join(' ／ ') } : null, parents: [...mon.parents],
@@ -435,6 +438,7 @@
 
   function validMember(mon, legacy) {
     if (!mon || !safeInt(mon.uid, 1) || !safeInt(mon.species, 1) || speciesSlots(mon.species) === null) return false;
+    if (mon.awakened!==undefined && !StarOrb.valid(mon)) return false;
     if ((mon.favorite !== undefined && typeof mon.favorite !== 'boolean') ||
         (mon.breedProtected !== undefined && typeof mon.breedProtected !== 'boolean')) return false;
     if (!safeInt(mon.plus) || !safeInt(mon.lv, 1, levelCap(mon)) || !safeInt(mon.xp) || !safeInt(mon.sp)) return false;
@@ -481,7 +485,7 @@
     const snapshot = row => ({uid: row.uid, species: row.species, lv: row.lv, plus: row.plus,
       ...(typeof row.nickname === 'string' && row.nickname ? {nickname: row.nickname} : {})});
     const result = [], recorded = new Set();
-    const routeTags = ['rank1', 'rank2', 'body', 'special'];
+    const routeTags = ['rank1', 'rank2', 'body', 'special', 'orb'];
     for (const row of Array.isArray(raw) ? raw : []) {
       if (!valid(row?.child) || row.child.lv !== 1 || recorded.has(row.child.uid) ||
           !Array.isArray(row.parents) || row.parents.length !== 2 || !row.parents.every(valid)) continue;
@@ -535,6 +539,14 @@
     const gifts = story.roster.filter(mon => mon.origin === 'audience');
     const breedingHistory = restoreBreedingHistory(story.breedingHistory, story.nextUid);
     if (!breedingHistory) return null;
+    const crystals=new Map(breedingHistory.filter(r=>r.source==='orb').map(r=>[r.child.uid,r]));
+    for(const mon of story.roster){
+      const r=crystals.get(mon.uid);
+      if(!r&&!mon.awakened)continue;
+      if(!r||!mon.awakened||r.child.species!==mon.species||mon.parents.length!==2||
+        !r.parents.every((p,i)=>p.uid===mon.parents[i])||
+        !r.parents.some((p,i)=>p.species===mon.species&&r.parents[1-i].species===mon.awakened.donor))return null;
+    }
     const starterUid = story.starterUid ?? gifts[0]?.uid ?? losses.find(row => row.origin === 'audience')?.uid ??
       (story.starterId === null ? null : 1);
     if (story.starterId === null ? starterUid !== null : !safeInt(starterUid, 1, story.nextUid - 1)) return null;

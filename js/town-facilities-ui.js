@@ -502,6 +502,7 @@ window.TownFacilities = (() => {
         stats.append(cell);
       }
       overview.append(stats);
+      if(member.awakened)overview.append(element('strong','✦ 星昇覚醒済','orb-frame'));
       if(member.traits.length){
         const traits=element('details',null,'jr-fold ranch-detail-traits');
         const list=element('ul',null,'jr-notes');
@@ -509,6 +510,7 @@ window.TownFacilities = (() => {
           const row=element('li',null,'jr-note');
           const head=element('div',null,'jr-note-head');
           head.append(element('strong',trait.name),element('small',trait.kind));
+          if(trait.kind==='継承')row.classList.add('orb-frame');
           row.append(head,element('p',trait.description));
           list.append(row);
         }
@@ -606,6 +608,7 @@ window.TownFacilities = (() => {
       const cancel=()=>ranch('',returnFocus);
       actions.push({id:'townBack',label:'預かり所へ戻る',stay:true,run:cancel});
       show('town-ranch-detail',member.name,body,actions,cancel);
+      if(member.awakened)StarOrb.mark(document.getElementById('dialogTitle'));
       for(const [control] of unavailable){
         const disabled=document.getElementById(control);
         disabled.disabled=true;
@@ -695,6 +698,7 @@ window.TownFacilities = (() => {
           retainRanchScroll(body);ranchDetail(mon,selector);
         });
         info.dataset.ranchDetail=mon.uid;
+        if(mon.awakened)info.classList.add('orb-tile');
         const depositSelector='[data-ranch-deposit="'+mon.uid+'"]';
         const deposit=button('預ける','ranch-deposit',()=>{
           if(!liveRanchPanel(body))return;
@@ -809,7 +813,8 @@ window.TownFacilities = (() => {
             retainRanchScroll(body);
             ranchDetail(mon,selectedSlot(mon.uid));
           });
-          slot.dataset.ranchReserve=mon.uid;
+          slot.dataset.ranchReserve=mon.uid; 
+          if(mon.awakened)slot.classList.add('orb-tile');
           slot.dataset.selected=String(mon.uid===ranchSelected);
           slot.setAttribute('aria-pressed',slot.dataset.selected);
           slot.title=ranchIdentity(mon);

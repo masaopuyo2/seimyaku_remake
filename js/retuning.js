@@ -137,7 +137,9 @@ window.Retune=(()=>{
    if(first)for(let j=0;j<config.fixed[i];j++)rewards.push(egg(i?'chaos':'mystic',r));
    for(let j=0;j<(first?config.slots[i]-2:1);j++)rewards.push(prize(r));
    if(r()<config.tuneRate)rewards.push({kind:'item',id:'fragmentTuning5',count:1});
-   return rewards.map(row=>Fragments.deliver(s,row));
+   const messages=rewards.map(row=>Fragments.deliver(s,row));
+   const bonus=StarOrb.extra(s,b,route);if(bonus)messages.push(bonus);
+   return messages;
  }
  return Object.freeze({config,base,value,format,manage,recent,restore,lock,discard,refund,dismantle,quote,boost,
     unlocked,balance,high,tier,gone,strength,extraKind,encounter,special,extras,denPrize,stars,pool,support});

@@ -197,7 +197,8 @@ window.StreakRewards=(()=>{
   }
   function shop(story) {
     const data=read(story);
-    return offers.map(offer=>{
+    const list=story.reverseCleared===true?[...offers,{id:'starOrb',cost:StarOrb.settings.medals,count:1,once:false}]:offers;
+    return list.map(offer=>{
       const {id,count,cost}=offer,sold=!!data.purchased[id];
       const reason=sold?'交換済みです。':
         data.run || !unlocked(story) || !number(data.transactions+1)?unavailable:
@@ -208,6 +209,7 @@ window.StreakRewards=(()=>{
   function exchange(story,id,seedId,transactions) {
     const data=read(story);
     if(!number(transactions) || transactions!==data.transactions)return reject('交換内容を確認し直してください。');
+    if(id==='starOrb'&&story.reverseCleared!==true)return reject(unavailable);
     const offer=shop(story).find(o=>o.id===id);
     if(!offer || offer.reason)return reject(offer?.reason || '景品を選び直してください。');
     const result=deliver(story,id,offer.count,seedId);

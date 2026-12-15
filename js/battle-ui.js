@@ -128,7 +128,11 @@ window.BattleUI = (() => {
         art.classList.add('bf-creature');art.setAttribute('aria-hidden','true');fig.dataset.bfSide=side;
         const fx=node('span','bf-values');fig.append(shadow,art,fx);card.append(fig);row.append(card);
         const title=node('span','bf-unit-title'),name=node('strong','bf-name',formationName(battle,u));
-        title.append(name);const tags=node('span','bf-tags');
+        title.append(name);if(u.orbTrait){
+          StarOrb.mark(title);
+          const dust=node('i','orb-dust','✧ · ✦ · ✧');dust.setAttribute('aria-hidden','true');
+          if(window.BattleSettings?.mode==='off')dust.classList.add('still');fig.append(dust);
+        }const tags=node('span','bf-tags');
         if(rs.rank)tags.append(node('span','bf-rank',rs.rank+'級'));
         if(rs.size){const size=node('span','bf-size',rs.size);size.setAttribute('aria-label',rs.size+'サイズ');tags.append(size);}
         const level=node('small','bf-level','Lv.'+u.lv);
@@ -765,6 +769,7 @@ window.BattleUI = (() => {
         if(battle.streak)streakHead();else deckHead(resultNames[outcome]||'戦闘終了');
         const reward=node('div','bf-rewards');
         const notice=options.discoveryNotice?.();
+        options.guide?.reward(reward);
         if(notice)reward.append(node('p','',notice));
         const shown=new Set(growth?.rows.map(row=>row.name+'がLv.'+row.to+'に上がった。'));
         for(const r of Array.isArray(battle.reward)?battle.reward:[]){
@@ -875,6 +880,7 @@ window.BattleUI = (() => {
           if(options.onTactic)group.append(button('tactics','作戦','command'));
           if(options.onSuspend)group.append(button('suspend','中断','back'));
           panel.append(group);
+          if(!auto)options.guide?.deck(panel,group);
         }
       }
       reservationLine();
@@ -935,6 +941,7 @@ window.BattleUI = (() => {
     function send(command){
       const canGrow=battle.kind!=='arena' && ['round','escape'].includes(command.type);
       const before=canGrow ? growthView?.snapshot(story) : null;
+      options.guide?.mode(auto);
       const result=options.onCommit?options.onCommit(command):core.step(story,battle,command);
       if(!before)return result;
       function describeGrowth(response){

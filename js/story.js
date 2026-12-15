@@ -280,7 +280,7 @@ window.CampaignStory = (() => {
     ['scribe','七つの印は順に光り、最後の印から最初へ、穏やかに灯が戻っていきます。裂け目から新しく魔物があふれたという報告は途絶えました。'],
     ['lord','星路はそこにある。わしたちはこれからも灯を守り、流れを見張ろう。そなたが歩いた道を次に歩く者にも、帰る場所が要る。'],
     ['nagi','今日は仲間を一列に並べなくていいよ。港へ歩こう。みんなの歩く速さで。'],
-    ['lord','ルノに帰る足音がする。あの夜から待っていた足音だ。おかえり。'],
+    ['lord',s=>'ルノに帰る足音がする。あの夜から待っていた足音だ。おかえり。'+(s.orbState?.king?'　そなたに星昇の宝珠を一つ贈ろう。'+(s.bag.starOrb>=StarOrb.settings.limit?'荷物が空いたら、街のメニューから受け取るとよい。':'継晶の工房で、大切な仲間に使っておくれ。'):'')],
   ]);
   add('distant-dawn','harborKeeper','夜明け前の遠い白光',story=>viewed(story,'reverse') && present(story,28),[
     ['harborKeeper','七つの灯が静かになってから、遠い谷で、日の出前にひと筋だけ白く光る日がある。港の魔物たちは、その時だけみな山の方を見るんだ。'],
@@ -344,6 +344,7 @@ window.CampaignStory = (() => {
     const scene=get(id);
     if(!scene || read(story,id) || !scene.available(story))return false;
     record(story,id);
+    if(id==='reverse-return'&&story.orbState?.king)StarOrb.report(story);
     if(id==='royal-audience')window.TrainingGround?.complete(story,'trainingAdvanced');
     sync(story);
     return true;
@@ -558,7 +559,7 @@ window.CampaignStory = (() => {
   const scenes = {
     opening: [
       note('灯台街ルノ', arrivalText),
-      line('gateGuard', '冒険者なら、丘の星灯城へ。城主が星脈を調べる者を探しているよ。私は城門で待ってるからね。'),
+      line('gateGuard', state=>state.mira?.stage==='intro'?'星灯城は初めてかい？　ちょうど私も戻るところだよ。城主のところまで一緒に行こう！':'冒険者なら、丘の星灯城へ。城主が星脈を調べる者を探しているよ。私は城門で待ってるからね。'),
     ],
     gateLocked: [note('星灯城・城門', '門はまだ開いていない。門前にいる門衛ミラに声をかけよう。')],
     gateFirst: [
@@ -899,6 +900,7 @@ window.CampaignStory = (() => {
       dialogue: dlg && !isFrontScene(dlg.scene) && !isCampaignScene(dlg.scene) ? { scene: dlg.scene, page: dlg.page } : null };
     Object.assign(restored,savedArt(raw,owned.roster));
     CampaignStory.restore(raw,restored);
+    if(!StarOrb.restore(raw,restored))return null;
     if(raw.streak!==undefined){
       const rewards=window.StreakRewards?.restore(raw);
       if(!rewards?.streak || !StreakRewards.unlocked(restored))return null;
@@ -927,6 +929,7 @@ window.CampaignStory = (() => {
     }
     if(typeof raw.lastTrip==='string' && raw.lastTrip.length<=64)restored.lastTrip=raw.lastTrip;
     if(raw.masterNotes)restored.masterNotes=MasterNotes.restore(raw.masterNotes);
+    if(raw.mira){const route=Mira.read(raw.mira,restored);if(route)restored.mira=route}
     return restored;
   }
 

@@ -32,6 +32,7 @@ window.Individual = (() => {
     portrait.alt='';
     portrait.draggable=false;
     const name=node('name',mon.nickname || def.name);
+    if(mon.awakened)StarOrb.mark(name);
     if(mon.favorite){
       const mark=node('favorite','♥');
       mark.setAttribute('aria-label','お気に入り');

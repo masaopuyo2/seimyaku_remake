@@ -569,7 +569,7 @@
         ctx.fillRect(actor.x - 4, actor.y - 1, 8, 2);
         ctx.fillRect(actor.x - 6, actor.y - 1, 12, 1);
         if (actor.npc?.role==='eventMaster') window.DungeonEventArt.drawMaster(ctx,actor.npc,actor.x,actor.y,actor.npc.frame);
-        else if (actor.npc) window.PeopleArt.drawNPC(ctx, actor.npc, actor.x, actor.y);
+        else if (actor.npc) window.PeopleArt.drawNPC(ctx, actor.npc, Math.round(actor.x), Math.round(actor.y),actor.npc.leadFrame||0);
         else window.HeroArt.drawWalk(ctx, this.gender, dir, frame, actor.x, actor.y);
         if (actor.npc && talk?.mode === 'face' && talk.x === actor.npc.x && talk.y === actor.npc.y) talkActor = actor;
         for (const layer of layers) {

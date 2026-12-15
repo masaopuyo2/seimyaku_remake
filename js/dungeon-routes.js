@@ -173,6 +173,7 @@ window.CampaignDungeons = (() => {
     const wins=caveWins(story);
     const floor=battle.floorNumber;
     const first=!wins.includes(floor);
+    if(story.orbState?.choice)return false;
     if(!starCaveOpen(story) || (first && floor!==caveMilestones[wins.length]))return false;
     if(first){
       story.starCaveWins=[...wins,floor];
@@ -182,12 +183,12 @@ window.CampaignDungeons = (() => {
     story.starCaveCleared=true;
     delete story.starCaveSummitRetry;
     battle.reward.push('星明の洞穴 踏破');
-    const key=first?'amanoMikoto':'transcendentElixir';
-    const inventory=first?story.weapons:story.bag;
-    const item=first?BattleData.WEAPONS[key]:BattleData.ITEMS[key];
-    if(item && (inventory[key] ?? 0)<9999){
-      inventory[key]=(inventory[key] ?? 0)+1;
-      battle.reward.push(item.name+' ×1');
+    if(!first){
+      (story.orbState??={v:1}).choice=true;
+      battle.reward.push('帰還後に超越の秘薬か星昇の宝珠を1つ選べます');
+    }else if((story.weapons.amanoMikoto??0)<9999){
+      story.weapons.amanoMikoto=(story.weapons.amanoMikoto??0)+1;
+      battle.reward.push(BattleData.WEAPONS.amanoMikoto.name+' ×1');
     }
     return true;
   }
@@ -346,7 +347,8 @@ window.CampaignDungeons = (() => {
     if(route.starCave && !awardStarCave(story,battle))return false;
     run.campaignWins.push(phase.phaseId);
     if(!route.starCave && run.campaignWins.length===route.engine.sequence.length){
-      CampaignStory.win(story,route.sourceId);
+      const first=CampaignStory.win(story,route.sourceId);
+      if(first&&phase.phaseId==='end-astnok')(story.orbState??={v:1}).king=true;
       battle.reward.push(route.name+' 踏破');
     }
     return true;
@@ -550,6 +552,7 @@ window.CampaignDungeons = (() => {
     }
 
     function enter(game,story,seed,startFloor=1) {
+      if(route.starCave&&story?.orbState?.choice)return null;
       if(!canEnter(story) || !DungeonRoutes.atGate(game) || !isSeed(seed) ||
           (route.starCave && !(startFloor===100 ? canStarCaveRetry(story) :
             starCaveStarts(story).includes(startFloor))))return null;

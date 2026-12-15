@@ -10,8 +10,8 @@ window.BreedingWorkshop = (() => {
   }
   const nameOf = mon => mon.nickname || SPECIES[mon.species].name;
   const page = () => element('div','jr-page br-page');
-  const routeLabels = {rank1:'位階候補①',rank2:'位階候補②',body:'素体候補',special:'特殊配合'};
-  const hasOrdinaryRoute = card => card?.tags.some(tag=>tag==='rank1' || tag==='rank2' || tag==='body');
+  const routeLabels = {orb:"星昇覚醒",rank1:'位階候補①',rank2:'位階候補②',body:'素体候補',special:'特殊配合'};
+  const hasOrdinaryRoute = card => card?.tags.some(tag=>tag==='orb'||tag==='rank1' || tag==='rank2' || tag==='body');
   const rankAndSize = (def,separator) => RANKS[def.rank]+'ランク'+separator+SIZES[def.size]+'サイズ';
   const parentPageSize = 12;
   const parentSorts = [
@@ -51,7 +51,7 @@ window.BreedingWorkshop = (() => {
     return group;
   }
 
-  function open(story, {show, image, save, isHere, canCommit, trainParent,notes,initialSpecies=null,exit}) {
+  function open(story, {show, image, save, commit, isHere, canCommit, trainParent,notes,initialSpecies=null,exit}) {
     if (!Breeding.unlocked(story)) return;
     const parents = [0,0];
     const newPicker = () => ({query:'',rank:'',size:'',family:'',element:'',favorite:'',level:'',party:'',sort:'roster',page:0,expanded:false,scroll:0});
@@ -107,6 +107,14 @@ window.BreedingWorkshop = (() => {
     }
 
     function refreshTrainingPreview() {
+      if(selected?.orb){
+        const updated=Breeding.preview(story,...parents,selected);
+        if(updated){
+          plan=updated;
+          if(!Breeding.transfer(plan,chosen,from)?.valid){chosen=[...plan.defaults];from=[null,null]}
+          return;
+        }
+      }
       if(selected)refreshCandidates(selected.id);
     }
 
@@ -136,7 +144,7 @@ window.BreedingWorkshop = (() => {
         return block;
       }
       const def = SPECIES[species];
-      const figure = image(species);
+      const figure = image(species,plan?.orb?(card?plan.keepUID:story.nextUid-1):undefined);
       figure.alt = ''; figure.draggable = false;
       const copy = element('div');
       const name = element('strong','',def.name);
@@ -188,7 +196,7 @@ window.BreedingWorkshop = (() => {
       head.append(element('small','br-material-ready',candidates.cards.length+'種類から選択'));
       section.append(head);
       const excluded=candidates.bodies.flatMap((id,i)=>id===null?[parentSide(i)]:[]);
-      if(excluded.length)section.append(element('small','br-muted',excluded.join('・')+'はXサイズのため素体にできません。'));
+      if(excluded.length)section.append(element('small','br-muted',excluded.join('・')+'はXサイズのため通常配合の素体にできません。'));
       const grid=element('div','br-candidates');grid.setAttribute('role','group');grid.setAttribute('aria-label','子の候補');
       for(const [index,card] of candidates.cards.entries()){
         const def=SPECIES[card.id],button=element('button','br-candidate');
@@ -223,12 +231,85 @@ window.BreedingWorkshop = (() => {
       section.append(grid);return section;
     }
 
+    function orbPicker(side='A'){
+      const pair=parents.map(uid=>story.roster.find(m=>m.uid===uid));
+      if(!pair.every(Boolean)||!isHere())return;
+      const kept=pair[side==='A'?0:1],giver=pair[side==='A'?1:0],cost=StarOrb.settings.cost;
+      const back=()=>{stage='result';refreshCandidates();selectParents()};
+      const body=page();
+      body.append(element('p','orb-frame','星昇の宝珠　所持 '+(story.bag.starOrb||0)+' 個　／　必要 '+cost+' 個'),
+        element('h3','br-heading','どちらの姿を残す？'));
+      const row=element('div','br-parents');
+      for(const [i,m] of pair.entries()){
+        const b=parentCard(m,()=>orbPicker(i?'B':'A'),{selected:m===kept});
+        b.prepend(element('strong','',parentSide(i)+' #'+m.uid+'　'+(m===kept?'姿を残す':'特性を渡す')));
+        row.append(b);
+      }
+      body.append(row,element('p','br-muted',nameOf(kept)+'の種族・サイズ・愛称・個別の絵柄を引き継ぐ。両親を使い、Lv.1から育て直す。'),
+        element('h3','br-heading',nameOf(giver)+'から特性を1つ選ぶ'));
+      if(kept.awakened)body.append(element('p','br-warning','再覚醒で「'+TRAITS[kept.awakened.trait].name+'」を置き換えます。成長補正は重なりません。'));
+      let count=0;
+      for(const id of Companions.traitsOf(giver)){
+        const why=StarOrb.reason(kept,giver,id);
+        const b=element('button','orb-choice');
+        b.type='button';b.dataset.orbTrait=id;b.disabled=!!why||story.bag.starOrb<cost;
+        b.append(element('strong','',TRAITS[id].name),element('small','',TRAITS[id].desc));
+        if(why)b.append(element('small','',why));else count++;
+        b.onclick=()=>{
+          if(!body.isConnected)return;
+          const next={id:kept.species,body:side,tags:['orb'],orb:true,trait:id};
+          const proposal=Breeding.preview(story,...parents,next);
+          if(!proposal){back();return}
+          if(draftKey&&plan)drafts.set(draftKey,{chosen:[...chosen],from:[...from],trait,slot});
+          draftKey=null;selected=next;bodySide=side;plan=proposal;stage='inherit';
+          chosen=[...plan.defaults];from=[null,null];trait='';slot=0;dropped=[];adjustment='';
+          selectParents();
+        };
+        body.append(b);
+      }
+      if(!count)body.append(element('p','br-warning','渡せる特性がありません。親を選び直してください。宝珠は消費しません。'));
+      show('breed-orb','星昇覚醒',body,[{label:'親選択へ戻る',stay:true,run:back}],back);
+    }
+    function orbSummary(body,output){
+      const child=Breeding.buildChild(story.nextUid,plan,output);
+      const box=element('section','orb-frame');
+      const plus=StarOrb.factor(plan.species)>1;
+      const name=element('strong','',nameOf(child)+'　親'+bodySide+'の姿を継ぐ');
+      StarOrb.mark(name);
+      box.append(name,element('p','', '継承　'+TRAITS[plan.orb.trait].name+'　／　'+SPECIES[plan.orb.donor].name),
+        element('small','',TRAITS[plan.orb.trait].desc),
+        element('p','', '星昇の宝珠　'+plan.stock+' → '+(plan.stock-StarOrb.settings.cost)+' 個　／　Lv.1から育て直し'));
+      const table=element('table','orb-table');
+      for(const lv of [0,1,50,99]){
+        const row=table.insertRow();
+        const at=awakened=>Object.values(Companions.battleStats({...child,lv,awakened,...(lv>1&&child.plus?{plusGrowthFrom:1}:{})}));
+        const a=lv&&at(null),b=lv&&at(child.awakened);
+        for(const label of lv?[lv,...a.map((v,i)=>v===b[i]?v:v+'→'+b[i])]:['Lv','HP','MP','攻','守','速','賢']){
+          const cell=row.insertCell();const [a,b]=String(label).split('→');cell.textContent=a;
+          if(b)cell.append(element('span','',b));
+        }
+      }
+      box.append(element('small','',plus?'同じ子の能力見込み　上段が通常、下段が覚醒':'同じ子の能力見込み　成長補正なし'),table,
+        element('small','','＋値・スキルは同条件。現在の上限はLv.'+Companions.levelCap(child)+'。上限を超える値は参考。'));
+      body.append(box);
+    }
     function prepare(preview, review) {
       preview.replaceChildren();
       review.disabled = !plan;
       review.replaceChildren();
       if(plan)review.append(element('span','br-review-name',identityIsPublic(selected,statusOf(plan.species))?SPECIES[plan.species].name:'？？？？'));
       review.append('配合を確認');
+      if(plan?.orb){
+        const edit=RUI.button('親'+bodySide+'の姿　／　継承　'+TRAITS[plan.orb.trait].name+'　変更',()=>orbPicker(bodySide),'r-btn r-gold');
+        preview.append(edit,element('h3','br-heading','スキル継承'),inheritance(review));
+        review.textContent='星昇覚醒を確認';
+        review.disabled=!Breeding.transfer(plan,chosen,from)?.valid;
+        return;
+      }
+      if(parents.every(Boolean)&&(story.bag.starOrb||story.reverseCleared)){
+        const start=RUI.button('✦　星昇覚醒　　宝珠 '+(story.bag.starOrb||0)+' / '+StarOrb.settings.cost+' 個',()=>orbPicker(),'r-btn r-gold');
+        start.id='orb-open';start.disabled=!(story.bag.starOrb>=StarOrb.settings.cost);preview.append(start);
+      }
       if (!plan) return;
       const navigation=element('div','br-stage-nav');
       navigation.setAttribute('role','group');
@@ -456,6 +537,7 @@ window.BreedingWorkshop = (() => {
           const copy=element('span','br-parent-picked-copy');
           copy.append(element('small','',side+' #'+mon.uid+' · '+(story.party.includes(uid)?'出撃中':'控え')),element('strong','',(mon.favorite?'♥ ':'')+nameOf(mon)),element('small','','Lv.'+mon.lv+' ＋'+mon.plus),element('small','',RANKS[def.rank]+'ランク · '+SIZES[def.size]+' '+Companions.speciesSlots(mon.species)+'枠'));
           slot.append(portrait,copy);
+          if(mon.awakened)StarOrb.mark(copy.querySelector("strong"));
           train.type='button';
           train.dataset.breedTrain=i?'B':'A';
           train.setAttribute('aria-label',side+' '+nameOf(mon)+'のスキル振り分け　未使用 '+mon.sp+' SP');
@@ -550,6 +632,7 @@ window.BreedingWorkshop = (() => {
       const expectedChildUid=story.nextUid,expectedQuote=Breeding.quote(plan,forecast);
       const body=page();
       body.append(visibleTags(selected).length ? routeTags(visibleTags(selected),selected.bodySides?.join('・親')) : element('span','br-route','特殊成立'),profile(plan.species,plan.plus,1,plan.destination,projectedSlots(),selected));
+      if(plan.orb)orbSummary(body,forecast);
       appendStats(body,forecast);
       const traits=traitDetails();
       if(traits){traits.open=true;body.append(traits);}
@@ -563,12 +646,25 @@ window.BreedingWorkshop = (() => {
         element('p','br-confirm-skills','子の系統　'+forecast.rows.map(r=>skillName(r.id)+skillPoints(r.id,r.points)).join('・')),
         element('p','br-muted','未使用SP '+forecast.free+'　／　'+forecast.rows.length+
           (showDetails(selected)?' / '+plan.capacity:'')+' 系統'));
-      body.append(element('p','br-muted',trait?'継紋の鏡 ×1　特性枠'+(slot+1)+'に'+TRAITS[trait].name+'を継承します。':'消費する道具はありません。'));
-      let submitted=false;
+      if(!plan.orb)body.append(element('p','br-muted',trait?'継紋の鏡 ×1　特性枠'+(slot+1)+'に'+TRAITS[trait].name+'を継承します。':'消費する道具はありません。'));
+      let submitted=false,check=null;
+      if(plan.losses.length){
+        const warning=element('section','orb-loss');
+        warning.append(element('strong','',plan.orb?'今の覚醒を消費して新しい覚醒に置き換えます':'通常配合で星昇覚醒は失われます'));
+        for(const m of plan.losses){
+          const keep=plan.orb&&m.uid===plan.keepUID;
+          const effect=m.boost?(keep?'成長補正は維持。':'覚醒の成長補正と'):'';
+          const next=keep?' → 「'+TRAITS[plan.orb.trait].name+'」':'';
+          warning.append(element('p','',m.name+' #'+m.uid+'　'+effect+'追加特性「'+TRAITS[m.trait].name+'」'+next));
+        }
+        check=element('input');check.type='checkbox';check.id='orb-accept';
+        const label=element('label');label.append(check,'失う内容を確認しました');warning.append(label);body.prepend(warning);
+      }
       const back=()=>selectParents('',null,scroll);
       show('breed-confirm','この両親で配合しますか？',body,[
         {id:'breed-cancel',label:'選び直す',stay:true,run:back},
-        {id:'breed-execute',label:'配合する',primary:true,stay:true,run:()=>{
+        {id:'breed-execute',label:plan.orb?'覚醒させる':'配合する',primary:true,stay:true,run:async()=>{
+          if(check&&!check.checked)return;
           if(submitted || !body.isConnected)return;
           if(canCommit?.()===false){
             submitted=true;
@@ -579,17 +675,33 @@ window.BreedingWorkshop = (() => {
           }
           if(!isHere())return;
           submitted=true;
-          const child=Breeding.execute(story,...parents,{selection:{id:selected.id,body:bodySide},skills:[...chosen],from:[...from],expectedChildUid,expectedQuote,...(trait?{swap:{slot,trait}}:{})});
-          if(!child){
-            reset();
-            selectParents('親や継承条件が変わりました。もう一度選んでください。');
-            return;
+          const opts={selection:plan.orb?{orb:true,id:selected.id,body:bodySide,trait:plan.orb.trait}:{id:selected.id,body:bodySide},
+            skills:[...chosen],from:[...from],expectedChildUid,expectedQuote,...(trait?{swap:{slot,trait}}:{}),
+            ...(check?.checked?{acknowledge:JSON.stringify(plan.losses)}:{})};
+          let child,solved;
+          const create=draft=>{
+            child=Breeding.execute(draft,...parents,opts);
+            if(!child)return false;
+            solved=MasterNotes.resolve(draft);return true;
+          };
+          if(plan.orb||check){
+            if(!await commit(create)){
+              if(!body.isConnected)return;
+              submitted=false;
+              const warning=element('p','br-alert','条件が変わったか、保存に失敗しました。親と宝珠は消費していません。');
+              warning.role='alert';body.prepend(warning);warning.scrollIntoView({block:'nearest'});return;
+            }
+          }else{
+            if(!create(story)){reset();selectParents('親や継承条件が変わりました。もう一度選んでください。');return}
+            save();
           }
-          const solved=MasterNotes.resolve(story);
-          save();
           result(child,solved);
         }}
       ],back);
+      if(check){
+        const target=document.getElementById('breed-execute');target.disabled=true;
+        check.onchange=()=>{target.disabled=!check.checked};
+      }
       document.getElementById('breed-cancel').focus({preventScroll:true});
     }
 
@@ -604,10 +716,20 @@ window.BreedingWorkshop = (() => {
         const stage=element('div','br-result-portrait');
         stage.append(art);body.append(stage);
         window.MonsterCeremonyArt.watch(stage,art,child.species);
+        if(child.awakened){
+          const top=element('p','orb-frame',nameOf(child)+'が星昇覚醒した！　継承「'+TRAITS[child.awakened.trait].name+'」');
+          StarOrb.mark(top);body.prepend(top);
+          if(BattleSettings.mode!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+            const burst=element('button','orb-burst');
+            burst.type='button';burst.ariaLabel='演出をスキップ';burst.onclick=()=>burst.remove();
+            for(let k=0;k<12;k++){const bit=element('i','','✦');bit.style.setProperty('--angle',30*k+'deg');burst.append(bit)}
+            stage.append(burst);setTimeout(()=>burst.remove(),1550);
+          }
+        }
       }
       body.append(routeTags(selected.tags,selected.bodySides?.join('・親')),details,
         element('p','br-confirm-skills','継承スキル　'+child.skills.map(row=>SKILLS[row.id].name).join('・')));
-      show('breed-done','新しい仲間が生まれた！',body,[{id:'breed-done',label:'工房を出る',primary:true},
+      show('breed-done',child.awakened?'星昇覚醒':'新しい仲間が生まれた！',body,[{id:'breed-done',label:'工房を出る',primary:true},
         {id:'breed-next',label:'次の配合',stay:true,run:()=>{
           reset();selectParents();
         }}]);

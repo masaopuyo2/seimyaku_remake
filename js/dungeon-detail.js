@@ -255,6 +255,7 @@ window.DungeonDetail = (() => {
     show(inspectId,data.name,body,actions,back);
     if (launch) {
       const control = document.getElementById(enterId);
+      if(route?.id==='moss-mine')Mira.depart(story,control);
       if (control) {
         control.disabled = !canEnter;
         control.setAttribute('aria-label',data.name+'へ'+(canEnter?'出発':'出発不可'));

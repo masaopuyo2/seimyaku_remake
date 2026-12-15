@@ -3214,6 +3214,7 @@
     "statSeed5": {"name":"賢さの種", "icon":"♧", "kind":"seed", "stat":5, "desc":"編成中の仲間1体の賢さを永久に2〜4上げる。"},
     "mirror": {"name":"継紋の鏡","icon":"◇","kind":"rare","desc":"配合時、通常特性を親から1つ継承できる。"},
     "sextant": {"name":"深層の六分儀","icon":"▣","kind":"key","desc":"深層の星脈をたどるための重要品。"},
+    "starOrb": {"name":"星昇の宝珠","icon":"✦","kind":"key","desc":"継晶の工房で、親の姿を残して星昇覚醒させる。"},
     "transcendentElixir": {"name":"超越の秘薬","icon":"✦","kind":"levelMax","desc":"仲間1体を現在のレベル上限まで育てる。"},
     "permit": {"name":"星路の通行証（G）","icon":"▣","kind":"key","desc":"格闘場のGランクを制した証。"}
   };

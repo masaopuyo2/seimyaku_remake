@@ -116,6 +116,7 @@ window.RUI=(()=>{
       const line=RANKS[d.rank]+'·'+SIZES[d.size];
       b.setAttribute('aria-label',name(m)+' #'+m.uid+' '+line+' Lv.'+m.lv+' ＋'+m.plus+' '+stamp);
       b.append(el('span',line+' '+stamp),face(m),el('small','Lv'+m.lv+' +'+m.plus),el('b',keys.includes(sort)?labels[keys.indexOf(sort)]+' '+score(m):'#'+m.uid));
+      if(m.awakened){b.classList.add('orb-tile');b.setAttribute('aria-label',b.getAttribute('aria-label')+' 星昇覚醒済')}
       if(reason(m))b.classList.add('r-dim');cells.append(b)
     }
     preview();
@@ -129,6 +130,7 @@ window.RUI=(()=>{
    const ok=button(caption,()=>{if(page.isConnected&&!reason(m)){state.scroll=scroller()?.scrollTop||0;onPick(m)}},'r-btn r-gold');ok.disabled=!!why;
    const line=el('div',null,'r-line');
    line.append(el('strong',name(m)+' #'+m.uid),el('small',actions(m)));
+   if(m.awakened){StarOrb.mark(line.firstChild);line.append(el('small','星昇覚醒済','orb-frame'))}
    const more=button(state.more?'閉じる':'詳細',()=>{state.more=!state.more;preview()});
    const buttons=el('div',null,'r-line');buttons.append(more,ok);
    peek.append(line,stats(m));if(why)peek.append(el('small',why,'r-warn'));
@@ -137,6 +139,7 @@ window.RUI=(()=>{
     extra.append(el('div',d.speciesName+'／'+d.element+'属性　装備込み最大値（配合時の継承値とは異なります）　'+(d.weapon?.name||'装備なし')),
       el('div','未使用 '+d.sp+' SP　'+[...d.skills,...d.reserveSkills].map(x=>x.name+' '+x.points+' SP').join('・')),
       el('div','耐性　'+(ELEMENTS[M[m.species].resistance]?.name||'標準')+'　'+d.traits.map(x=>x.name+' … '+x.description).join('／')));
+    if(m.awakened)extra.append(el('div','継承　'+BattleData.TRAITS[m.awakened.trait].name,'orb-frame'));
     const history=(s.breedingHistory||[]).find(h=>h.child?.uid===m.uid);
     extra.append(el('div','両親　'+(history?.parents.map(x=>M[x.species]?.name+' #'+x.uid).join(' × ')||m.parents?.map(uid=>'#'+uid).join(' × ')||'記録なし')));
     peek.append(extra);

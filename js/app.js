@@ -218,7 +218,7 @@
     const scene=Story.current(story);
     if(r.key==='square' && scene?.scene==='opening') list=[...list,{id:'gateGuard',role:'mira',x:9,y:8,dir:'down'}];
     if(scene?.actor && r.id===g.roomId && g.player) list=list.map(n=>n.id===scene.actor?{...n,dir:faceToward(n,g.player)}:n);
-    return list;
+    return Mira.people(story,g,r,list);
   }
   function onInteraction(g,event) {
     if(!story || cinematic || modal.open || current())return false;
@@ -322,6 +322,7 @@
       BreedingWorkshop.open(owner,{
         show:(id,title,body,buttons,back)=>sheet(id,title,'SYNTHESIS',[body],buttons,back),
         image:starterImage,save:persist,canCommit:()=>!staleDisk(campaignKey),
+        commit:fn=>commitTown(owner,fn,true),
         isHere,notes:notesPage,initialSpecies,exit,
         trainParent:(uid,back)=>{
           if(typeof back!=='function' || !isHere() || !canCommitJournal('breed'))return;
@@ -513,6 +514,7 @@
       }
       return;
     }
+    const orb=StarOrb.extra(story,owner,state);if(orb)owner.reward.push(orb);
     if (event.kind!=='master' && event.kind!=='nest' && !ancientSet) return;
     const rewards=FieldLoot.eventRewards(story,activeDungeon(),game.floorNumber,event.kind,state.seed,state.set ?? 0,game.lootLayout);
     if (ancientSet) state.rewarded=state.set;
@@ -604,6 +606,7 @@
       interaction?.id==='inn'?'入る':interaction?.id==='tavernOut'?'出る':
       ['hearth','bayWindow'].includes(interaction?.id)?'調べる':
       interaction?.id==='tavernHost'&&!MoonInn.talk(story,interaction)?'休む':interaction?.role || (r.key==='tavern'&&interaction)?'話す':'調べる';
+    Mira.field(story,game,route,interaction,view,cinematic);
     el('action').setAttribute('aria-label',canDescend?'下の階へ降りる':
       !view && interaction?.id==='dungeonGate'?'通常の星路を開く':
       !view && interaction?.id==='fragmentAltar'?'調律台を調べる':
@@ -708,7 +711,7 @@
     });
   }
   // Publish only after the existing revision-checked IndexedDB transaction succeeds.
-  async function commitTown(owner,change){
+  async function commitTown(owner,change,whole=false){
     if(owner!==story||!modal.open||!isPlaying()||mine||battle||saveAction||saveBlocked||!vault)return false;
     const panel=modal.dataset.panel;
     saveAction=true;modal.inert=true;
@@ -717,12 +720,17 @@
       if(!modal.open||panel!==modal.dataset.panel||owner!==story||saveBlocked||!goodStorage)return false;
       const draft=structuredClone(story),ok=change(draft);
       if(!ok)return false;
+      if(whole)Story.pruneArt(draft);
       tickPlay();
       const value={version:2,world:game.snapshot(),story:draft,mine:null,battle:null};
       const raw=JSON.stringify(value),data=validateCampaign(raw);
       if(!data || !nonRegressing(value)|| !sameData(draft.masterNotes,data.story.masterNotes))throw Error(CampaignVault.corrupt);
       const entry=await vault.save(raw,data,head,playMs,legacyTime);
-      for(const k of ['bag','weapons','gold','fragments','eggs','masterNotes'])if(Object.hasOwn(draft,k))story[k]=draft[k];
+      if(whole){
+        Object.assign(story,draft);
+        if(!draft.artPins)delete story.artPins;
+        MonsterArt.use(story);
+      }else       for(const k of ['bag','weapons','gold','fragments','eggs','masterNotes'])if(Object.hasOwn(draft,k))story[k]=draft[k];
       campaign=JSON.parse(raw);saved(entry);return true;
     }catch(error){
       const locked=error.message===CampaignVault.stale || error.message===CampaignVault.incompatible;
@@ -943,10 +951,32 @@
     (near===null ? grid.firstElementChild : grid.children[near])?.focus({preventScroll:true});
   }
 
+  function cavePrize(held=false){
+    const owner=story;
+    if(!owner||!isPlaying()||mine||battle||game.area!=='town'||current()||cinematic||
+        !(held?owner.orbState?.held:owner.orbState?.choice))return;
+    const options=held?['starOrb']:['transcendentElixir','starOrb'];
+    const desc=textNode('p',held?'預けた星昇の宝珠を1個受け取ります。':'どちらか1つを選んでください。閉じても街のメニューから選び直せます。受け取るまで次の洞穴探索はお休みです。','r-note');
+    const ids=options.map(id=>{
+      const item=BattleData.ITEMS[id],n=owner.bag[id]||0,full=n>=StarOrb.settings.limit;
+      const button=textNode('button','','orb-choice');
+      button.type='button';button.dataset.orbPrize=id;button.disabled=full;
+      button.append(textNode('strong',item.name+' ×1'),textNode('small',item.desc),textNode('small',full?'持ち物がいっぱいです':'所持 '+n+' → '+(n+1)));
+      button.onclick=async()=>{
+        if(!button.isConnected||owner!==story||saveAction)return;
+        const saved=await commitTown(owner,d=>StarOrb.receive(d,id,held),true);
+        if(!saved){desc.textContent='受け取れませんでした。持ち物と保存状態を確認してください。報酬は選び直せます。';return}
+        closeThen(()=>{hud();showToast(item.name+'を受け取った！')});
+      };
+      return button;
+    });
+    sheet('cavePrize',held?'預けた宝珠':'星明の洞穴の報酬','星灯の贈り物',[desc,...ids],[{label:'あとで選ぶ'}]);
+  }
   function askStarCaveStart(owner=story,back=()=>askDungeonEntry(true)) {
     const route=DungeonRoutes.get('star-cave',owner);
     if(owner!==story || !isPlaying() || cinematic || mine || battle || current() ||
        !DungeonRoutes.atGate(game) || !route?.unlocked(owner))return;
+    if(owner.orbState?.choice){cavePrize();return}
     const panel=textNode('div','','star-cave-starts');
     const levels=CampaignDungeons.starCaveStarts(owner).slice().reverse();
     for(const floor of levels){
@@ -993,7 +1023,7 @@
     showFinale(CampaignDungeons.presentation(route,phase,100),'victory',()=>{
       StarCaveStory.mark(story,'defeat');
       hud();persist();
-      showStepNotices(route.name+'を踏破した！');
+      if(story.orbState?.choice)cavePrize();else showStepNotices(route.name+'を踏破した！');
     });
   }
 
@@ -1032,6 +1062,7 @@
     function directory(){
       const list=DungeonChooser.createDirectory(options,{enter:id=>enter(id,directory),inspect:detail,goalId,state,story:owner});
       show('dungeonRoutes','星路の分岐点',list,[{id:'dungeonBack',label:'戻る'}]);
+      Mira.directory(owner,list);
       DungeonChooser.restoreDirectory(list,state);
     }
     say('talk');
@@ -1097,7 +1128,7 @@
     intro.then(()=>{
       if(token!==sceneToken || !isPlaying())return;
       cinematic=false;
-      resetInputs();syncPause();syncMusic();
+      resetInputs();syncPause();syncMusic();hud();persist();
       el('gameCanvas').focus({preventScroll:true});
       if(route.starCave){
         if(!showStarCaveArrival(route))showStepNotices(route.name+'・'+startFloor+'階から探索を始めた');
@@ -1323,7 +1354,8 @@
     if(frame!=null)cancelAnimationFrame(frame);frame=null;
     setScreen('battleScreen');
     const owner=battle,route=activeDungeon();
-    let discoveryNotice="";
+    let discoveryNotice=""; 
+    const guide=Mira.combat(story,owner,route);
     const chapterBoss=route?.campaign ? CampaignDungeons.phaseForBattle(owner) : null;
     // R39-2 already returned to town before saving this battle. Recover its scenery only.
     const painted=owner.shadowChart && !route ? FragmentDungeon.forRecord(Fragments.find(story,owner.shadowChart)) :
@@ -1334,7 +1366,7 @@
     }
     persist();
     combatView=BattleUI.mount(el('battleHost'),{
-      story,battle,resumed,continueAuto,legacyFinalClear:mine?.legacyFinalClear===true,
+      story,battle,resumed,continueAuto,guide,legacyFinalClear:mine?.legacyFinalClear===true,
       onStreak:owner.streak?(action,auto,active)=>streakDecision(owner,action,auto,active):null,
       autoReady:async()=>{
         await flushSave();
@@ -1353,6 +1385,7 @@
         }
         const result=BattleCore.step(story,battle,command);
         if(result.ok){
+          if(result.advanced)guide?.turn();
           grantDungeonBattlePrize(owner);
           if(owner.outcome==='win' && !owner.royal){
             const wave=owner.kind==='arena'?owner.arena.wave:
@@ -1396,6 +1429,7 @@
       },
       onFinish:(_outcome,continueAuto=false)=>{
         if(battle!==owner || !owner.outcome)return;
+        guide?.finish();
         if(owner.streak){streakDecision(owner,owner.outcome==='win'?'next':'settle',false);return;}
         if(owner.shadowOffer && route?.fragment && owner.outcome==='win'){offerShadow(owner,route);return;}
         combatView?.destroy();combatView=null;battle=null;
@@ -1465,7 +1499,7 @@
   }
   const game=new Exploration(el('gameCanvas'),{
     canExit:(g,dir,gate)=>Story.canExit(story,gate),npcList:people,onInteract:onInteraction,
-    npcMarker:(g,npc)=>g.area==='town' && story ?
+    npcMarker:(g,npc)=>g.area==='town' && story && !npc.leading ?
       Story.marker(story,npc.id) ?? (Story.objectiveStep(story).point===npc.id?'guide':null) : null,
     deskRewardReady:observationRewardReady,
     pointMarker:(g,point,room)=>{
@@ -1769,12 +1803,26 @@
     // Holding the confirm key to open the preview must not accept a companion.
     el('starterNo').focus({preventScroll:true});
   }
+  function resumeMira(){
+    if(!story?.mira || !isPlaying() || game.area!=='town'||battle||mine||modal.open||current()||cinematic||stopped)return false;
+    return Mira.resume(story,game,{
+      sheet,save:persist,ready:resumeMira,
+      start(){cinematic=true;resetInputs();syncPause();hud();schedule()},
+      end(){cinematic=false;resetInputs();syncDialogue();persist();schedule()},
+      manual(){cinematic=false;resetInputs();syncDialogue();persist();schedule();showToast('案内を中断した。現在の目的を確認しよう。')},
+      active:()=>isPlaying()&&story===SeimyakuSession.story&&!loading&&!stopped,
+      talk(id){onInteraction(game,{id,mode:'face'})}
+    })
+  }
   function act() {
     if(stopped || lost)return;
     if(!isPlaying()||modal.open||cinematic)return;
     const view=current();
     if(view){if(view.choices){selectStarter(view.choices[choiceIndex].id);return;}
-      Story.advance(story);choiceIndex=0;say('talk');syncDialogue();persist();
+      Story.advance(story);choiceIndex=0;say('talk');
+      if(!current())Mira.advance(story,view.scene);
+      syncDialogue();persist();
+      if(!current()&&resumeMira())return;
       if(['trailEarly','trailAfter'].includes(view.scene) && !current())askDungeonEntry();
       if(view.scene==='audience' && story.flags.audienceComplete && !current())showToast('はじめの任を受けた');
       if(!current())maybePlayEnding();
@@ -1787,6 +1835,7 @@
   }
   el('dialogue').onclick=e=>{if(e.target.closest('.starter-choice') || current()?.choices)return;act();};el('action').onclick=act;
   function play(save) {
+    Mira.stop();
     notices.length=0;
     if(frame!=null)cancelAnimationFrame(frame);frame=null;sceneToken++;cinematic=false;loading=true;mapSignature='';choiceIndex=0;
     finalePhase=null;finaleChallengeRun=null;
@@ -1822,9 +1871,11 @@
       moveToCourt(28);returnToField('終焉の星脈を踏破した！');return;
     }
     viewport();hud();syncDialogue();persist();schedule();say('start');
+    if(!current()&&resumeMira())return;
     if(!current()){
       maybePlayEnding();
       recoverStarCaveScene();
+      if(!modal.open&&story?.orbState?.choice)cavePrize();
     }
     if(current()?.scene==='audience' && current().page===0 && (game.player.x!==9||game.player.y!==5))performApproach();
     el('gameCanvas').focus({preventScroll:true});
@@ -1985,6 +2036,10 @@
     }
     if(town)page.append(RUI.button('お知らせ履歴　'+notices.length,()=>sheet('news','お知らせ履歴','JOURNAL',
      (notices.length?notices:['冒険中に表示された通知を、ここで読み返せます。']).map(line=>textNode('p',line,'r-panel')),[backButton(menu)],menu),'jr-row-button'));
+    if(town&&game.area==='town'){
+      if(story.orbState?.choice)page.prepend(RUI.button('星明の洞穴の報酬を受け取る',()=>cavePrize(),'jr-row-button'));
+      if(story.orbState?.held)page.prepend(RUI.button('預けた宝珠を受け取る　残り '+story.orbState.held+'個',()=>cavePrize(true),'jr-row-button'));
+    }
     const endings=town && game.area==='town' ? CampaignStory.availableEndings(story) : [];
     sheet('menu','冒険メニュー','JOURNAL',[page],endings.length ?
       [{id:'endgameArchive',label:'物語を振り返る',stay:true,run:openEndingArchive}] : []);
@@ -2612,6 +2667,9 @@
     if(stopped){if(!modal.open)modal.showModal();return;}
     const actAfter=modalConfirm,previous=modal.dataset.panel;if(previous==='sound')SoundSettings.close();modalConfirm=null;modalBack=null;delete modal.dataset.panel;
     if(isPlaying()){syncPause();redraw=true;}
+    if(previous==='mira-offer'&&!actAfter&&story?.mira?.stage==='offer'){
+      story.mira.stage='stone';hud();persist();
+    }
     if(previous==='shadowPrompt'){
       const decide=actAfter||leaveShadowPrompt;leaveShadowPrompt=null;decide?.();
     }else if(previous==='endgameEnding' || previous==='endgameTransition'){
@@ -2636,7 +2694,7 @@
     loading=true;
     try {
       game.startTown(gender);
-      raw=JSON.stringify({version:2,world:game.snapshot(),story:Story.initialState(difficulty),mine:null,battle:null});
+      raw=JSON.stringify({version:2,world:game.snapshot(),story:{...Story.initialState(difficulty),mira:Mira.fresh()},mine:null,battle:null});
     } finally {loading=false;}
     try {
       const result=await applyReplacement({raw,playMs:0});

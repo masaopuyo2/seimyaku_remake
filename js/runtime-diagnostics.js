@@ -51,7 +51,7 @@
   function snapshot(){
     try {
       const m=window.AdventureMusic?.status;
-      return {version:'R42-2',time:now(),frames,lastGood,lastDraw,lastInput,lastTransition,
+      return {version:'R42-3',time:now(),frames,lastGood,lastDraw,lastInput,lastTransition,
         previous,screens,faultTypes,intro:!!document.getElementById('dungeonIntro')?.open,
         state:readState?.(),music:m&&{playing:!!m.playing,loading:!!m.loading,failed:!!m.failed},
         events:events.map(e=>({...e}))};

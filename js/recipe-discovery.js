@@ -46,7 +46,7 @@ window.RecipeDiscovery=(()=>{
   }
   // Earlier readers drop unknown recipe keys and clues during normalization.
   // Protect every new campaign write, including manual saves and JSON exports.
-  const saveFormat=save=>save?.story ? 14 : 1;
+  const saveFormat=save=>save?.story ? 15 : 1;
   const needsProtection=save=>saveFormat(save)>1;
   function pool(story,source,cap=9,ids=null){
     const available=ids?[...ids].flatMap(id=>byChild.get(id)??[]):[...book.keys()];

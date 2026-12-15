@@ -105,7 +105,7 @@
     const recovery = WEAPONS?.[mon.weapon]?.recovery;
     return {
       key, uid:mon.uid, species:mon.species, lv:mon.lv, name:mon.nickname || SPECIES[mon.species].name,
-      traits:[...traitsOf(mon)], perks:[...perksOf(mon)], tactic:mon.tactic, stats,
+      ...(mon.awakened?{orbTrait:mon.awakened.trait}:{}), traits:[...traitsOf(mon)], perks:[...perksOf(mon)], tactic:mon.tactic, stats,
       hp:mon.uid > 0 ? Math.min(stats.hp,mon.hp ?? stats.hp) : stats.hp,
       mp:mon.uid > 0 ? Math.min(stats.mp,mon.mp ?? stats.mp) : stats.mp,
       effects:{}, ...(recovery ? {recovery} : {}),
@@ -319,8 +319,12 @@
   }
 
   function starAttackFactor(unit, target, action) {
+    if(!unit.orbTrait)return starEffect(unit.traits[3],unit,target,action);
+    return unit.traits.reduce((v,id)=>v*starEffect(id,unit,target,action),1);
+  }
+  function starEffect(id,unit,target,action){
     const physical = action.kind === 'physical';
-    switch (unit.traits[3]) {
+    switch (id) {
       case 'star782': return action.kind === 'magic' && fraction(target) >= .75 ? 1.14 : 1;
       case 'star800': return action.el === 'ember' && fraction(target) <= .60 ? 1.18 : 1;
       case 'star802': return fraction(target) <= .35 ? 1.18 : 1;
@@ -336,12 +340,14 @@
   // One bound trait at most per species. Read the snapshot, never the current
   // roster. The last slot is distinct from both mirror slots and the X action.
   function bound(unit) {
-    const key = unit.traits.at(-1);
+    const key = unit.traits.at(unit.orbTrait?-2:-1);
     return key?.startsWith('r6_') ? key : '';
   }
 
   function boundAttack(unit, target, action) {
-    const id = bound(unit);
+    return boundAttackBy(bound(unit),unit, target, action)*(unit.orbTrait?boundAttackBy(unit.orbTrait,unit, target, action):1);
+  }
+  function boundAttackBy(id,unit, target, action){
     if (!id) return 1;
     const single = !action.all, magic = action.kind === 'magic';
     if (action.el && id === 'r6_edge_'+action.el) return 1.08;
@@ -373,7 +379,9 @@
   }
 
   function boundDefense(target, action, turn) {
-    const id = bound(target);
+    return boundDefenseBy(bound(target),target, action, turn)*(target.orbTrait?boundDefenseBy(target.orbTrait,target, action, turn):1);
+  }
+  function boundDefenseBy(id,target, action, turn){
     if (!id) return 1;
     const physical = action.kind==='physical';
     if (action.el && id === 'r6_ward_'+action.el) return .88;
@@ -675,7 +683,7 @@
       const burst=side && campaignPhase?.enemies[team.indexOf(unit)]?.burst;
       const count = burst && battle.turn%burst.cycle===0 ? burst.count : actionCount(unit, random, colossal);
       const openingSpeed = !colossal && battle.turn === 1 && has(unit, 'star825') ? 1.25 : 1;
-      const speedFactor = has(unit,'r6_first') && battle.turn===1 ? 1.20 :
+      const speedFactor = unit.orbTrait ? (has(unit,'r6_first')&&battle.turn===1?1.2:1)*(has(unit,'r6_steel')?.88:1)*(has(unit,'r6_tide')&&unit.effects.weak?1.2:1) : has(unit,'r6_first') && battle.turn===1 ? 1.20 :
         has(unit,'r6_steel') ? .88 : has(unit,'r6_tide') && unit.effects.weak ? 1.20 : 1;
       const speed = effectiveSpeed(unit) * openingSpeed * speedFactor * (.92 + random() * .16);
       const moves = Array.from({ length: count }, (_, actionIndex) => {
@@ -715,22 +723,23 @@
     // This set is local to one atomic round. Multi-action and area attacks
     // cannot repeat a once-per-turn effect. No timers survive a save.
     const spent = new Set();
-    function once(holder) {
-      if (spent.has(holder)) return false;
-      spent.add(holder);
+    function once(holder,id) {
+      const key=holder.key+'|'+id;
+      if (spent.has(key)) return false;
+      spent.add(key);
       return true;
     }
-    function clearWithTrait(holder, target, effects) {
+    function clearWithTrait(holder, target, effects,id) {
       if (!clearEffects(target,effects)) return;
       cue('state',target,{actor:holder.key,cleared:true,effects:{...target.effects}});
-      note(holder.name+'の'+window.BattleData.TRAITS[bound(holder)].name+'！　'+target.name+'の状態が変わった。','note');
+      note(holder.name+'の'+window.BattleData.TRAITS[id].name+'！　'+target.name+'の状態が変わった。','note');
     }
-    function cutMp(holder,target,value) {
+    function cutMp(holder,target,value,id) {
       const lost = Math.min(value,target.mp);
       if (!lost) return;
       target.mp -= lost;
       cue('mp',target,{amount:-lost});
-      note(holder.name+'の'+window.BattleData.TRAITS[bound(holder)].name+'！　'+target.name+'のMPが '+lost+' 減った。','note');
+      note(holder.name+'の'+window.BattleData.TRAITS[id].name+'！　'+target.name+'のMPが '+lost+' 減った。','note');
     }
     const stunned = new Set();
     const usedAttacks = new Map(teams.flat().map(unit => [unit, new Set()]));
@@ -841,9 +850,9 @@
           }
           if (healing) {
             if (has(unit,'r6_thaw') && friend!==unit && !action.all && friend.effects.freeze)
-              clearWithTrait(unit,friend,['freeze']);
+              clearWithTrait(unit,friend,['freeze'],'r6_thaw');
             if (has(unit,'r6_star1091') && friend===unit)
-              clearWithTrait(unit,unit,['poison','paralysis']);
+              clearWithTrait(unit,unit,['poison','paralysis'],'r6_star1091');
             // Only an existing shield increases the healing from this move.
             const healingPower=foxAttendant ? 3333 : healingEstimate(unit, action, friend, power, wasAfflicted);
             const amount = Math.min(friend.stats.hp - friend.hp, healingPower);
@@ -852,7 +861,7 @@
                 friend.effects.shield = Math.max(3, friend.effects.shield ?? 0);
               }
               if (friend!==unit && !action.all && has(unit,'r6_knot') && unit.effects.weak)
-                clearWithTrait(unit,unit,['weak']);
+                clearWithTrait(unit,unit,['weak'],'r6_knot');
               friend.hp += amount;
               cue('heal',friend,{amount});
               if (has(unit, 'star824')) friend.mp = Math.min(friend.stats.mp, friend.mp + 2);
@@ -942,7 +951,7 @@
         if (enemy.hp && action.kind === 'physical' && has(enemy, 'star829')) {
           enemy.mp = Math.min(enemy.stats.mp, enemy.mp + 2);
         }
-        if (enemy.hp && action.el==='ember' && has(enemy,'r6_hearth') && once(enemy)) {
+        if (enemy.hp && action.el==='ember' && has(enemy,'r6_hearth') && once(enemy,'r6_hearth')) {
           const amount = Math.min(2,enemy.stats.mp-enemy.mp);
           if (amount>0) {
             enemy.mp+=amount;
@@ -950,17 +959,17 @@
             note(enemy.name+'の火渡り！　MPが '+amount+' 回復。','good');
           }
         }
-        if (enemy.hp && action===ACTIONS.hit && enemy.effects.shield && has(unit,'r6_siphon') && once(unit))
-          cutMp(unit,enemy,2);
-        if (enemy.hp && !action.all && action.el==='stone' && has(unit,'r6_star1099') && once(unit))
-          cutMp(unit,enemy,3);
+        if (enemy.hp && action===ACTIONS.hit && enemy.effects.shield && has(unit,'r6_siphon') && once(unit,'r6_siphon'))
+          cutMp(unit,enemy,2,'r6_siphon');
+        if (enemy.hp && !action.all && action.el==='stone' && has(unit,'r6_star1099') && once(unit,'r6_star1099'))
+          cutMp(unit,enemy,3,'r6_star1099');
         if (enemy.hp && !action.all && action.kind==='magic' && action.el==='shade' &&
-            enemy.effects.might && has(unit,'r6_star1095') && once(unit))
-          clearWithTrait(unit,enemy,['might']);
-        if (action.el==='tide' && unit.effects.weak && has(unit,'r6_star1096') && once(unit))
-          clearWithTrait(unit,unit,['weak']);
-        if (action.el==='leaf' && unit.effects.poison && has(unit,'r6_star1098') && once(unit))
-          clearWithTrait(unit,unit,['poison']);
+            enemy.effects.might && has(unit,'r6_star1095') && once(unit,'r6_star1095'))
+          clearWithTrait(unit,enemy,['might'],'r6_star1095');
+        if (action.el==='tide' && unit.effects.weak && has(unit,'r6_star1096') && once(unit,'r6_star1096'))
+          clearWithTrait(unit,unit,['weak'],'r6_star1096');
+        if (action.el==='leaf' && unit.effects.poison && has(unit,'r6_star1098') && once(unit,'r6_star1098'))
+          clearWithTrait(unit,unit,['poison'],'r6_star1098');
         if (action.drain) {
           const healed = Math.min(unit.stats.hp - unit.hp, Math.floor(applied * drainRate(unit, action)));
           unit.hp += healed;
@@ -1450,6 +1459,12 @@
         !Array.isArray(raw.log) || !raw.log.every(row=>row && typeof row.text==='string' && typeof row.tone==='string' && Number.isInteger(row.turn)) ||
         !Array.isArray(raw.reward) || !raw.reward.every(text=>typeof text==='string') ||
         ![null,'win','lose','escape','enemy-fled'].includes(raw.outcome)) return null;
+    if(raw.enemies.some(u=>u.orbTrait!==undefined))return null;
+    for(const u of raw.allies){
+      const own=story?.roster?.find(m=>m.uid===u.uid);
+      if(u.orbTrait!==undefined&&!Object.hasOwn(BattleData.TRAITS,u.orbTrait))return null;
+      if(own&&(u.orbTrait!==own.awakened?.trait||(u.orbTrait&&JSON.stringify(u.traits)!==JSON.stringify(traitsOf(own)))))return null;
+    }
     if (raw.kind==='training' ? !window.TrainingGround?.valid(raw.training,story,raw.enemies) ||
         fitFormation(raw.enemies).length!==raw.enemies.length : raw.training!==undefined)return null;
     const dungeonEvent = raw.dungeonEvent === undefined ? null : window.DungeonEventCombat?.readMeta(raw.dungeonEvent);

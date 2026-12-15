@@ -177,6 +177,7 @@
     tags.append(tag('span','jr-rank',member.rank+'ランク'),tag('span','',sizeLabel));
     const family=tag('p','jr-family',member.family+'　·　'+member.element+'属性');
     wrap.append(tags,tag('h3','jr-name',member.name),family);
+    if(member.awakened){StarOrb.mark(wrap.querySelector('h3'));wrap.append(tag('span','orb-frame','星昇覚醒済'))}
     head.append(wrap);
     return head;
   }
@@ -216,7 +217,7 @@
     if(member.growthSpecialties?.length) node.append(facts([['伸びやすい能力',member.growthSpecialties.join('・')]]));
 
     const traits=section('特性'), traitList=tag('ul','jr-notes');
-    for(const t of member.traits)traitList.append(noteRow(t.name,t.description,t.kind));
+    for(const t of member.traits){const row=noteRow(t.name,t.description,t.kind);if(t.kind==='継承')row.classList.add('orb-frame');traitList.append(row)}
     traits.append(traitList);
     if(!member.traits.some(t=>t.kind==='固有特性'))traits.append(facts([['固有特性','なし']]));
     node.append(skillSchools(member,{showAll:confirm}),traits);
