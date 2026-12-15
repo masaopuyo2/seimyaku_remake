@@ -509,7 +509,7 @@ window.CampaignStory = (() => {
     return null;
   }
 
-  return Object.freeze({prefix,places,deepNames,pending,get,complete,surfaceOpen,deepOpen,royalOpen,finalOpen,win,objective,objectiveStep,restore,
+  return Object.freeze({prefix,places,deepNames,pending,get,complete,surfaceOpen,surfaceComplete:reverseReady,deepOpen,royalOpen,finalOpen,win,objective,objectiveStep,restore,
     endings,availableEndings,pendingEnding,finishEnding,beginReturn,fieldScene});
 })();
 

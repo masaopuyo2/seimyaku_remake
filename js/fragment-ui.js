@@ -11,7 +11,7 @@ window.FragmentUI = (() => {
   const page=()=>node('div',null,'jr-page fr-page');
   const rankName=rank=>BattleData.RANKS[rank] ?? '―';
   const pieceName=piece=>Fragments.TYPES.find(type=>type.id===piece.type).name+'の断片';
-  const pointLabel=amount=>Retune.format(amount)+' pt';
+  const pointLabel=amount=>FragmentPoints.display(amount)+' pt';
   const rangeName=(min,max)=>min===max ? String(min) : min+'〜'+max;
   const tuningLabel=id=>'+ '+rangeName(...FragmentPoints.adjustment(id))+' pt';
   const footer=(goBack,label='戻る')=>({id:'fragmentBack',label,stay:true,run:goBack});
@@ -147,21 +147,21 @@ window.FragmentUI = (() => {
         const {base,min,max}=FragmentPoints.estimate(...selected,tuning);
         const estimate=node('div',null,'fr-estimate');
         const [lo,hi]=FragmentPoints.adjustment(tuning);
-        const after=rangeName(...[lo,hi].map(n=>Retune.format(base+n*FragmentPoints.unit)));
+        const after=rangeName(...[lo,hi].map(n=>FragmentPoints.display(base+n*FragmentPoints.unit)));
         const cell=(key,value,style='')=>{
           const box=node('span',null,style);
           box.append(node('small',key),node('strong',value+' pt'));
           estimate.append(box);
         };
-        cell('断片合計',Retune.format(base));
+        cell('断片合計',FragmentPoints.display(base));
         cell('調律','＋'+rangeName(lo,hi));
         cell('調律後',after);
         const from=rankName(FragmentPoints.rank(min)), to=rankName(FragmentPoints.rank(max));
         estimate.dataset.fragmentEstimate='';
-        cell('生成見込み　'+rangeName(from,to)+'級',rangeName(Retune.format(min),Retune.format(max)),'fr-forecast');
+        cell('生成見込み　'+rangeName(from,to)+'級',rangeName(FragmentPoints.display(min),FragmentPoints.display(max)),'fr-forecast');
         body.append(estimate,ChartDesk.compare(story,...selected));
       }
-      body.append(hint('小数分も合計し、調律後に±3 ptの範囲で変動します。同じ断片2個と同じ調律なら、左右を替えてもロードしても結果は同じです。'),create);
+      body.append(hint('表示は整数です。計算には小数分も含みます。調律後に±3 ptの範囲で変動します。同じ断片2個と同じ調律なら、左右を替えてもロードしても結果は同じです。'),create);
       go('fragment-create','断片ダンジョンを生成',body,home);
     }
 
@@ -206,7 +206,7 @@ window.FragmentUI = (() => {
         first.dataset.fragmentTutorial='';
         tasks.append(first);
       }
-      const routesButton=deskButton('生成済みの星脈・再調律',routes.length+'か所　未踏破 '+routes.filter(r=>!r.claimed).length+'　結晶 '+Retune.balance(story)+'個',()=>saved());
+      const routesButton=deskButton(Retune.canRetune(story)?'生成済みの星脈・再調律':'生成済みの星脈',routes.length+'か所　未踏破 '+routes.filter(r=>!r.claimed).length+'　結晶 '+Retune.balance(story)+'個',()=>saved());
       routesButton.dataset.fragmentSaved='';
       tasks.append(routesButton);
       if(typeof eggs==='function'){

@@ -63,6 +63,7 @@ window.Retune=(()=>{
  }
  const inUse=(s,id)=>window.SeimyakuSession?.mine?.dungeonId===id||s.activeChart===id;
  function refund(s,ids){
+   if(!canRetune(s))return 0;
    if(!Fragments.tutorialDone(s)||!ids.length||new Set(ids).size!==ids.length)return 0;
    let sum=0;
    for(const id of ids){
@@ -79,7 +80,9 @@ window.Retune=(()=>{
    for(const id of ids)(m.removed??={})[id]=true;
    if(m.history)m.history=m.history.filter(id=>!m.removed[id]);return true;
  }
+ const canRetune=s=>CampaignStory.surfaceComplete(s);
  function quote(s,id,units){
+   if(!canRetune(s))return null;
    const r=Fragments.find(s,id);if(!r||r.tutorial||inUse(s,id)||!Number.isSafeInteger(units)||units<1)return null;
    const before=value(s,r),max=Math.min(balance(s),Math.ceil((config.cap-before)/config.unit));
    const cost=Math.min(max,units);
@@ -142,5 +145,5 @@ window.Retune=(()=>{
    return messages;
  }
  return Object.freeze({config,base,value,format,manage,recent,restore,lock,discard,refund,dismantle,quote,boost,
-    unlocked,balance,high,tier,gone,strength,extraKind,encounter,special,extras,denPrize,stars,pool,support});
+    unlocked,canRetune,balance,high,tier,gone,strength,extraKind,encounter,special,extras,denPrize,stars,pool,support});
 })();

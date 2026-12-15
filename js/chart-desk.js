@@ -3,7 +3,11 @@ window.ChartDesk=(()=>{
  const {el,button,norm,search,options,choice,fold}=RUI,F=Fragments,T=Retune,P=FragmentPoints;
  const session=new WeakMap();
  const gold='r-btn r-gold',box=()=>el('div',null,'r-page'),line=()=>el('div',null,'r-line');
- const fmt=n=>T.format(n)+' pt',type=k=>F.TYPES.find(x=>x.id===k).name;
+ const rangeText=(min,max)=>{
+   const lo=P.display(min),hi=P.display(max);
+   return lo===hi?String(lo):lo+'〜'+hi
+ };
+ const fmt=n=>P.display(n)+' pt',type=k=>F.TYPES.find(x=>x.id===k).name;
  const title=r=>F.chartNumber(r)+' '+F.displayName(r);
  const rank=k=>BattleData.RANKS[k]+'級';
  const clean=str=>norm(str).replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
@@ -23,7 +27,7 @@ window.ChartDesk=(()=>{
  const tunings=s=>[null,...F.TUNING.filter(t=>t.id!=='fragmentTuning5'||T.unlocked(s))];
  function estimate(a,b,t){
    const {min,max}=P.estimate(a,b,t),lo=P.rank(min),hi=P.rank(max);
-   return (lo===hi?rank(lo):BattleData.RANKS[lo]+'〜'+rank(hi))+'　'+T.format(min)+'〜'+fmt(max)
+   return (lo===hi?rank(lo):BattleData.RANKS[lo]+'〜'+rank(hi))+'　'+rangeText(min,max)+' pt'
  }
  function compare(s,a,b){
   const body=box();
@@ -74,6 +78,7 @@ window.ChartDesk=(()=>{
    confirm('分解',page,saved,()=>write(d=>T.refund(d,ids)===n&&T.dismantle(d,ids),()=>{batch.clear();saved()},'結晶を'+n+'個受け取った。'))
   }
   function enhance(id){
+   if(!T.canRetune(s))return;
    const r=F.find(s,id),page=box(),info=el('p',null,'r-note'),max=T.quote(s,id,1)?.max||0;
    const input=search('投入する結晶',1,preview,'number');input.min=1;input.max=max;
    const send=button('強化内容を確認',()=>{
@@ -130,7 +135,8 @@ window.ChartDesk=(()=>{
    more.append(el('small','初回報酬のいずれか'),outcomes,el('small','検索に素材を追加'),types);
    const detail=box();detail.append(form,fold('初回報酬・素材',more,!!active.length),monster,choice([['','両方'],['actual','遭遇実績'],['regular','通常候補']],st.mode||'',change('mode')));
    const panel=fold('絞り込み・魔物から探す',detail,st.expanded);panel.ontoggle=()=>st.expanded=panel.open;
-   tools.classList.add('r-batch');page.append(query,panel,tools,list);
+   tools.classList.add('r-batch');if(!T.canRetune(s))page.append(el('small','表クリア後に星脈の強化と分解ができます。','r-note'));
+   page.append(query,panel,tools,list);
    const reset=()=>{Object.keys(st).forEach(k=>delete st[k]);saved()};
    const back=()=>{batch.clear();home()};
    const enter=()=>{st.y=scroll().scrollTop};
@@ -170,7 +176,7 @@ window.ChartDesk=(()=>{
      const detail=button('詳細',()=>{enter();routeDetails(r,saved)}),start=enterButton(r,'出発','r-btn r-gold');
      const why=start.disabled;start.disabled||=batch.has(id);detail.disabled=batch.has(id);
      if(why)card.append(el('small','預かり所で出撃する仲間を選ぼう。','r-warn'));
-     if(!r.tutorial){
+     if(!r.tutorial&&T.canRetune(s)){
       const quote=T.quote(s,id,1),sum=T.refund(s,[id]);
       const plus=button(quote?.before>=T.config.cap?'上限':'強化',()=>{enter();enhance(id)});
       plus.disabled=!quote?.max||batch.has(id);
@@ -195,7 +201,7 @@ window.ChartDesk=(()=>{
    ranges.append(lo,el('small','〜'),hi,button('解除',()=>{filters[index]={};pieces(index)}));
    const panel=fold('種類ごとの残り・最低〜最高pt',typeList,filter.expanded??true);
    panel.ontoggle=()=>filter.expanded=panel.open;
-   page.append(panel,choice([['desc','高い順'],['asc','低い順']],filter.order||'desc',change('order')),ranges);
+   page.append(panel,choice([['desc','高い順'],['asc','低い順']],filter.order||'desc',change('order')),ranges,el('small','検索は小数分を含む実値で判定します。'));
    if(!cleaning&&other)page.append(options('目標級',[['','すべて'],...BattleData.RANKS.map((name,i)=>[String(i),name+'級'])],filter.goal||'',change('goal')));
    if(!cleaning&&other)page.append(el('small','選択中　'+type(other.type)+' '+fmt(other.points)+'　組み合わせの見込みを表示','r-note'));
    if(!cleaning&&picked[index])page.append(button('この枠を空ける',()=>{picked[index]=null;createPage()}));
@@ -212,7 +218,7 @@ window.ChartDesk=(()=>{
     for(const {id,name} of [{id:'',name:'全種類'},...F.TYPES]){
      const rows=free.filter(p=>!id||p.type===id),pts=rows.map(x=>x.points);
      const b=button(name+' '+rows.length,()=>change('type')(id));
-     if(rows.length)b.append(el('small',T.format(Math.min(...pts))+'〜'+T.format(Math.max(...pts))));
+     if(rows.length)b.append(el('small',rangeText(Math.min(...pts),Math.max(...pts))));
      b.setAttribute('aria-pressed',String((filter.type||'')===id));typeList.append(b)
     }
     const rows=stock.filter(p=>(!filter.type||p.type===filter.type)&&(!filter.lo||p.points>=Math.round(+filter.lo*1000))&&(!filter.hi||p.points<=Math.round(+filter.hi*1000))&&
