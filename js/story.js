@@ -633,7 +633,7 @@ window.CampaignStory = (() => {
 
   function initialState(difficultyId) {
     if (!getDifficulty(difficultyId)) return null;
-    return { version: 2, royalRevision:1, ...Companions.emptyParty(), mineCleared:false, difficultyId, arenaWins:0, arenaAttempts:Array(8).fill(0),
+    return { version: 2, royalRevision:1, townArt:'remaster', tavernTrip:0, dungeonArt:'remaster', ...Companions.emptyParty(), mineCleared:false, difficultyId, arenaWins:0, arenaAttempts:Array(8).fill(0),
       flags: { guardCleared: false, audienceComplete: false },
       starterId: null, gold: 115, bag: {}, dialogue: { scene: 'opening', page: 0 } };
   }
@@ -787,6 +787,7 @@ window.CampaignStory = (() => {
   const objective=state=>objectiveStep(state).text;
   const compass={up:'北',right:'東',down:'南',left:'西'};
   function guidance(state, floor, room, step=objectiveStep(state)) {
+    if(room.key==='tavern')return '南の扉から波止場へ';
     if (!step.room || state.dialogue) return '';
     if (room.key!==step.room) {
       const exit=FixedMaps.nextExit(floor,room.id,step.room);
@@ -809,6 +810,10 @@ window.CampaignStory = (() => {
   function savedArt(raw,roster){
     const result={};
     if(validArt(raw.monsterArt))result.monsterArt=raw.monsterArt;
+    // D07 had one choice for both. Copy it only while restoring a legacy record.
+    result.townArt=validArt(raw.townArt)?raw.townArt:'classic';
+    result.tavernTrip=Number.isSafeInteger(raw.tavernTrip)&&raw.tavernTrip>=0?raw.tavernTrip:0;
+    result.dungeonArt=validArt(raw.dungeonArt) ? raw.dungeonArt : (result.monsterArt ?? 'remaster');
     const pins=raw.artPins;
     if(pins && typeof pins==='object' && !Array.isArray(pins)){
       for(const {uid} of roster){
@@ -822,6 +827,11 @@ window.CampaignStory = (() => {
     const owned=new Set(state.roster.map(mon=>String(mon.uid)));
     for(const uid of Object.keys(state.artPins))if(!owned.has(uid))delete state.artPins[uid];
     if(!Object.keys(state.artPins).length)delete state.artPins;
+  }
+  function setDungeonArt(state,mode){
+    if(!validArt(mode))return false;
+    state.dungeonArt=mode;
+    return true;
   }
   function setArt(state,uid,mode){
     if(uid==null){
@@ -918,7 +928,7 @@ window.CampaignStory = (() => {
     return restored;
   }
 
-  window.Story = Object.freeze({ setArt,pruneArt,difficulties: Object.freeze(difficulties), starters: Object.freeze(starters),
+  window.Story = Object.freeze({ setArt,setDungeonArt,pruneArt,difficulties: Object.freeze(difficulties), starters: Object.freeze(starters),
     arrivalText, starterBag, initialState, restore, current, advance, choose, objective, objectiveStep, guidance, enter, interact, marker, canExit, getDifficulty });
 })();
 

@@ -419,12 +419,11 @@
     box.append(buttons);node.append(box);
     return node;
   }
-  // Only the affected portrait changes. Keep focus, scroll, the active tab
-  // and any opened skill/trait details intact.
-  function artOptions(story,{uid,canCommit,save,refresh,readOnly=false}){
-    const personal=uid!=null;
+  // Update one control in place. Member pins always refer to monster art.
+  function artOptions(story,{uid,scope='global',canCommit,save,refresh,readOnly=false}){
+    const personal=uid!=null,town=scope==='town', dungeon=!personal && scope==='dungeon';
     const box=tag('div','jr-art');
-    const title=personal?'この仲間の絵柄':'モンスターの絵柄';
+    const title=town?'街の絵柄':personal?'この仲間の絵柄':dungeon?'ダンジョンの絵柄':'モンスターの絵柄';
     const modes=[['remaster','リマスター'],['classic','クラシック']];
     if(personal)modes.unshift(['default','全体設定']);
     const heading=tag('div','jr-art-head'),status=tag('span','jr-art-status');
@@ -433,11 +432,11 @@
     const choices=tag('div','jr-art-choices');
     choices.setAttribute('role','group');
     choices.setAttribute('aria-label',title);
-    box.dataset.artScope=personal?'member':'global';
+    box.dataset.artScope=town?'town':personal?'member':dungeon?'dungeon':'global';
     if(personal)box.dataset.artUid=uid;
     function update(){
       const pin=personal && story.artPins?.[uid];
-      const effective=MonsterArt.mode(uid,story);
+      const effective=town?story.townArt:dungeon ? DungeonRemaster.mode(story) : MonsterArt.mode(uid,story);
       status.textContent=(effective==='classic'?'クラシック':'リマスター')+
         (personal?(pin?'・固定':'・全体設定'):'');
       const selected=personal?(pin||'default'):effective;
@@ -451,8 +450,13 @@
       option.disabled=readOnly;
       if(personal)option.append(tag('span','',mode==='default'?'に従う':'に固定'));
       option.onclick=()=>{
-        if(readOnly || !box.isConnected || canCommit?.()===false || !Story.setArt(story,uid,mode))return;
-        MonsterArt.use(story);
+        if(readOnly || !box.isConnected || canCommit?.()===false)return;
+        if(town){story.townArt=mode;}else if(dungeon){
+          if(!Story.setDungeonArt(story,mode))return;
+        }else{
+          if(!Story.setArt(story,uid,mode))return;
+          MonsterArt.use(story);
+        }
         update();
         refresh?.();
         save?.();
@@ -460,7 +464,9 @@
       choices.append(option);
     }
     box.append(heading,choices);
-    if(!personal)box.append(tag('p','','個別に固定した仲間は、その絵柄を優先します。'));
+    if(!personal)box.append(tag('p','',town?'灯台街ルノと三日月亭に反映します。':dungeon
+      ?'床・壁・宝箱・回復の泉などに反映します。'
+      :'ボスの姿も切り替わります。仲間の個別設定は優先されます。'));
     update();
     return box;
   }
@@ -564,11 +570,12 @@
     if(transfer)node.append(rowButton('recordTransfer','セーブデータの引き継ぎ','ファイルに書き出す・取り込む','save',transfer));
     return node;
   }
-  function settings({difficulty,audio,fxPreference,help,returnTown,title,art}) {
+  function settings({difficulty,audio,fxPreference,help,returnTown,title,art,dungeonArt,townArt}) {
     const node=page('jr-settings');
     if(difficulty)node.append(facts([['現在の難易度',modeName(difficulty)]]));
     if(audio)node.append(rowButton('settingsAudio','サウンド設定',null,'sound',audio));
     if(art)node.append(art);
+    if(dungeonArt)node.append(dungeonArt);if(townArt)node.append(townArt);
     if(fxPreference)node.append(fxPreference());
     if(help)node.append(rowButton('menuHelp','操作方法',null,'help',help));
     if(returnTown)node.append(rowButton('returnTown','物語に戻る',null,'home',returnTown));

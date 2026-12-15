@@ -641,6 +641,7 @@ window.FieldLoot = (() => {
     for(const site of items.chests){
       const openedAlready=site.floorNumber===floorNumber && hasReceipt(run,site,'opened');
       const x=offsetX+site.x*TILE,y=offsetY+site.y*TILE;
+      if(window.DungeonRemaster?.item(ctx,room,site.upper?'upperChest':'chest',x,y,time,openedAlready))continue;
       if(site.upper && window.DungeonEventArt?.drawUpperChest)DungeonEventArt.drawUpperChest(ctx,x,y,openedAlready,time);
       else sprite(ctx,openedAlready ? opened : closed,x,y);
     }
@@ -648,6 +649,7 @@ window.FieldLoot = (() => {
       if(hasReceipt(run,site,'picked'))continue;
       if(site.kind==='gold'){
         const x=offsetX+site.x*TILE,y=offsetY+site.y*TILE;
+        if(window.DungeonRemaster?.item(ctx,room,'gold',x,y,time,false))continue;
         sprite(ctx,purse,x,y);
         if(starFrame(time)===2){
           ctx.fillStyle=gold.W;
@@ -656,6 +658,7 @@ window.FieldLoot = (() => {
         continue;
       }
       const fragment=run && profile && fragmentBonus(story,profile,lootSeed(run,profile),site);
+      if(window.DungeonRemaster?.item(ctx,room,fragment?'fragment':'ground',offsetX+site.x*TILE,offsetY+site.y*TILE,time,false))continue;
       paintStar(ctx,stars[starFrame(time)],offsetX+site.x*TILE+8,offsetY+site.y*TILE+9,fragment ? blue : gold);
     }
   }

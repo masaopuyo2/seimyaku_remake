@@ -14,7 +14,7 @@
   let cinematic = false, sceneToken = 0, loading = false, goodStorage = true, choiceIndex = 0;
   let finalePhase = null, finaleChallengeRun = null, starCaveFinaleMusic = false;
   let mapSignature = '', toastTimer, frame = null, lastTime = null, redraw = true;
-  let lootFrame = 0;
+  let lootFrame = 0, sceneryFrame = 0;
   let modalConfirm = null, modalBack = null, campaignPanelClose = null;
   const autoTimes = new Map();
   const held = new Map();
@@ -272,13 +272,30 @@
       openObservation(null,observationRewardReady(g,g.room));
       return true;
     }
-    if(g.area==='town' && ['shop','armory','ranch','inn'].includes(event.id)){
+    if(g.area==='town' && (g.room.key==='tavern'||event.id==='inn')){
+      if(!story.flags.audienceComplete){showToast('星灯城で謁見したあとに利用できる');return true;}
+      if(event.id==='inn'||event.id==='tavernOut'){
+        resetInputs();
+        if(TavernFacility.transport(g,event.id==='inn')){
+          say('room');redraw=true;g.emit('onChange');schedule();
+        }
+        return true;
+      }
+      const talk=MoonInn.talk(story,event);
+      if(talk){
+        say('talk');sheet('tavern',talk[0],'三日月亭',[textNode('p',talk[1])],[{label:'閉じる',primary:true}]);
+      }else if(event.id==='tavernHost'){
+        openFacility('inn',()=>game.room.key==='tavern' && game.interaction()?.id==='tavernHost' && !MoonInn.talk(story,game.interaction()));
+      }
+      return true;
+    }
+    if(g.area==='town' && ['shop','armory','ranch'].includes(event.id)){
       if(story.flags.audienceComplete){
         const here=()=>game.interaction()?.id===event.id;
         openFacility(event.id,here);
         return true;
       }
-      if(event.id==='inn'){showToast('星灯城で謁見したあとに利用できる');return true;}
+
     }
     if(g.area==='town' && event.id==='synthesis' && Breeding.unlocked(story)){
       const owner=story;
@@ -565,7 +582,7 @@
       interaction?.id==='trainingHall'?'修練場':
       interaction?.id==='dungeonChest'?'宝箱':interaction?.id==='record'&&observationRewardReady(game,r)?'観測報酬':
       interaction?.kind==='sign'?'読む':
-      interaction?.role?'話す':'調べる';
+      interaction?.id==='inn'?'入る':interaction?.id==='tavernOut'?'出る':interaction?.role || (r.key==='tavern'&&interaction)?'話す':'調べる';
     el('action').setAttribute('aria-label',canDescend?'下の階へ降りる':
       !view && interaction?.id==='dungeonGate'?'通常の星路を開く':
       !view && interaction?.id==='fragmentAltar'?'調律台を調べる':
@@ -1059,6 +1076,7 @@
     loading=true;
     try {
       if(!activeDungeon()?.engine.returnTown(game,mine,story,reason))return false;
+      story.tavernTrip=((story.tavernTrip||0)+1)%1000000000;
       mine=null;
     } finally { loading=false; }
     return true;
@@ -1420,6 +1438,7 @@
         DungeonFinale.chamber(ctx,room,phase ? CampaignDungeons.presentation(route,phase,g.floorNumber) : route);
         return true;
       }
+      if(window.DungeonRemaster?.special(ctx,room,g.floorNumber))return true;
       return DungeonEventArt.drawRoom(ctx,room,g.floorNumber,room.event?.kind);
     },
     onStep:g=>{
@@ -1445,9 +1464,12 @@
       startEncounter(encounter);
     },
     drawLoot:(g,ctx,layer)=>{
+      if(g.area==='mine')window.DungeonRemaster?.atmosphere(ctx,layer.room,layer.x,layer.y);
       if(g.area==='mine' && layer.room.event && ['nest','spring','giant'].includes(layer.room.event.kind)){
         const site=layer.room.event, state=eventState();
-        DungeonEventArt.drawSite(ctx,site.kind,layer.x+site.x*16+8,layer.y+site.y*16+8,state?.status==='done');
+        const x=layer.x+site.x*16,y=layer.y+site.y*16,used=state?.status==='done';
+        if(!window.DungeonRemaster?.item(ctx,layer.room,site.kind,x,y,performance.now(),used))
+          DungeonEventArt.drawSite(ctx,site.kind,x+8,y+8,used);
       }
       if(lootActive())FieldLoot.draw(ctx,layer.room,g.floorNumber,mine,story,layer.x,layer.y);
     },
@@ -1582,10 +1604,11 @@
       if(!isPlaying() || away || document.hidden)return;
       stage=4;
       const next=lootActive()?FieldLoot.animationStamp(game.room,mine,t):0;
-      if(redraw || motion || game.motion || next!==lootFrame || retryPaint){
+      const scenery=game.area==='mine' && !modal.open && !battle ? (window.DungeonRemaster?.stamp(game.room,t) ?? 0) : 0;
+      if(redraw || motion || game.motion || next!==lootFrame || scenery!==sceneryFrame || retryPaint){
         stage=3;redraw=false;paintField(true);
       }
-      lootFrame=next;
+      lootFrame=next;sceneryFrame=scenery;
       if(!retryPaint && !lost && !stopped)diag.frame();
     } catch(error) {
       diag.fault('update-fault',error,stage);
@@ -2182,10 +2205,34 @@
     if(recovery)HealingSound.play(BattleData.ITEMS[id].all?'group':recovery);else say('select');
     return used;
   }
+  // A map style switch changes only the painted layers of this floor.
+  function refreshDungeonArt(){
+    if(game.area!=='mine')return;
+    game.invalidatePaint();redraw=true;schedule();
+  }
+  // The guardian portrait is baked into its room. Other rooms are independent.
+  function refreshGuardianArt(){
+    if(game.area!=='mine')return;
+    const floor=game.floor,mode=MonsterArt.mode();
+    const bosses=floor.rooms.filter(r=>r.mineMark?.id==='mineBoss');
+    if(!bosses.length)return;
+    function repaint(){
+      if(game.floor!==floor || game.area!=='mine' || MonsterArt.mode()!==mode)return;
+      for(const r of bosses)game.roomImages.delete(r.id);
+      if(bosses.includes(game.room)){redraw=true;schedule();}
+    }
+    repaint();
+    game.mapSystem.prepareArt?.(repaint);
+  }
   function settingsPage() {
     const owner=story;
+    const options={canCommit:()=>owner===story && canCommitJournal('settings'),save:persist};
     const page=Journal.settings({difficulty:difficultyName(),fxPreference:BattleSettings.selector,
-      art:Journal.artOptions(owner,{canCommit:()=>owner===story && canCommitJournal('settings'),save:persist}),
+      art:Journal.artOptions(owner,{...options,refresh:refreshGuardianArt}),
+      townArt:Journal.artOptions(owner,{...options,scope:'town',refresh:()=>{
+        if(game.area==='town'){game.roomImages.clear();redraw=true;schedule();}
+      }}),
+      dungeonArt:Journal.artOptions(owner,{...options,scope:'dungeon',refresh:refreshDungeonArt}),
       audio:()=>soundPage(settingsPage),
       help:()=>help(true),
       title:()=>closeThen(leave)});

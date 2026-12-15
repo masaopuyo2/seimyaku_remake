@@ -266,7 +266,8 @@
       room.ground = room.tiles.map(row => row.slice());
       applyFootprints(room);
     }
-    return {fixed:true, kind:'town',rooms,byKey,startId:0,spawn:{x:9,y:9,dir:'up'},floorNumber:1,seed:183823};
+    const floor={fixed:true, kind:'town',rooms,byKey,startId:0,spawn:{x:9,y:9,dir:'up'},floorNumber:1,seed:183823};
+    TavernFacility.attach(floor);return floor;
   }
   function nextExit(floor, current, destination) {
     const target=floor.byKey[destination];

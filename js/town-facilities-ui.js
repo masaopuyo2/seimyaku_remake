@@ -2,7 +2,7 @@
 window.TownFacilities = (() => {
   'use strict';
 
-  const titles = {shop:'道具屋',armory:'武器屋',ranch:'預かり所',inn:'休息所',equipment:'装備'};
+  const titles = {shop:'道具屋',armory:'武器屋',ranch:'預かり所',inn:'三日月亭・店主',equipment:'装備'};
   const tabs = {buy:'買う',sell:'売る',gear:'装備'};
   const statLabels = {hp:'HP',mp:'MP',atk:'攻撃',def:'守備',spd:'素早さ',wis:'賢さ'};
   const format = value => Number(value).toLocaleString('ja-JP');
@@ -883,6 +883,7 @@ window.TownFacilities = (() => {
       const body=page();
       message(body,notice);
       const offer=TownEconomy.restStatus(story);
+      const welcome=document.createElement('p');welcome.textContent='おかえり。旅から戻ると、あの三つの卓で新しい話が聞けるよ。ここでひと休みしていくかい？';body.append(welcome);
       body.append(summary('休息の料金',offer.fee===0?'無料':coins(offer.fee)));
       const benefit=story.difficultyId==='iron'
         ? '生存している仲間のHPとMPを回復します。'

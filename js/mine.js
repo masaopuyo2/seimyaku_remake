@@ -63,12 +63,15 @@
     if(!guardianImage.complete)guardianImage.addEventListener('load',onReady,{once:true});
   }
   function drawRoom(ctx,room,floorNumber) {
-    WorldArt.drawRoom(ctx,room,floorNumber);
-    window.RouteArt?.enrichMine(ctx,room);
+    const painted=window.DungeonRemaster?.room(ctx,room,floorNumber,0);
+    if(!painted){
+      WorldArt.drawRoom(ctx,room,floorNumber);
+      window.RouteArt?.enrichMine(ctx,room);
+    }
     const mark=room.mineMark;
     if (!mark) return;
     if (mark.id==='mineExit') {
-      WorldArt.drawStairs(ctx,mark.x*16,mark.y*16,true);
+      if(!painted)WorldArt.drawStairs(ctx,mark.x*16,mark.y*16,true);
       return;
     }
     const pixels=markerRows[mark.id],palette=markerColors[mark.id];
@@ -214,6 +217,6 @@
   }
   window.Mine=Object.freeze({NAME,FLOORS,LEGACY_FLOORS,RATE,LOOT_LAYOUT,LEGACY_LAYOUT,COMPACT_LAYOUT,STAIR_LAYOUT,floorLimit,contentFloor,profileFloor,
     generate,consumePurification,isWalkable:(r,x,y)=>Dungeon.isWalkable(r,x,y),
-    arrival:(r,dir)=>Dungeon.arrival(r,dir),prepareArt,drawRoom,drawForeground:(...args)=>WorldArt.drawForeground(...args),
+    arrival:(r,dir)=>Dungeon.arrival(r,dir),prepareArt,drawRoom,drawForeground:(...args)=>window.DungeonRemaster?.front(...args)||WorldArt.drawForeground(...args),
     enter,canEnter,entryGate,atGuardian,fieldAction,safeTown,valid,onStep,boss,returnTown});
 })();

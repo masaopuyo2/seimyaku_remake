@@ -123,7 +123,7 @@
       this.campaignContext = null;
       this.area = 'town';
       this.mapSystem = window.FixedMaps;
-      this.art = window.TownArt;
+      this.art = window.MoonInn;
       this.floorNumber = 1;
       this.loadMap(this.mapSystem.create());
     }

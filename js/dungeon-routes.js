@@ -266,8 +266,40 @@ window.CampaignDungeons = (() => {
   const forBattleId=id=>bySource.get(id) ?? null;
   const hasWon=(run,phase)=>run?.campaignWins?.includes(phase.phaseId) === true;
   const stageAt=(route,number)=>route.stages.get(number) ?? [];
+  const eligible=Object.values(SPECIES).filter(m=>!m.trainingOnly && m.id!==851 && m.id!==1101);
+  const heads=eligible.filter(m=>m.rank===RANKS.indexOf('★')).map(m=>m.id);
+  const escorts=eligible.filter(m=>m.rank===maxWildRank && m.size===SIZES.indexOf('S')).map(m=>m.id);
+  function rollCave(run,floor){
+    const dice={rng:SessionRandom.fresh()};
+    const pick=list=>list[Math.floor(BattleCore.randomDraw(dice)*list.length)];
+    const ids=[pick(heads)];
+    while(ids.length<5-Companions.speciesSlots(ids[0]))ids.push(pick(escorts.filter(id=>!ids.includes(id))));
+    return {version:1,floor,ids};
+  }
+  function validRoll(r,n){
+    return r?.version===1 && r.floor===n && Number.isInteger(n) && n>=10 && n<=90 && n%10===0 &&
+      Array.isArray(r.ids) && heads.includes(r.ids[0]) && r.ids.length===5-Companions.speciesSlots(r.ids[0]) &&
+      new Set(r.ids).size===r.ids.length && r.ids.slice(1).every(id=>escorts.includes(id));
+  }
+  const formations=new WeakMap();
+  function resolved(base,roll){
+    if(roll===undefined || !base)return base;
+    if(base.routeId!=='star-cave'||!validRoll(roll,base.floor))return null;
+    const key=roll.ids.join('/');
+    const saved=formations.get(roll);
+    if(saved?.key===key && saved.base===base)return saved.phase;
+    const main=base.enemies[0],name=SPECIES[roll.ids[0]].name;
+    const enemies=roll.ids.map((species,i)=>i?{species,lv:main.lv-2,hp:9000+100*base.floor,scale:1.09}:
+      {species,lv:main.lv,hp:main.hp,scale:main.scale,mpMultiplier:2});
+    const phase={...base,enemies,title:'B'+base.floor+'・'+name,
+      approach:enemies.length===1?name+'がひとり、洞穴の奥へ続く道を塞いでいる。':
+        name+'が振り向いた。岩陰から'+(enemies.length-1)+'体の魔物が飛び出し、行く手を塞ぐ。',
+      victory:name+'を退けた。奥へ続く道に、星明かりが差し込んだ。'};
+    formations.set(roll,{base,key,phase});
+    return phase;
+  }
   const pending=(route,run,number)=>run?.legacyFinalClear===true && route.sourceId===finalId ? null :
-    stageAt(route,number).find(phase=>!hasWon(run,phase)) ?? null;
+    resolved(stageAt(route,number).find(phase=>!hasWon(run,phase)),run?.caveRoll) ?? null;
 
   function scenery(route,phase,number) {
     const zone=route.data.zones?.findLast(zone=>zone.from<=number);
@@ -287,10 +319,13 @@ window.CampaignDungeons = (() => {
       ...(phase ? {campaignPresentation:phase,campaignPhase:phase.phaseId} : {})};
   }
 
-  function phaseForBattle(battle) {
+  function phaseForBattle(battle,run) {
+    if(run && (run.caveRoll!==undefined || battle?.caveRoll!==undefined) &&
+      (!validRoll(run.caveRoll,battle?.floorNumber)||!validRoll(battle?.caveRoll,battle.floorNumber)||
+       run.caveRoll.ids.join('/')!==battle.caveRoll.ids.join('/')))return null;
     const route=forBattleId(battle?.dungeonId);
     return route && battle.kind==='boss' ?
-      stageAt(route,battle.floorNumber).find(phase=>phase.phaseId===battle.campaignPhase) ?? null : null;
+      resolved(stageAt(route,battle.floorNumber).find(phase=>phase.phaseId===battle.campaignPhase),run?run.caveRoll:battle.caveRoll) ?? null : null;
   }
 
   function winOrder(route,run) {
@@ -303,7 +338,7 @@ window.CampaignDungeons = (() => {
   }
 
   function recordWin(run,battle,story) {
-    const route=get(run?.dungeonId), phase=phaseForBattle(battle);
+    const route=get(run?.dungeonId), phase=phaseForBattle(battle,run);
     if(!route || !phase || phase!==pending(route,run,battle.floorNumber) ||
         battle.dungeonId!==route.sourceId || battle.outcome!=='win' || !winOrder(route,run) ||
         run.campaignWins.length!==runSequence(route,run).indexOf(phase.phaseId) ||
@@ -322,7 +357,7 @@ window.CampaignDungeons = (() => {
   const restoredAtAltar=new WeakSet();
   const preparedFinals=new WeakMap();
   function advance(run,game,story,battle) {
-    const route=get(run?.dungeonId), phase=phaseForBattle(battle);
+    const route=get(run?.dungeonId), phase=phaseForBattle(battle,run);
     if(!route || !phase || battle.outcome!=='win' || !hasWon(run,phase) ||
         (route.sourceId===finalId && run.campaignWins.at(-1)!==phase.phaseId) ||
         game.floorNumber!==battle.floorNumber || !route.engine.atGuardian(game))return null;
@@ -372,7 +407,7 @@ window.CampaignDungeons = (() => {
         battle.dungeonId!==route.sourceId || battle.floorNumber!==world.floorNumber ||
         !Array.isArray(battle.enemies) || !battle.enemies.length)return false;
     if(battle.kind==='boss'){
-      const phase=phaseForBattle(battle);
+      const phase=phaseForBattle(battle,run);
       return Boolean(phase && sameFormation(phase,battle.enemies) &&
         (battle.outcome==='win' ? run.campaignWins.at(-1)===phase.phaseId :
           phase===pending(route,run,world.floorNumber)) &&
@@ -412,7 +447,7 @@ window.CampaignDungeons = (() => {
     const pools=new Map();
     let guardianImages;
 
-    const phase=(run,number)=>pending(route,run,number) ?? stageAt(route,number).at(-1) ?? null;
+    const phase=(run,number)=>pending(route,run,number) ?? resolved(stageAt(route,number).at(-1),run?.caveRoll) ?? null;
 
     function wildPool(number) {
       if(!pools.has(number)){
@@ -426,7 +461,13 @@ window.CampaignDungeons = (() => {
     }
 
     function generate(seed,number,layoutId=layout,context=null) {
-      const entry=stageAt(route,number)[0] ?? null;
+      const run=context?.run;
+      if(route.starCave && run && context.resume===false){
+        if(number<100 && number%10===0){
+          if(run.caveRoll?.floor!==number)run.caveRoll=rollCave(run,number);
+        }else delete run.caveRoll;
+      }
+      const entry=resolved(stageAt(route,number)[0],run?.caveRoll) ?? null;
       const definition=presentation(route,entry,number).definition;
       const floor=Dungeon.generate(id+'/'+seed,number,{
         variable:true,environment:definition.theme,finalFloor:Boolean(entry)
@@ -442,6 +483,13 @@ window.CampaignDungeons = (() => {
         const room=floor.rooms[floor.stairRoomId], {x,y}=room.stairs;
         room.tiles[y][x]='.';
         room.mineMark={id:'mineBoss',x,y};
+        if(run?.caveRoll){
+          room.caveRoll=run.caveRoll;
+          if(typeof Image!=='undefined'){
+            const lead=entry.enemies[0].species;
+            (guardianImages??=new Map()).set(lead,MonsterArt.guardian(lead));
+          }
+        }
       } else {
         Dungeon.placeNearbyStairs(floor);
         if(sourceId===surfaceId && memoryFloor.has(number)) {
@@ -468,7 +516,7 @@ window.CampaignDungeons = (() => {
     }
 
     function drawRoom(ctx,room,number) {
-      const encounter=stageAt(route,number)[0] ?? null;
+      const encounter=resolved(stageAt(route,number)[0],room.caveRoll) ?? null;
       RouteArt.drawRoom(ctx,room,number,presentation(route,encounter,number).definition);
       if(room.campaignExit || room.mineMark?.id==='mineExit'){
         const mark=room.campaignExit ?? room.mineMark;
@@ -515,6 +563,7 @@ window.CampaignDungeons = (() => {
     }
 
     function valid(run,world,story) {
+      if(run?.caveRoll!==undefined && (!route.starCave || !validRoll(run.caveRoll,world?.floorNumber??run.caveRoll?.floor)))return false;
       if(run?.dungeonId!==id || !DungeonEvents.extendedRun(run,route) || !winOrder(route,run) ||
           (run.legacyFinalClear && story && !route.cleared(story)) ||
           (route.starCave && story && (run.starCaveStart===100 ? !caveWins(story).includes(90) :
@@ -564,7 +613,7 @@ window.CampaignDungeons = (() => {
       const encounter=pending(route,run,game.floorNumber);
       if(!encounter || !current(run,game) || !atGuardian(game))return null;
       return {kind:'boss',name:encounter.title,dungeonId:sourceId,floorNumber:game.floorNumber,
-        firstClear:!route.cleared(story),campaignPhase:encounter.phaseId,
+        firstClear:!route.cleared(story),campaignPhase:encounter.phaseId,...(run.caveRoll?{caveRoll:run.caveRoll}:{}),
         enemies:encounter.enemies.map(unit=>({...unit})),seed:Math.floor(BattleCore.randomDraw(run)*4294967296)};
     }
 

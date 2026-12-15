@@ -311,6 +311,13 @@ window.RouteArt = (() => {
 
   function drawRoom(ctx,room,numberedFloor,definition) {
     const profile=window.DungeonArtProfiles?.[definition.id];
+    if(window.DungeonRemaster?.room(ctx,room,numberedFloor,definition)){
+      if(profile && room.mineMark?.id==='mineBoss'){
+        const {x,y}=room.mineMark;
+        guardianMarker(tileBrush(ctx,room,x,y,number(definition.id,numberedFloor,room.seed),numberedFloor),profile,definition.id);
+      }
+      return;
+    }
     if(!profile){WorldArt.drawRoom(ctx,room,numberedFloor);return;}
     const seed=number(definition.id,numberedFloor,room.seed);
     ctx.save();
@@ -347,6 +354,7 @@ window.RouteArt = (() => {
 
   function drawForeground(ctx,room,feetX,feetY,originX,originY,definition) {
     const profile=window.DungeonArtProfiles?.[definition.id];
+    if(window.DungeonRemaster?.front(ctx,room,feetX,feetY,originX,originY))return;
     if(!profile){WorldArt.drawForeground(ctx,room,feetX,feetY,originX,originY);return;}
     const x=feetX-originX,y=feetY-originY;
     const left=Math.max(0,Math.floor((x-11)/SIZE)),right=Math.min(room.w-1,Math.floor((x+11)/SIZE));

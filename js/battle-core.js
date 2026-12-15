@@ -161,6 +161,7 @@
       ...(encounter.varyAttackChoices===true && kind==='wild' && !dungeonEvent && fragmentForBattle(story,dungeonId)
         ? {varyAttackChoices:true} : {}),
       ...(phase ? {campaignPhase} : {}),
+      ...(phase && encounter.caveRoll ? {caveRoll:encounter.caveRoll} : {}),
       ...(campaignPhase===duelPhase ? {amaterasuPhase2:false} : {}),
       name:encounter.name || (kind === 'boss'?'坑道の主':'野生の魔物'),
       floorNumber:encounter.floorNumber ?? 1, firstClear:encounter.firstClear !== false, rng:seed>>>0,
