@@ -1,41 +1,64 @@
 name: Seimyaku PWA
+run-name: Seimyaku PWA / ${{ github.event.action || inputs.mode }}
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Choose operation
+        type: choice
+        required: true
+        default: check-latest
+        options:
+          - check-latest
+          - check-draft
+          - publish-latest
   release:
     types: [published]
+  repository_dispatch:
+    types: [seimyaku-deploy-main]
 
 permissions: {}
 concurrency:
-  group: seimyaku-${{ github.event_name }}
+  group: seimyaku-pwa-production
   cancel-in-progress: false
 
 jobs:
   verify:
-    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.target_commitish == 'main')
+    if: >-
+      github.repository == 'masaopuyo2/seimyaku_remake' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && !github.event.release.prerelease && github.event.release.target_commitish == 'main') ||
+       (github.event_name == 'repository_dispatch' && github.event.client_payload.commit == github.sha && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     permissions:
-      contents: write # Draft listings require push access. No repository writes.
+      contents: write
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
     steps:
-      - name: Download the draft or published PWA
+      - name: Download release
         env:
           GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           api="repos/$GITHUB_REPOSITORY/releases"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ "$MODE" == check-draft ]]; then
             gh api "$api?per_page=100" > releases.json
             jq -e '[.[] | select(.draft and any(.assets[]; .name | endswith("_PWA.zip")))] |
-              if length == 1 then .[0] else error("Expected exactly one draft with a _PWA.zip attachment") end' releases.json > release.json
+              if length == 1 then .[0] else error("Expected one draft PWA") end' releases.json > release.json
           else
-            jq '.release' "$GITHUB_EVENT_PATH" > release.json
-            test "$(gh api "$api/latest" --jq .id)" = "$(jq .id release.json)"
+            gh api "$api/latest" > release.json
+            jq -e '(.draft == false) and (.prerelease == false) and (.target_commitish == "main") and (.tag_name | test("^v[0-9]+([.][0-9]+)*$"))' release.json >/dev/null
+            if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+              test "$(jq .release.id "$GITHUB_EVENT_PATH")" = "$(jq .id release.json)"
+            fi
           fi
-          id=$(jq -er '[.assets[] | select(.state=="uploaded" and (.name | endswith("_PWA.zip")))] |
-            if length == 1 then .[0].id else error("Expected one uploaded PWA ZIP") end' release.json)
+          id=$(jq -er 'if (.assets|length)==1 and .assets[0].state=="uploaded" then .assets[0].id else error("Attach only the PWA ZIP") end' release.json)
           [[ "$id" =~ ^[0-9]+$ ]]
           gh api "$api/assets/$id" -H 'Accept: application/octet-stream' > game.zip
-      - name: Check release integrity without running game code
+      - id: validate
+        name: Check release integrity without running game code
         run: |
           python3 - <<'PY'
           import hashlib, json, os, pathlib, re, stat, zipfile
@@ -52,6 +75,8 @@ jobs:
           sha = hashlib.sha256(P('game.zip').read_bytes()).hexdigest()
           if asset.get('digest'):
               check(asset['digest'] == 'sha256:'+sha, 'ZIP digest mismatch')
+          if version == 'R42-1':
+              check(sha == '1dbbe1aabee8c4ea44a920ee15f97f3ac6d78479e00a2da3bd788b237bc463d8', 'Wrong R42-1 package')
           root = P('site')
           root.mkdir()
           with zipfile.ZipFile('game.zip') as z:
@@ -62,6 +87,7 @@ jobs:
                   check(all(p and not p.startswith('.') and chr(92) not in p for p in parts), 'Unsafe path')
                   check(not stat.S_ISLNK(i.external_attr >> 16), 'Symlink')
                   check(parts[0] in ('assets','css','js','pwa') or n in ('index.html','sw.js','manifest.webmanifest'), 'Unexpected root')
+                  check(i.file_size < 100*1024**2, 'File too large for Git')
                   if i.is_dir():
                       continue
                   out = root/n
@@ -83,14 +109,69 @@ jobs:
               check(hashlib.sha256(data).hexdigest()==expected, 'Content mismatch: '+path)
           result = f'PASS {version} / {len(rows)} files checked / SHA256 {sha}'
           print(result)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+              print('version='+version, file=out)
+              print('sha='+sha, file=out)
           P(os.environ['GITHUB_STEP_SUMMARY']).write_text(result+'\n')
           PY
+      - uses: actions/checkout@v6
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'publish-latest'
+        with:
+          ref: main
+          path: source
+          fetch-depth: 0
+      - name: Synchronize only game files and start a new main run
+        if: github.event_name == 'release' || inputs.mode == 'publish-latest'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP_SHA: ${{ steps.validate.outputs.sha }}
+          VERSION: ${{ steps.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag=$(jq -r .tag_name release.json)
+          cd source
+          paths=(assets css js pwa index.html manifest.webmanifest sw.js)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .id)" = "$(jq .id ../release.json)"
+          git merge-base --is-ancestor "refs/tags/$tag" HEAD
+          git config core.autocrlf false
+          for p in "${paths[@]}"; do
+            test ! -L "$p"
+          done
+          if ! git diff --quiet "refs/tags/$tag" HEAD -- "${paths[@]}"; then
+            for p in "${paths[@]}"; do
+              diff -qr "../site/$p" "$p" || { echo "Game files changed since tag. Stopping."; exit 1; }
+            done
+          fi
+          git rm -rq --ignore-unmatch -- "${paths[@]}"
+          cp -R ../site/. .
+          git add -- "${paths[@]}"
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Publish $VERSION from $tag"
+            git push origin HEAD:refs/heads/main
+          fi
+          commit=$(git rev-parse HEAD)
+          jq -n --arg commit "$commit" --arg sha "$ZIP_SHA" '{event_type:"seimyaku-deploy-main",client_payload:{commit:$commit,sha:$sha}}' |
+            gh api -X POST "repos/$GITHUB_REPOSITORY/dispatches" --input -
+          echo "Requested seimyaku-deploy-main for $commit. Check the second run." >> "$GITHUB_STEP_SUMMARY"
+      - name: Confirm main matches the verified release
+        if: github.event_name == 'repository_dispatch'
+        env:
+          ZIP_SHA: ${{ steps.validate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(jq -r .client_payload.sha "$GITHUB_EVENT_PATH")" = "$ZIP_SHA"
+          test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
+          for p in assets css js pwa index.html manifest.webmanifest sw.js; do
+            diff -qr "site/$p" "source/$p"
+          done
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'release'
+        if: github.event_name == 'repository_dispatch'
         with:
           path: site
   deploy:
-    if: github.event_name == 'release'
+    if: github.event_name == 'repository_dispatch'
     needs: verify
     permissions:
       pages: write
@@ -102,3 +183,19 @@ jobs:
     steps:
       - id: publish
         uses: actions/deploy-pages@v4
+      - name: Confirm public title
+        timeout-minutes: 12
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          PAGE: ${{ steps.publish.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          for i in {1..30}; do
+            if curl -fsSL --max-time 10 -H 'Cache-Control: no-cache' "$PAGE" -o live.html && grep -Fq " $VERSION</title>" live.html; then
+              echo "Live title confirmed: $VERSION" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 12
+          done
+          echo "::error::Pages deployed but live title not confirmed"
+          exit 1
