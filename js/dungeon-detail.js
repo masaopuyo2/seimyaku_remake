@@ -23,6 +23,7 @@ window.DungeonDetail = (() => {
     for (const [label,value] of items) {
       if (value == null || value === '') continue;
       const item = node('div');
+      if(label==='使用した断片')item.style.gridColumn='1 / -1';
       item.append(node('dt',label),node('dd',value));
       list.append(item);
     }

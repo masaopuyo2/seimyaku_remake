@@ -74,7 +74,7 @@ window.FragmentUI = (() => {
         section:intro?'煌めく断片と森の断片で開く練習用の星脈。最奥のヌシを討伐すると自分の断片で探索先を作れるようになる。':''});
     }
 
-    const {saved,pieces:fragmentOptions}=ChartDesk.open(story,{go,home,commit,routeDetails,enterButton,picked,createPage,stone,tuning:()=>tuning});
+    const {saved,departures,pieces:fragmentOptions}=ChartDesk.open(story,{go,home,commit,routeDetails,enterButton,picked,createPage,stone,tuning:()=>tuning});
     function tuningOptions(){
       const body=page();
       const list=node('div',null,'fr-option-list');
@@ -188,8 +188,11 @@ window.FragmentUI = (() => {
       const tasks=node('div',null,'fr-desk-actions');
       if(Fragments.tutorialDone(story)){
         const count=Fragments.stock(story).length;
-        const create=deskButton('断片を組み合わせる','所持 '+count+'個・生成に2個必要',createPage,'primary fr-button fr-desk-button');
+        const create=deskButton('断片を組み合わせる','所持 '+count+'個・生成に2個必要',createPage);
         create.dataset.fragmentNew='';
+        const depart=deskButton('出発','生成済みの星脈 '+routes.length+'か所から選ぶ　未踏破 '+routes.filter(r=>!r.claimed).length+'か所',departures,'primary fr-button fr-desk-button');
+        depart.dataset.fragmentDepartures='';
+        tasks.append(depart);
         const recent=routes.find(r=>Retune.recent(story,r.id)===0);
         if(recent)tasks.append(deskButton('前回　'+Fragments.chartNumber(recent)+' '+Fragments.displayName(recent),'詳細を確認する',()=>routeDetails(recent,home)));
         tasks.append(create,deskButton('未使用の断片を整理','保護・破棄',()=>fragmentOptions(2)));
@@ -206,9 +209,9 @@ window.FragmentUI = (() => {
         first.dataset.fragmentTutorial='';
         tasks.append(first);
       }
-      const routesButton=deskButton(Retune.canRetune(story)?'生成済みの星脈・再調律':'生成済みの星脈',routes.length+'か所　未踏破 '+routes.filter(r=>!r.claimed).length+'　結晶 '+Retune.balance(story)+'個',()=>saved());
+      const routesButton=deskButton('星脈の管理・再調律','強化・分解　結晶 '+Retune.balance(story)+'個',()=>saved());
       routesButton.dataset.fragmentSaved='';
-      tasks.append(routesButton);
+      if(Fragments.tutorialDone(story)&&Retune.canRetune(story))tasks.append(routesButton);
       if(typeof eggs==='function'){
         const walking=story.eggs?.walking?.length ?? 0;
         const waiting=story.eggs?.waiting?.length ?? 0;

@@ -51,7 +51,7 @@ window.ChartDesk=(()=>{
  const toggle=(set,key)=>set.has(key)?set.delete(key):set.add(key);
  function open(s,{go,home,commit,routeDetails,enterButton,picked,createPage,stone,tuning}){
   if(!session.has(s))session.set(s,{filters:[{},{},{}],st:{}});
-  const {st,filters}=session.get(s);
+  const {filters}=session.get(s);
   const batch=new Set(),trash=new Set();
   const scroll=()=>document.getElementById('dialogBody');
   let working=false;
@@ -96,7 +96,11 @@ window.ChartDesk=(()=>{
    page.append(el('strong',title(r)),el('small','地形・出現種・元の初回報酬はそのまま。分解時は元の級で換算。'),el('div','使える結晶　'+max+'個まで'),input,choice([[1,'1個'],[10,'10個',max<10],[max,'最大']],0,x=>{input.value=x;preview()}),info,send);
    preview();go('fragment-upgrade','星脈を強化',page,saved)
   }
-  function saved(){
+  function saved(){showRoutes(false)}
+  function departures(){showRoutes(true)}
+  function showRoutes(travel){
+   const state=session.get(s),st=travel?(state.travel??={}):state.st;
+   const refresh=travel?departures:saved;
    const page=box(),form=el('div',null,'r-filters'),list=box(),tools=line();
    const routes=(s.fragments?.routes||[]).filter(r=>!T.gone(s,r.id));
    const known=Observation.entries(s).filter(a=>a.owned||BattleData.SPECIES[a.id].rank!==9);
@@ -135,9 +139,9 @@ window.ChartDesk=(()=>{
    more.append(el('small','初回報酬のいずれか'),outcomes,el('small','検索に素材を追加'),types);
    const detail=box();detail.append(form,fold('初回報酬・素材',more,!!active.length),monster,choice([['','両方'],['actual','遭遇実績'],['regular','通常候補']],st.mode||'',change('mode')));
    const panel=fold('絞り込み・魔物から探す',detail,st.expanded);panel.ontoggle=()=>st.expanded=panel.open;
-   tools.classList.add('r-batch');if(!T.canRetune(s))page.append(el('small','表クリア後に星脈の強化と分解ができます。','r-note'));
+   tools.classList.add('r-batch');if(!travel&&!T.canRetune(s))page.append(el('small','表クリア後に星脈の強化と分解ができます。','r-note'));
    page.append(query,panel,tools,list);
-   const reset=()=>{Object.keys(st).forEach(k=>delete st[k]);saved()};
+   const reset=()=>{Object.keys(st).forEach(k=>delete st[k]);refresh()};
    const back=()=>{batch.clear();home()};
    const enter=()=>{st.y=scroll().scrollTop};
    function draw(){
@@ -155,14 +159,14 @@ window.ChartDesk=(()=>{
     if(/^\d+$/.test(norm(st.q))){
       const exact=data.findIndex(x=>F.chartIndex(x)===Number(norm(st.q)));if(exact>0)data.unshift(data.splice(exact,1)[0])
     }
-    tools.replaceChildren(el('strong','結晶 '+T.balance(s)+'個'),button('条件を全解除',reset));
+    tools.replaceChildren(el('strong',travel?'出発先 '+data.length+'か所':'結晶 '+T.balance(s)+'個'),button('条件を全解除',reset));
     if(batch.size)tools.append(button('選択解除',()=>{batch.clear();draw()}),button(batch.size+'件の分解へ',remove,gold));
     list.replaceChildren(nav(st,data.length,draw));
     if(!data.length)list.append(el('small','該当なし。条件を一つずつ外すか、全解除してください。'),button('検索語を消す',()=>{query.value='';change('q')('')}),button('魔物を外す',()=>{monster.value='';change('mon')('')}));
     for(const r of data.slice(st.page*10,st.page*10+10)){
      const id=r.id,card=el('section',null,'r-panel'),head=line(),keys=line(),tools=line(),fav=F.isFavorite(s,id);
      const star=button(fav?'♥ 登録中':'♡ 登録',()=>{
-       enter();write(d=>F.toggleFavorite(d,id),saved)
+       enter();write(d=>F.toggleFavorite(d,id),refresh)
      });star.disabled=batch.has(id);
      head.append(el('strong',title(r)),star);
      const count=F.entryCount(s,id);
@@ -174,10 +178,10 @@ window.ChartDesk=(()=>{
       const {actual,regular}=findKnown(r);
       card.append(el('small','遭遇実績　'+(actual.join('、')||'なし')+'\n通常候補　'+(regular.join('、')||'なし'),'r-note'))
      }
-     const detail=button('詳細',()=>{enter();routeDetails(r,saved)}),start=enterButton(r,'出発','r-btn r-gold');
+     const detail=button('詳細',()=>{enter();routeDetails(r,refresh)}),start=enterButton(r,'出発','r-btn r-gold');
      const why=start.disabled;start.disabled||=batch.has(id);detail.disabled=batch.has(id);
-     if(why)card.append(el('small','預かり所で出撃する仲間を選ぼう。','r-warn'));
-     if(!r.tutorial&&T.canRetune(s)){
+     if(travel&&why)card.append(el('small','預かり所で出撃する仲間を選ぼう。','r-warn'));
+     if(!travel&&!r.tutorial&&T.canRetune(s)){
       const quote=T.quote(s,id,1),sum=T.refund(s,[id]);
       const plus=button(quote?.before>=T.config.cap?'上限':'強化',()=>{enter();enhance(id)});
       plus.disabled=!quote?.max||batch.has(id);
@@ -185,10 +189,10 @@ window.ChartDesk=(()=>{
       mark.disabled=!sum;mark.setAttribute('aria-pressed',String(batch.has(id)));
       keys.append(plus,mark);
      }
-     keys.prepend(detail);keys.append(start);card.append(keys);list.append(card);
+     keys.prepend(detail);if(travel)keys.append(start);card.append(keys);list.append(card);
     }
    }
-   draw();go('fragment-list','生成済みの星脈',page,back);scroll().scrollTop=st.y||0;
+   draw();go('fragment-list',travel?'出発先を選ぶ':'星脈の管理・再調律',page,back);scroll().scrollTop=st.y||0;
    scroll().addEventListener('scroll',function remember(){if(page.isConnected)st.y=this.scrollTop;else this.removeEventListener('scroll',remember)})
   }
   function pieces(index){
@@ -256,7 +260,7 @@ window.ChartDesk=(()=>{
    }
    draw();go('fragment-pick',cleaning?'未使用の断片を整理':(index+1)+'個目の断片',page,back);scroll().scrollTop=filter.y||0
   }
-  return {saved,pieces}
+  return {saved,departures,pieces}
  }
  return {matches,tunings,open,compare}
 })();
