@@ -537,6 +537,12 @@ window.TownFacilities = (() => {
       const team=Companions.activeParty(story),active=team.some(row=>row.uid===mon.uid);
       message(body,notice);
       body.append(ranchDetailIdentity(mon,member,active));
+      if(!readOnly&&ui.rename){
+        const rename=button(mon.nickname?'名前を変える':'名前をつける',null,()=>{
+          if(liveRanchPanel(body)&&isHere())ui.rename(mon,()=>ranchDetail(mon,returnFocus,tab,'','#ranchRename'));
+        });
+        rename.id='ranchRename';rename.classList.add('jr-rename');body.append(rename);
+      }
       if(tab==='overview')body.append(Journal.artOptions(story,{
         uid:mon.uid,readOnly,save,
         canCommit:()=>liveRanchPanel(body) && story.roster.includes(mon) && canCommit?.()!==false,

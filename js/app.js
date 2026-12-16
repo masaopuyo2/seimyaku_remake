@@ -342,7 +342,7 @@
     TownFacilities.open(kind,owner,{
       show:(id,title,body,buttons,goBack)=>sheet(id,title,readOnly?'装備':'灯台街ルノ',[body],buttons,goBack),
       image:starterImage, save:persist, canCommit:()=>!readOnly&&isHere()&&!staleDisk(campaignKey),
-      isHere,uid,back,readOnly
+      isHere,uid,back,readOnly,rename:editNickname
     });
   }
   function performApproach() {
@@ -713,8 +713,8 @@
     });
   }
   // Publish only after the existing revision-checked IndexedDB transaction succeeds.
-  async function commitTown(owner,change,whole=false){
-    if(owner!==story||!modal.open||!isPlaying()||mine||battle||saveAction||saveBlocked||!vault)return false;
+  async function commitTown(owner,change,whole=false,renameUid=null){
+    if(owner!==story||!modal.open||!isPlaying()||(mine&&renameUid===null)||battle||saveAction||saveBlocked||!vault)return false;
     const panel=modal.dataset.panel;
     saveAction=true;modal.inert=true;
     try{
@@ -724,11 +724,16 @@
       if(!ok)return false;
       if(whole)Story.pruneArt(draft);
       tickPlay();
-      const value={version:2,world:game.snapshot(),story:draft,mine:null,battle:null};
+      const value={version:2,world:game.snapshot(),story:draft,mine,battle:null};
       const raw=JSON.stringify(value),data=validateCampaign(raw);
       if(!data || !nonRegressing(value)|| !sameData(draft.masterNotes,data.story.masterNotes))throw Error(CampaignVault.corrupt);
       const entry=await vault.save(raw,data,head,playMs,legacyTime);
-      if(whole){
+      if(renameUid!==null){
+        const mon=owner.roster.find(m=>m.uid===renameUid);
+        const savedName=draft.roster.find(m=>m.uid===renameUid).nickname;
+        if(savedName)mon.nickname=savedName;
+        else delete mon.nickname;
+      }else if(whole){
         Object.assign(story,draft);
         if(!draft.artPins)delete story.artPins;
         MonsterArt.use(story);
@@ -1930,6 +1935,10 @@
   function difficultyName() { return story ? Story.getDifficulty(story.difficultyId).name : '探索試作'; }
 
   const shortcutSites=[
+    {id:'lord',name:'星灯城・謁見の間',room:'throne',icon:'pin',at:[9,5]},
+    {id:'tavernHost',name:'酒場・三日月亭',room:'tavern',icon:'pin',at:[9,4]},
+    {id:'trainingHall',name:'修練場',room:'trainingCourt',icon:'arena',at:[7,8]},
+    {id:'record',name:'観測帖・正面広間',room:'hall',icon:'pin',at:[3,11]},
     {id:'arena',name:'格闘場',room:'arenaInterior',icon:'arena'},
     {id:'armory',name:'武器屋',room:'shops',icon:'equipment'},
     {id:'shop',name:'道具屋',room:'shops',icon:'items'},
@@ -1941,13 +1950,17 @@
   ];
   function canUseTownShortcuts() {
     return isPlaying() && game.area==='town' && Boolean(game.room) &&
-      story?.flags.audienceComplete && !loading && !battle && !cinematic && !current();
+      story?.flags.audienceComplete && !loading && !battle && !cinematic && !current() &&
+      !game.script && !['intro','gate','court','audience','offer','trail'].includes(story.mira?.stage);
   }
   function shortcutPosition(site) {
     const room=game.floor.rooms.find(r=>r.key===site.room);
     const counter=room?.interactions.find(point=>point.id===site.id && point.mode==='face');
-    if(!counter)return null;
-    const player={x:counter.x,y:counter.y+1,dir:'up'};
+    if(!room||(!site.at&&!counter))return null;
+    const [x,y]=site.at??[counter.x,counter.y+1];
+    const player={x,y,dir:'up'};
+    const probe=Object.assign(Object.create(game),{roomId:room.id,player,motion:null});
+    if(probe.interaction()?.id!==site.id)return null;
     if(!game.isWalkable(room,player.x,player.y) || room.interactions.some(point=>
       point.mode==='step' && point.x===player.x && point.y===player.y))return null;
     return {roomId:room.id,player};
@@ -2104,6 +2117,15 @@
         tactics.append(textNode('strong','作戦を変える'),textNode('span','現在　'+member.tactic.name));
         tactics.onclick=()=>openPartyTactics(selected.uid);
         body.push(tactics);
+        if(!battle){
+          const nameButton=textNode('button',selected.nickname?'名前を変える':'名前をつける','jr-rename');
+          nameButton.type='button';nameButton.id='partyRename';
+          nameButton.onclick=()=>{
+            if(nameButton.isConnected&&story===owner&&Companions.activeParty(owner).includes(selected))
+              editNickname(selected,()=>openJournal('party',selected.uid));
+          };
+          body.push(nameButton);
+        }
       }
       const owner=story;
       body.push(party ? Journal.party(member,starterImage,!town,owner,{
@@ -2114,6 +2136,74 @@
     sheet(route,party?'仲間':'装備',party?'COMPANION':'EQUIPMENT',body,[backButton(back)],back);
     const first=el('dialogBody').querySelector('[data-member-uid]:not(:disabled)');
     if(first)first.focus({preventScroll:true});
+  }
+  function fitNickname(){
+    if(!modal.open||modal.dataset.panel!=='nickname')return;
+    const v=window.visualViewport,h=v?.height||innerHeight;
+    modal.classList.toggle('nick-compact',h<440);
+    modal.style.setProperty('--nick-room',Math.floor(h-8)+'px');
+    modal.style.setProperty('--nick-top',Math.round((v?.offsetTop||0)+Math.max(4,(h-modal.offsetHeight)/2))+'px');
+    if(document.activeElement===el('nicknameInput'))el('nicknameInput').scrollIntoView({block:'nearest'});
+  }
+  window.visualViewport?.addEventListener('resize',fitNickname);
+  window.visualViewport?.addEventListener('scroll',fitNickname);
+  function editNickname(mon,back){
+    const owner=story,uid=mon.uid,previous=mon.nickname,kind=mon.species;
+    const live=()=>story===owner&&isPlaying()&&!battle&&owner.roster.find(m=>m.uid===uid)===mon&&
+      mon.species===kind&&mon.nickname===previous;
+    if(!live()||!modal.open||!['party','town-ranch-detail'].includes(modal.dataset.panel))return;
+    const title=previous?'名前を変える':'名前をつける',species=BattleData.SPECIES[kind].name;
+    const form=textNode('div','','jr-nickname');
+    const label=textNode('label','愛称（1〜10文字）');
+    const input=textNode('textarea',''),status=textNode('small','');
+    input.id='nicknameInput';label.htmlFor=input.id;input.rows=1;input.value=previous||'';
+    input.autocomplete='off';input.spellcheck=false;input.enterKeyHint='done';
+    status.setAttribute('role','status');
+    form.append(textNode('strong',species+'　No. '+uid),textNode('span','現在の愛称　'+(previous||'なし')),label,input,status);
+    const split=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ja',{granularity:'grapheme'}):null;
+    let composing=false,pending=false;
+    function validate(){
+      const name=input.value.trim(),n=split?[...split.segment(name)].length:Array.from(name).length;
+      const error=/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(input.value)?'改行や制御文字は使えません':
+        !name.replace(/[\p{Cf}\p{Z}\p{M}]/gu,'')?'愛称を入力してください':n>10?'10文字以内で入力してください':'';
+      status.textContent=error||n+' / 10文字';
+      input.setAttribute('aria-invalid',String(!!error));
+      el('nicknameOK').disabled=!!error||pending||composing;
+      return error?null:name;
+    }
+    async function apply(reset){
+      if(composing||pending||!form.isConnected||!canCommitJournal('nickname'))return;
+      const name=reset?'':validate();
+      if(name===null)return;
+      if(!live()){status.textContent='仲間の情報が変わりました。選び直してください。';return;}
+      if(name===(previous||''))return back();
+      pending=true;
+      const ok=await commitTown(owner,draft=>{
+        const target=draft.roster.find(m=>m.uid===uid);
+        if(!live()||!form.isConnected||!target||target.species!==kind||target.nickname!==previous)return false;
+        if(name)target.nickname=name;else delete target.nickname;
+        return true;
+      },false,uid);
+      pending=false;
+      if(!form.isConnected||owner!==story)return;
+      if(ok)back();else status.textContent='保存できませんでした。冒険の記録を確認してください。';
+    }
+    input.oninput=validate;
+    input.addEventListener('compositionstart',()=>{composing=true;validate();});
+    input.addEventListener('compositionend',()=>{composing=false;validate();});
+    input.onkeydown=e=>{
+      e.stopPropagation();
+      if(e.isComposing||composing||e.keyCode===229)return;
+      if(e.key==='Enter'){e.preventDefault();if(!e.repeat)apply(false);}
+      if(e.key==='Escape'){e.preventDefault();if(!pending)back();}
+    };
+    sheet('nickname',title,'COMPANION',[form],[
+      {id:'nicknameOK',label:'決定',primary:true,stay:true,run:()=>apply(false)},
+      {id:'nicknameReset',label:'元の名前に戻す',stay:true,run:()=>apply(true)},
+      {id:'nicknameCancel',label:'キャンセル',stay:true,run:back}
+    ],back);
+    el('nicknameReset').disabled=!previous;
+    validate();fitNickname();input.focus();input.select();
   }
   function openPartyTactics(uid) {
     const owner=story;
@@ -2700,7 +2790,7 @@
       raw=JSON.stringify(draft);
       // Validate the round trip before replace() can move the previous campaign.
       const checked=validateCampaign(raw)?.story;
-      if(RecipeDiscovery.saveFormat(draft)!==15 || checked?.mira?.stage!=='intro' ||
+      if(RecipeDiscovery.saveFormat(draft)!==16 || checked?.mira?.stage!=='intro' ||
          checked.mira.skip!==false || checked.dialogue?.scene!=='opening' || checked.dialogue.page!==0)
         throw Error('incomplete opening');
     } catch(error) {

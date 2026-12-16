@@ -339,3 +339,5 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-aff-weak{color:#ffdb88;background:#604527}
 .bf-aff-resist{color:#ace2ff;background:#23445c}
 .bf-aff-neutral{color:var(--bf-muted)}
+
+.bf-reserved .bf-repeat-meat{width:100%;color:var(--bf-gold);white-space:normal;overflow-wrap:anywhere}

@@ -176,6 +176,7 @@
     const sizeLabel=member.size+'サイズ'+(member.size==='X'?' ・ '+member.slots+'枠':'');
     tags.append(tag('span','jr-rank',member.rank+'ランク'),tag('span','',sizeLabel));
     const family=tag('p','jr-family',member.family+'　·　'+member.element+'属性');
+    if(member.name!==member.speciesName)family.prepend('種族 '+member.speciesName+'　');
     wrap.append(tags,tag('h3','jr-name',member.name),family);
     if(member.awakened){StarOrb.mark(wrap.querySelector('h3'));wrap.append(tag('span','orb-frame','星昇覚醒済'))}
     head.append(wrap);

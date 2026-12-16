@@ -307,6 +307,7 @@ window.BattleUI = (() => {
     trayHead.append(trayTitle,close);tray.append(trayHead,trayBody);
     box.prepend(head);box.append(panel,tray);root.append(box);host.replaceChildren(root);document.body.classList.add('bf-active');
 
+    let lastMeat=null;
     let view='home',notice='',drawer='',busy=false,auto=false,dead=false,finished=false;
     let orders={},source=null,choice=null,groupIndex=0,roundSkip=false,plan='party';
     const wild=battle.kind==='wild' && !battle.dungeonEvent && !battle.shadowChart && !battle.campaignPhase;
@@ -582,7 +583,18 @@ window.BattleUI = (() => {
       };
       panel.append(tabs,filters,list);updateItemTab(itemTab);
     }
+    function canRepeatMeat(){
+      return lastMeat && view==='home' && !busy && !dead && !auto && plan==='party' &&
+        !battle.outcome && !battle.pendingItem && core.previewItem(story,battle,lastMeat).ok;
+    }
     function reservationLine(){
+      if(canRepeatMeat()){
+        const row=node('div','bf-reserved');
+        const label='もう一度　'+BattleData.ITEMS[lastMeat.id].name+' → '+formationName(battle,unit(lastMeat.target));
+        row.append(button('repeat-meat',label,'','bf-repeat-meat'));
+        panel.insertBefore(row,panel.querySelector('.bf-basics,.bf-commands,.bf-options'));
+        return;
+      }
       const item=battle.pendingItem;if(!item)return;
       const def=window.BattleData.ITEMS[item.id];
       const row=node('div','bf-reserved'),label=node('span','bf-reserved-copy');
@@ -1007,6 +1019,7 @@ window.BattleUI = (() => {
           const response=await send(locked);
           const event=response?.ok&&response.events?.find(e=>e.type==='item'&&e.kind==='meat');
           if(event&&!dead){
+            lastMeat={id:preview.id,target:event.target};
             note(event.fullBelly ? formationName(battle,unit(event.target))+'はお腹がいっぱいになった！' :
               formationName(battle,unit(event.target))+'が'+window.BattleData.ITEMS[preview.id].name+'を受け取った。');
             badge=showMeatChance(event);shownAt=performance.now();
@@ -1303,6 +1316,10 @@ window.BattleUI = (() => {
         case 'orders':autoStop();plan='party';groupIndex=0;view='actions';renderDeck();break;
         case 'tactics':autoStop();plan='party';view='tactics';renderDeck();break;
         case 'order-ai':ordered(null,null);break;
+        case 'repeat-meat':
+          if(canRepeatMeat())changeItem({type:'item',...lastMeat});
+          else renderDeck();
+          break;
         case 'cancel-item':changeItem({type:'cancel-item'});break;
         case 'change-item':
         case 'items':{

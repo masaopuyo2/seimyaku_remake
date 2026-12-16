@@ -428,3 +428,9 @@ dialog[open]:has(.br-guide-page) {
 #modal:is([data-panel="breed"],[data-panel="breed-parent-picker"],[data-panel="breed-confirm"]) #dialogBody { scrollbar-gutter:stable;padding-inline-end:5px; }
 .br-workshop .br-candidate[aria-pressed="true"] strong { padding-right:9px; }
 .br-picker-card,.br-workshop .br-candidate { scroll-margin-top:115px; }
+
+.br-clue-tools:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin:4px 0 10px}
+.br-clue-tools input,.jr-nickname textarea{width:100%;min-width:0;min-height:42px;font:inherit;font-size:16px;border:1px solid #7a967e;border-radius:4px;background:#10272e;color:#fff5de;padding:8px 10px;box-sizing:border-box;user-select:text;touch-action:manipulation}
+.br-clue-tools input::placeholder{color:#b9cbc7}
+.br-guide-page .br-guide-tab[data-guide-clues]{grid-column:span 2}
+.br-guide-tabs,.br-guide-results,.br-guide-pager,.br-guide-page{min-width:0;max-width:100%;box-sizing:border-box}

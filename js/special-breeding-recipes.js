@@ -11,7 +11,37 @@ window.SpecialBreedingRecipes = (() => {
     Number.isSafeInteger(member.lv) && member.lv>=1 && member.lv<=99 &&
     Number.isSafeInteger(member.species);
 
-  function completedRecipes(story) {
+  // Translate knowledge only. Actual parent snapshots and the live recipe table stay separate.
+  const legacy=new Map(), directions=new Map(), archived=new Map(), oldHints=new Set();
+  const hint=(a,b)=>'h'+(a*10000+b);
+  for(const [old,b,c,next] of [[1032,528,1072,1066],[804,1049,1075,1206],[805,1038,1079,544],[805,1046,1081,1206],[807,1034,1085,1068],[804,1051,1089,1205],[848,1221,1107,1083]]){
+    legacy.set(key(old,b,c),{id:key(next,b,c),old,next});
+    directions.set(hint(old,b),hint(next,b));directions.set(hint(b,old),hint(b,next));
+  }
+  for(const [a,b,c] of [[545,540,848],[810,1032,849],[781,533,850]]){
+    archived.set(key(a,b,c),Object.freeze([a,b,c]));
+    oldHints.add(hint(a,b));oldHints.add(hint(b,a));
+  }
+  const archive=id=>archived.get(id);
+  const oldHint=k=>oldHints.has(k);
+  function migrate(raw,party){
+    const data={...raw},known=new Set();
+    if(Array.isArray(raw.discoveredSpecialRecipes))for(const id of raw.discoveredSpecialRecipes){
+      if(typeof id!=='string'||!/^([1-9]\d{0,3}:){2}[1-9]\d{0,3}$/.test(id))continue;
+      const k=key(...id.split(':').map(Number));
+      known.add(legacy.get(k)?.id??k);
+    }
+    // A previously crafted pair grants knowledge, never a fabricated completion.
+    for(const id of completedRecipes(party,true))if(legacy.has(id))known.add(legacy.get(id).id);
+    data.discoveredSpecialRecipes=[...known];
+    if(Array.isArray(raw.recipeClues))data.recipeClues=raw.recipeClues.map(k=>directions.get(k)??k);
+    if(Array.isArray(raw.masterNotes))data.masterNotes=raw.masterNotes.map(note=>{
+      const change=legacy.get(note?.id);
+      return change?{...note,id:change.id,anchor:note.anchor===change.old?change.next:note.anchor}:note;
+    });
+    return data;
+  }
+  function completedRecipes(story,includeLegacy=false) {
     const completed = new Set();
     for(const record of asArray(story?.breedingHistory)) {
       if(record?.special!==true || !Array.isArray(record.parents) || record.parents.length!==2)continue;
@@ -21,7 +51,7 @@ window.SpecialBreedingRecipes = (() => {
          first.uid===second.uid || first.uid>=child.uid || second.uid>=child.uid ||
          (Number.isSafeInteger(story.nextUid) && child.uid>=story.nextUid))continue;
       const recipe=key(first.species,second.species,child.species);
-      if(canonical.has(recipe))completed.add(recipe);
+      if(canonical.has(recipe)||(includeLegacy&&legacy.has(recipe)))completed.add(recipe);
     }
     return completed;
   }
@@ -102,5 +132,5 @@ window.SpecialBreedingRecipes = (() => {
     return [...available.values()];
   }
 
-  return Object.freeze({rows,completedRecipes});
+  return Object.freeze({rows,completedRecipes,migrate,archive,oldHint});
 })();

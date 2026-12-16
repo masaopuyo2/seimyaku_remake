@@ -22,6 +22,7 @@
   }
 
   function allowedSpecies(battle, species, story) {
+    if ([848,849,850].includes(species)) return false;
     const def = SPECIES[species];
     const eventKind = battle.dungeonEvent?.kind;
     if (eventKind==='elite' || eventKind==='den') {

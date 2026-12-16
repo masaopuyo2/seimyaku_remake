@@ -49,13 +49,13 @@ window.MasterNotes=(()=>{
    }
    return text;
   }
-  const [x,y,c]=recipeMap.get(id),mate=M[x===a?y:x];
+  const [x,y,c]=(recipeMap.get(id)??SpecialBreedingRecipes.archive(id)),mate=M[x===a?y:x];
   let text='「'+M[a].name+'」の相方は、'+ELEMENTS[mate.element].name+'属性の'+mate.family+'、'+SIZES[mate.size]+'サイズ。';
   if(v===7){
    const innate=M[a].traits.map(id=>TRAITS[id]).find(t=>t?.desc);
    if(innate)text+=' 片親の特性「'+innate.name+'」　'+innate.desc;
   }
-  return text+(row.done?'　'+M[x].name+' × '+M[y].name+' → '+M[c].name:'');
+  return (SpecialBreedingRecipes.archive(id)?'【旧記録・現在は配合不可】':'')+text+(row.done?'　'+M[x].name+' × '+M[y].name+' → '+M[c].name:'');
  }
  function offer(s,v){
    if(!sellers[v]||v===8&&s.arenaWins<6)return null;
@@ -107,7 +107,7 @@ window.MasterNotes=(()=>{
      if(i>19||n<1||n>DungeonRoutes.forSource(i)?.engine.floorLimit()||!M[m])continue;
     }else if(v===2||v===5){if(techniques.get(id)?.vendor!==v)continue}
     else if(v===3||v===4){if(!id.startsWith('r'+v)||id.length!==3||!describe(row))continue}
-    else{const r=recipeMap.get(id);if(!r||category(r[2])!==v||!r.slice(0,2).includes(anchor))continue}
+    else{const r=(recipeMap.get(id)??SpecialBreedingRecipes.archive(id));if(!r||category(r[2])!==v||!r.slice(0,2).includes(anchor))continue}
     seen.add(id);out.push({vendor:v,id,anchor:Number.isInteger(anchor)?anchor:0,done,version:1});
    }
    return out

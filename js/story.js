@@ -882,6 +882,7 @@ window.CampaignStory = (() => {
     if(cap!==undefined && (!Number.isSafeInteger(cap) || cap<50 || cap>999 || (cap!==999 && cap%5!==0)))return null;
     const owned = Companions.restoreParty(raw);
     if (!owned) return null;
+    if(window.SpecialBreedingRecipes)raw=SpecialBreedingRecipes.migrate(raw,owned);
     const fragments = window.Fragments ? Fragments.restore(raw) : {};
     const eggs = window.Eggs ? Eggs.restore(raw,owned) : {};
     if (!fragments || !eggs) return null;

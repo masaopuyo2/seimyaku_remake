@@ -40,13 +40,13 @@ window.RecipeDiscovery=(()=>{
     if(Array.isArray(raw.discoveredSpecialRecipes))for(const s of raw.discoveredSpecialRecipes){
       if(typeof s!=='string'||s.length>14||!/^([1-9]\d{0,3}:){2}[1-9]\d{0,3}$/.test(s))continue;
       const k=key(...s.split(':').map(Number));
-      if(book.has(k))found.add(k);
+      if(book.has(k)||SpecialBreedingRecipes.archive(k))found.add(k);
     }
     return found.size?{discoveredSpecialRecipes:[...found]}:{};
   }
   // Earlier readers drop unknown recipe keys and clues during normalization.
   // Protect every new campaign write, including manual saves and JSON exports.
-  const saveFormat=save=>save?.story ? 15 : 1;
+  const saveFormat=save=>save?.story ? 16 : 1;
   const needsProtection=save=>saveFormat(save)>1;
   function pool(story,source,cap=9,ids=null){
     const available=ids?[...ids].flatMap(id=>byChild.get(id)??[]):[...book.keys()];

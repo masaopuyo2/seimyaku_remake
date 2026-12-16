@@ -187,7 +187,7 @@ window.EggPresentation = (() => {
         progress.max=def.steps;progress.value=row.steps;
         progress.setAttribute('aria-label',def.name+'の孵化までの進み具合');
         text.append(element('strong','',def.name+(row.count>1?' ×'+row.count:'')),
-          progress,element('small','','あと '+steps(def.steps-row.steps)+'歩'));
+          progress,element('small','','あと '+steps(def.steps-row.steps)));
         card.append(icon(row.type),text);list.append(card);
       }
       body.append(list);
