@@ -23,9 +23,14 @@
 
   function allowedSpecies(battle, species, story) {
     const def = SPECIES[species];
-    if(battle.dungeonEvent?.kind==='elite')return def?.rank===star && Retune.stars.includes(species) &&
-      battle.enemies?.some(x=>x.species===species) &&
-      DungeonEventCombat.validBattle(battle.dungeonEvent,battle,undefined,story);
+    const eventKind = battle.dungeonEvent?.kind;
+    if (eventKind==='elite' || eventKind==='den') {
+      const eligible = (def?.rank===RANKS.indexOf('SS') && Retune.support.includes(species)) ||
+        (eventKind==='elite' && def?.rank===star && Retune.stars.includes(species));
+      return eligible &&
+        battle.enemies?.some(x=>x.species===species) &&
+        DungeonEventCombat.validBattle(battle.dungeonEvent,battle,undefined,story);
+    }
     if (!def || def.rank>=star || def.size===xSize) return false;
     const fragment=window.FragmentDungeon?.forBattleId(story,battle.dungeonId);
     if(fragment)return battle.kind==='wild' && (!battle.dungeonEvent || battle.dungeonEvent.kind==='nest') &&
@@ -165,7 +170,11 @@
   function settle(story, battle, random) {
     if (battle.outcome !== 'win' || battle.scoutSettled) return;
     battle.scoutSettled = true;
-    const candidates = battle.enemies.filter(enemy => !eligibilityError(story, battle, enemy));
+    // In special encounters only fed SS may join. Keep ordinary wild rolls unchanged.
+    const special = Retune.special(battle.dungeonEvent?.kind);
+    const candidates = battle.enemies.filter(enemy =>
+      (!special || SPECIES[enemy.species]?.rank!==RANKS.indexOf('SS') || battle.feed?.[enemy.key]>0) &&
+      !eligibilityError(story, battle, enemy));
     if (!candidates.length) return;
     const rateOf = enemy => battle.feedRates?.[enemy.key] ?? scoutRate(story, battle, enemy, 0);
     const target = candidates.find(enemy => enemy.key === battle.preferred) ||
