@@ -4404,7 +4404,7 @@ window.LiveSkillFX=(()=>{
     }catch(error){console.warn('固有技の効果音を省略しました。',error);return passive;}
   }
   function play(field,e,opts,{running,prepare,atlases,settle}){
-    const mode=opts.reduced?'light':opts.short||e.actionIndex>1?'short':'full';
+    const mode=opts.reduced ? 'light' : 'full';
     const c=FX06.byId(e.skill,{mode}),speed=Math.min(6,Math.max(.25,Number(opts.speed)||1));
     const canvas=document.createElement('canvas');
     canvas.width=272;canvas.height=208;canvas.className='bf-effect-canvas';

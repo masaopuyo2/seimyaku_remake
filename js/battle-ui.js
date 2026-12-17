@@ -1128,7 +1128,7 @@ window.BattleUI = (() => {
           anim=new AbortController();
           try{
             formation.layout();
-            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:1,reduced,short:auto||plan==='auto',onResult,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup});
+            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:1,reduced,onResult,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup});
           }catch(error){if(!anim?.signal.aborted)console.warn('戦闘演出を終了しました。',error);}
           finally{anim=null;}
         }
