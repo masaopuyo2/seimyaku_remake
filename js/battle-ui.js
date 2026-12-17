@@ -37,7 +37,7 @@ window.BattleUI = (() => {
     if(a.kind==='revive')return '戦闘不能の味方1体';
     return (a.targetSide==='ally'?'味方':'敵')+(a.all?'全体':'1体');
   }
-  const effectList=unit=>Object.entries(unit.effects||{}).filter(([,n])=>Number(n)>0).map(([k])=>statusNames[k]||k);
+  const effectList=unit=>Object.entries(unit.effects||{}).filter(([,n])=>Number(n)>0).map(([k])=>statusNames[k]||k).concat(unit.fruit?['金の実 '+unit.fruit.hp]:[]);
   const getDefinition=u=>window.BattleData?.SPECIES?.[u.species]||{};
   function formationName(battle,unit){
     const matches=battle.enemies.filter(enemy=>enemy.name===unit.name);
@@ -372,16 +372,19 @@ window.BattleUI = (() => {
       const v=views.get(key);if(!v||!text||roundSkip)return;
       const n=node('b','bf-float bf-float-'+tone,text);
       if(hitIndex)n.dataset.hitIndex=hitIndex;
-      const signature=skill==='signature826'||skill==='signature834';
-      if(skill==='item'||(signature&&field.querySelector('canvas[data-signature]'))){
+      const signature=!!field.querySelector('canvas[data-fx06]');
+      if(skill==='item'||signature){
         // The illustrated foreground can cover a whole portrait. Keep its one
         // original damage readout on the field, just above the painted layer.
         const bounds=field.getBoundingClientRect();
         const target=v.fig.getBoundingClientRect();
         n.classList.add(skill==='item'?'bf-item-float':'bf-signature-float');field.append(n);
         const half=n.offsetWidth/2+3;
-        n.style.left=Math.max(half,Math.min(bounds.width-half,target.left+target.width/2-bounds.left))+'px';
-        n.style.top=Math.max(20,target.top+target.height*.10-bounds.top)+'px';
+        const step=Number(hitIndex)||1;
+        const dx=hitIndex?(step%2?-1:1)*Math.min(16,target.width*.21):0;
+        const dy=tone==='mp'||tone==='shield'||tone==='extra'?32:(step-1)%4*17;
+        n.style.left=Math.max(half,Math.min(bounds.width-half,target.left+target.width/2-bounds.left+dx))+'px';
+        n.style.top=Math.max(20,Math.min(bounds.height-24,target.top+target.height*.1-bounds.top+dy))+'px';
       }else v.fx.append(n);
       setTimeout(()=>n.remove(),820);
     }
@@ -400,12 +403,17 @@ window.BattleUI = (() => {
           else if(!e.blocked&&e.success!==false&&statusNames[flag])u.effects[flag]=Math.max(1,u.effects[flag]||0);
         }
         if(e.effects&&typeof e.effects==='object')u.effects={...e.effects};
+        if(e.type==='fruit')u.fruit={hp:e.amount};
+        if(e.type==='absorb'||e.type==='expire'||e.type==='faint')delete u.fruit;
         if(e.type==='faint')u.hp=0;
         paintUnit(u);
       }
       if(e.type==='damage'&&!e.pursuit)floatText(key,(e.critical?'会心 ':e.affinity==='weak'?'弱点 ':e.affinity==='resist'?'耐性 ':'')+'−'+Math.abs(e.amount??0),'damage',e.skill,e.hitIndex);
-      if(e.type==='heal')floatText(key,(e.revived?'復活　+':'+')+Math.abs(e.amount??0),e.revived?'revive':'heal');
-      if(e.type==='mp'&&e.amount)floatText(key,'MP '+(e.amount>0?'+':'−')+Math.abs(e.amount),'mp');
+      if(e.type==='fruit')floatText(key,'金の実 '+e.amount,'shield',e.skill);
+      if(e.type==='absorb')floatText(key,'吸収 '+e.amount,'shield',e.skill);
+      if(e.type==='damage'&&e.pursuit&&window.LiveSkillFX?.has(e.skill))floatText(key,(e.echo||'余震')+' −'+e.amount,'extra',e.skill);
+      if(e.type==='heal')floatText(key,(e.revived?'復活　+':'+')+Math.abs(e.amount??0),e.revived?'revive':e.fxType==='extra'?'extra':'heal',e.skill);
+      if(e.type==='mp'&&e.amount)floatText(key,'MP '+(e.amount>0?'+':'−')+Math.abs(e.amount),'mp',e.skill);
       if(e.type==='miss')floatText(key,'回避','miss',e.skill,e.hitIndex);
       if(e.type==='item'&&e.kind==='blast'&&fxAllowed())floatText(key,'−'+Math.abs(e.amount),'damage','item');
       if(e.type==='item'&&e.kind!=='meat'&&e.kind!=='blast'&&fxAllowed()){
@@ -769,6 +777,11 @@ window.BattleUI = (() => {
     function renderDeck(){
       if(dead)return;
       if(panel.contains(document.activeElement))queueMicrotask(()=>{if(document.activeElement===document.body)focusCommand();});
+      // Preserve the stage rectangle while the commands are replaced by playback.
+      if(busy&&!panel.style.minHeight&&panel.clientHeight){
+        panel.style.minHeight='min('+panel.getBoundingClientRect().height+'px,42dvh)';
+        panel.style.justifyContent='center';
+      }else if(!busy){panel.style.minHeight='';panel.style.justifyContent='';}
       panel.replaceChildren();setTargets();
       if(busy){
         deckHead('行動中',auto?'連続オート':'');
@@ -1090,10 +1103,12 @@ window.BattleUI = (() => {
           else if(!roundSkip&&e.blocked)note((unit(e.target)?.name||'仲間')+'は'+(statusNames[e.status]||'状態異常')+'で動けない。');
           continue;
         }
+        const enhanced=window.LiveSkillFX?.has(e.skill);
         const outcomes=[];
         while(index<events.length&&events[index].type!=='action'){
           const next=events[index];
-          if(next.type==='amaterasu-phase'||next.actor!==e.actor||next.skill!==e.skill||next.blocked)break;
+          const sameCast=enhanced && next.opportunity===e.opportunity && next.actionIndex===e.actionIndex;
+          if(next.type==='amaterasu-phase'||(!sameCast&&next.actor!==e.actor)||(next.skill!==e.skill&&!(sameCast&&next.skill==='thorn'))||next.blocked)break;
           outcomes.push(next);index++;
         }
         const actor=unit(e.actor),action=window.BattleData?.ACTIONS?.[e.skill],namedSkill=action?.name;
@@ -1101,9 +1116,10 @@ window.BattleUI = (() => {
         const count=e.actionCount>1?'　'+e.actionIndex+' / '+e.actionCount+'回行動':'';
         if(!roundSkip)note((namedSkill?(actor?.name?actor.name+'の':'')+namedSkill:e.text||'')+count);
         applyEvent(e);
-        let applied=0;
+        const applied=new Set();
+        const onResult=i=>{if(!dead&&!applied.has(i)){applied.add(i);applyEvent(outcomes[i]);}};
         const second=outcomes.findIndex(o=>o.hitIndex===2);
-        const applyUntil=end=>{while(applied<end&&!dead)applyEvent(outcomes[applied++]);};
+        const applyUntil=end=>{for(let i=0;i<end;i++)onResult(i);};
         const impact=()=>applyUntil(second<0?outcomes.length:second);
         const followup=()=>applyUntil(outcomes.length);
         if(flash&&!roundSkip&&window.BattleFX?.play){
@@ -1112,11 +1128,11 @@ window.BattleUI = (() => {
           anim=new AbortController();
           try{
             formation.layout();
-            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:1,reduced,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup});
+            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:1,reduced,short:auto||plan==='auto',onResult,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup});
           }catch(error){if(!anim?.signal.aborted)console.warn('戦闘演出を終了しました。',error);}
           finally{anim=null;}
         }
-        if(!flash&&!roundSkip){
+        if(!flash&&!roundSkip&&!enhanced){
           window.HealingSound?.play(window.HealingSound.kind({kind:action?.kind,action,all:action?.all},outcomes,{legacyCleanse}));
         }
         followup();
@@ -1204,7 +1220,7 @@ window.BattleUI = (() => {
       const item=battle.pendingItem?{...battle.pendingItem}:null;
       const locked={...command,turn:battle.turn,item};
       cancelAutoTimer();clearTimeout(bannerTimer);
-      busy=true;roundSkip=false;notice='';note('');renderDeck();
+      busy=true;roundSkip=false;notice='';renderDeck();note('');
       try{
         const preview=item&&core.previewItem(story,battle,item);
         if(item&&!preview.ok){autoStop();notice=preview.reason;return;}

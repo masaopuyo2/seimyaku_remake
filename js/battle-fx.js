@@ -469,6 +469,9 @@ window.BattleFX = (() => {
     const settle=()=>{impact();followup();};
     if(!field?.isConnected||opts.signal?.aborted||document.hidden){settle();return Promise.resolve();}
     const key=event.skill||event.id||'hit',actor=opts.actor||event.actor||{};
+    if(event.type==='action' && window.LiveSkillFX?.has(key)){
+      return LiveSkillFX.play(field,event,opts,{running,prepare,atlases,settle});
+    }
     const isMeat=event.type==='item'&&event.kind==='meat';
     const itemKind=isMeat?'meat':event.type==='item'&&Object.hasOwn(medicine,event.kind)?event.kind:null;
     const desc=isMeat?feedingTime:itemKind?{duration:medicine[itemKind].duration,impact:.64}:

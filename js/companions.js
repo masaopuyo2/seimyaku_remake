@@ -81,13 +81,16 @@
     element: elements[def.element].name, description: def.desc,
   })));
 
+  const maxLevel=caps.at(-1)[1];
+  const canAllocate=s=>safeInt(s?.nextUid,1) && Number.isSafeInteger(s.nextUid+1);
+  const safeStats=stats=>statKeys.every(key=>safeInt(stats?.[key],1));
   function newMonster(uid, id, lv = 1, plus = 0) {
-    if (speciesSlots(id) === null || !safeInt(uid) || !safeInt(lv, 1, 99) || !safeInt(plus)) return null;
+    if (speciesSlots(id) === null || !safeInt(uid) || !safeInt(lv, 1, maxLevel) || !safeInt(plus)) return null;
     const def = species[id];
     const mon = {
       uid, species: def.id, lv, plus, xp: 0, sp: 4, birth: null, swap: null,
       parents: [], origin: null, weapon: null, tactic: def.tactic,
-      skills: [...new Set(def.skills)].map((skillId, index) => ({ id: skillId, points: index ? 0 : 3 })),
+      skills: [...new Set(uid>0 ? BattleData.Signatures.startingSchools(id,def.skills) : def.skills)].map((skillId, index) => ({ id: skillId, points: index ? 0 : 3 })),
     };
     if (uid > 0) {
       mon.favorite = false;
@@ -105,7 +108,7 @@
   function newRecruit(uid, id, lv=1) {
     const mon = newMonster(uid,id,lv);
     if (!mon) return null;
-    mon.skills = BattleData.R7.roster[id].map((id, i) => ({id, points:i===0 ? 3 : 0}));
+    mon.skills = BattleData.Signatures.startingSchools(id).map((id, i) => ({id, points:i===0 ? 3 : 0}));
     mon.sp = cumulativeSP(mon);
     const stats = battleStats(mon);
     mon.hp = stats.hp; mon.mp = stats.mp;
@@ -259,8 +262,11 @@
   }
   function gainXP(mon, amount) {
     if (!safeInt(amount) || !mon) return 0;
+    const target=mon;
+    mon={...target};
     const oldLevel = mon.lv, old = battleStats(mon), cap = levelCap(mon);
-    mon.xp += amount;
+    if(!safeStats(old) || !safeInt(cap,1,maxLevel))return 0;
+    mon.xp += Math.min(amount,Number.MAX_SAFE_INTEGER-mon.xp);
     while (mon.lv < cap && mon.xp >= xpRequired(mon)) {
       mon.xp -= xpRequired(mon);
       const previousLevel = mon.lv;
@@ -271,9 +277,11 @@
     if (mon.lv !== oldLevel) {
       if (mon.uid > 0 && mon.plus > 0) mon.plusGrowthFrom ??= oldLevel;
       const after = battleStats(mon);
-      mon.hp = Math.min(after.hp, mon.hp + after.hp - old.hp);
-      mon.mp = Math.min(after.mp, mon.mp + after.mp - old.mp);
+      if(!safeStats(after))return 0;
+      mon.hp = Math.min(after.hp, mon.hp + (after.hp - old.hp));
+      mon.mp = Math.min(after.mp, mon.mp + (after.mp - old.mp));
     }
+    Object.assign(target,mon);
     return mon.lv - oldLevel;
   }
 
@@ -282,6 +290,7 @@
     const skill = mon?.skills.find(row => row.id === skillId);
     if (!skill || !safeInt(amount, 1) || mon.sp < amount || amount > skillTrees[skillId].max - skill.points) return false;
     const before = battleStats(mon);
+    if(!safeStats(battleStats({...mon,skills:mon.skills.map(row=>row===skill?{...row,points:row.points+amount}:row)})))return false;
     skill.points += amount;
     mon.sp -= amount;
     if (mon.hp > 0) {
@@ -292,6 +301,19 @@
     return true;
   }
 
+  // Explicit opt-in only. Opening a prior save never changes the roster.
+  function availableSignature(mon) {
+    const id=BattleData.Signatures.natives[mon?.species];
+    return id && !mon.skills.some(s=>s.id===id) && !mon.reserveSkills?.some(s=>s.id===id) ? id : null;
+  }
+  function addSignature(story,uid) {
+    const mon=story?.roster.find(m=>m.uid===uid),id=availableSignature(mon);
+    if(!mon || !id)return false;
+    const full=mon.skills.length>=skillCapacity(species[mon.species].size);
+    const dest=full?(mon.reserveSkills??=[]):mon.skills;
+    dest.push({id,points:0});
+    return full?'reserve':'active';
+  }
   function swapReserveSkill(story, uid, activeId, reserveId) {
     const mon = story?.roster.find(member => member.uid === uid);
     if (!mon || !Array.isArray(mon.reserveSkills) || activeId === reserveId) return false;
@@ -300,6 +322,10 @@
     if (ai < 0 || ri < 0) return false;
     [mon.skills[ai], mon.reserveSkills[ri]] = [mon.reserveSkills[ri], mon.skills[ai]];
     const stats = battleStats(mon);
+    if(!safeStats(stats)){
+      [mon.skills[ai], mon.reserveSkills[ri]] = [mon.reserveSkills[ri], mon.skills[ai]];
+      return false;
+    }
     // Changing schools is free; cycling HP/MP passives must not refill either gauge.
     mon.hp = Math.min(mon.hp, stats.hp);
     mon.mp = Math.min(mon.mp, stats.mp);
@@ -358,7 +384,7 @@
     moves.push(moveView('guard', '基本行動'));
     return {
       ...(mon.awakened?{awakened:true}:{}),
-      uid: mon.uid, speciesId: def.id, name: mon.nickname || def.name, speciesName: def.name,
+      availableSignature:availableSignature(mon), uid: mon.uid, speciesId: def.id, name: mon.nickname || def.name, speciesName: def.name,
       description: def.desc, rank: ranks[def.rank], family: def.family, size: sizeNames[def.size],
       slots: speciesSlots(def.id), element: elements[def.element].name, elementId: def.element, level: mon.lv, levelCap: cap,
       plus: mon.plus, xp: mon.xp, xpRequired: required, xpRemaining: mon.lv < cap ? Math.max(0, required - mon.xp) : 0,
@@ -398,7 +424,7 @@
     }
   }
   function grant(story, id) {
-    if (story.starterId !== null || story.roster.some(mon => mon.origin === 'audience')) return false;
+    if (!canAllocate(story) || story.starterId !== null || story.roster.some(mon => mon.origin === 'audience')) return false;
     const mon = newStarter(id, story.nextUid);
     if (!mon) return false;
     const bag = { ...story.bag };
@@ -424,7 +450,7 @@
   }
 
   function rescue(story) {
-    if (!story?.starterId || story.roster.length) return null;
+    if (!story?.starterId || story.roster.length || !canAllocate(story)) return null;
     const mon = newMonster(story.nextUid, 4, 1);
     mon.origin = 'lighthouse';
     story.nextUid++;
@@ -441,6 +467,7 @@
     if (mon.awakened!==undefined && !StarOrb.valid(mon)) return false;
     if ((mon.favorite !== undefined && typeof mon.favorite !== 'boolean') ||
         (mon.breedProtected !== undefined && typeof mon.breedProtected !== 'boolean')) return false;
+    if (mon.caughtLevel!==undefined && !safeInt(mon.caughtLevel,1,maxLevel))return false;
     if (!safeInt(mon.plus) || !safeInt(mon.lv, 1, levelCap(mon)) || !safeInt(mon.xp) || !safeInt(mon.sp)) return false;
     if (mon.spGrowthVersion !== undefined && mon.spGrowthVersion !== spGrowthVersion) return false;
     if (mon.plusGrowthFrom !== undefined && (mon.plus === 0 || !safeInt(mon.plusGrowthFrom, 1, mon.lv - 1))) return false;
@@ -455,7 +482,7 @@
     const sixStats = list => Array.isArray(list) && list.length === 6 && list.every(value => safeInt(value));
     if ((mon.birth != null && !sixStats(mon.birth)) || (mon.seedStats != null && !sixStats(mon.seedStats))) return false;
     const stats = battleStats(mon);
-    return safeInt(mon.hp, 0, stats.hp) && safeInt(mon.mp, 0, stats.mp) &&
+    return safeStats(stats) && safeInt(mon.hp, 0, stats.hp) && safeInt(mon.mp, 0, stats.mp) &&
       Array.isArray(mon.parents) && mon.parents.every(uid => safeInt(uid, 1)) && (mon.weapon === null || Object.hasOwn(weapons, mon.weapon));
   }
   function restoreSkillTransfer(transfer, record) {
@@ -463,7 +490,8 @@
     // History is immutable even after the child is consumed. Match the
     // recorded rules of its birth instead of re-deriving them on load.
     const version=transfer?.version, id=record.child.species;
-    const schools = version===1 ? species[id].skills : version===2 ? BattleData.R7.roster[id] : null;
+    const schools = version===1 ? species[id].skills : version===2 ? BattleData.R7.roster[id] :
+      version===3 && BattleData.Signatures.natives[id] ? BattleData.Signatures.startingSchools(id) : null;
     if (!schools || !native || native.id !== schools[0] ||
         !safeInt(native.minimum, 0, skillTrees[native.id].max) ||
         !Array.isArray(transfer.from) || transfer.from.length !== 2) return null;
@@ -587,7 +615,7 @@
       owned: [...owned], observed: [...new Set([...validIds(story.observed), ...owned])] };
   }
 
-  window.Companions = Object.freeze({ CAPACITY, slotCost, speciesSlots, skillCapacity, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
+  window.Companions = Object.freeze({ CAPACITY, maxLevel, canAllocate, safeStats, slotCost, speciesSlots, skillCapacity, addSignature, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
     bindPartyLocation, canArrangeParty,
     starters, starterBag: supply, preview, details, members, inventory,
     emptyParty, restoreParty, observe, grant, newMonster, newRecruit, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,

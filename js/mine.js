@@ -165,7 +165,7 @@
     if(g.area!=='mine' || !run || g.script || g.motion || g.paused) return null;
     const pos=[g.floorNumber,g.roomId,g.player.x,g.player.y].join('/');
     if(run.lastStep===pos)return null;
-    run.lastStep=pos;run.steps++;
+    run.lastStep=pos;if(run.steps<Number.MAX_SAFE_INTEGER)run.steps++;
     if(consumePurification(run) || g.room.tiles[g.player.y][g.player.x]==='>' || atGuardian(g))return null;
     // Every eligible settled step uses one independent encounter roll.
     if(random(run)>=RATE) return null;
@@ -195,7 +195,7 @@
         freeSlots-=Companions.speciesSlots(species);
       }
     }
-    run.fights++;
+    if(run.fights<Number.MAX_SAFE_INTEGER)run.fights++;
     return {kind:'wild',name:'野生の魔物',floorNumber:g.floorNumber,enemies,seed:Math.floor(random(run)*4294967296)};
   }
   function boss(run,g,story) {

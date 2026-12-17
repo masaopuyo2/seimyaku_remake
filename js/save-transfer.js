@@ -41,12 +41,80 @@
     if (!Array.isArray(raw?.allies) || !ownsBattleParty(story,raw.allies)) return null;
     return BattleCore.restore(raw,story);
   }
-  function normalizeCampaign(value) {
+  // Import and on-device saves must never silently discard a real egg or a
+  // companion. Keep the actual migration in Story.restore, then check its result.
+  function lossOnRestore(before,after){
+    for(const key of ['walking','waiting']){
+      const source=before?.eggs?.[key];
+      if(source!=null && (!Array.isArray(source) || source.length!==(after.eggs?.[key]?.length??0)))
+        return '卵の数が読み込み前後で変わるため、取り込みを中止しました。';
+    }
+    if(Array.isArray(before?.roster) && (before.roster.length!==after.roster.length ||
+       before.roster.some((m,i)=>m.uid!==after.roster[i].uid || m.species!==after.roster[i].species)))
+      return '仲間の記録を維持できません。';
+    return '';
+  }
+
+  // Old stacked fragments become individual pieces. Estimate the conversion
+  // before allocating, even when normalizing a recovery record. This budget is
+  // per temporary conversion, not an inventory limit for the game.
+  function legacySize(data){
+    if(data?.version!==1 || !record(data.stock))return 0;
+    let total=0;
+    for(const n of Object.values(data.stock)){
+      if(!Number.isSafeInteger(n) || n<1 || !Number.isSafeInteger(total+n))return Infinity;
+      total+=n;
+    }
+    return total*128;
+  }
+  const migrationBudget=64*1024*1024;
+  function beforeRestore(value){
+    if(legacySize(value?.story?.fragments)>migrationBudget)
+      return '旧版の断片を一度に展開できません。元ファイルを保管し、別の復元候補を確認してください。';
+    return '';
+  }
+  // Uncertain legacy histories are reported separately from structural errors.
+  // Reuse game rules; never reconstruct old parents from today's recipe list.
+  function review(value){
+    const s=value.story, issues=new Set();
+    if(s.roster.length>TownEconomy.capacity(s))issues.add('預かり枠を超える仲間');
+    if(s.roster.length && !s.party.length && s.difficultyId!=='iron')issues.add('出撃メンバーが未設定');
+    if(Object.entries(s.bag).some(([id,n])=>BattleData.ITEMS[id]?.kind!=='key' && n>TownEconomy.MAX_ITEMS))
+      issues.add('現在の所持上限を超える道具');
+    if(s.orbState?.held && !s.arenaWins && !s.reverseCleared)issues.add('受取待ち報酬の履歴');
+    const used=new Map();
+    for(const m of s.roster){
+      if(m.weapon)used.set(m.weapon,(used.get(m.weapon)||0)+1);
+      const rules=Breeding.SP_RULES;
+      const budget=Companions.cumulativeSP(m)+rules.freeCap+rules.unselectedCap;
+      if(m.sp>budget)issues.add('現在の成長・継承分を超える未使用SP');
+      if(m.caughtLevel!=null && (m.origin!=='scout'||m.caughtLevel>m.lv))issues.add('加入時レベルの履歴');
+    }
+    for(const [id,n] of used)if((s.weapons[id]??0)<n)issues.add('所持数より多い武器の装備');
+    if(value.battle && !value.battle.outcome){
+      for(const unit of value.battle.allies){
+        const mon=s.roster.find(m=>m.uid===unit.uid);
+        if(!mon)continue; // iron-mode loss
+        const stats=Companions.battleStats(mon);
+        const perks=Companions.perksOf(mon),traits=Companions.traitsOf(mon);
+        if(unit.lv!==mon.lv||Object.keys(stats).some(k=>stats[k]!==unit.stats[k]) ||
+           unit.traits.length!==traits.length || unit.traits.some((v,i)=>traits[i]!==v) ||
+           unit.perks.length!==perks.size || unit.perks.some(id=>!perks.has(id)))
+          issues.add('中断中の戦闘と仲間の能力・特性の差');
+      }
+    }
+    return [...issues];
+  }
+  function normalizeCampaign(value,report=null) {
     if (!record(value) || value.version !== 2) return null;
     const area = value.world?.area;
     if (!['town','mine'].includes(area)) return null;
+    const sizeIssue=beforeRestore(value);
+    if(sizeIssue){if(report)report(sizeIssue);return null;}
     const story = Story.restore(copy(value.story ?? null));
     if (!story) return null;
+    const loss=lossOnRestore(value.story,story);
+    if(loss){if(report)report(loss);return null;}
     // Only migrate a pre-R41 campaign, before validating the 5/6 phase checkpoint.
     if(value.story.royalRevision===undefined){
       value=copy(value);
@@ -115,7 +183,7 @@
     catch {throw Error('JSON形式のセーブファイルを選んでください。');}
     if (!record(data)) throw Error('星脈2のセーブ形式を確認してください。');
     if (Object.hasOwn(data,'format')) {
-      if (data.format !== format || ![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
+      if (data.format !== format || ![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
       const records=data.records;
       if(!record(records) || Object.keys(records).some(id=>!Object.hasOwn(keys,id)))throw Error('この形式のセーブ枠を読み込めません。');
       const main=Object.fromEntries(Object.entries(records).filter(([id])=>id==='campaign'||id==='manualCampaign'));
@@ -129,5 +197,5 @@
     }
     throw Error(Object.hasOwn(data,'story')?'未対応の本編セーブ形式です。':'このJSONには本編セーブが含まれていません。');
   }
-  window.SaveTransfer = Object.freeze({keys,journalKey,validWorld,normalizeCampaign,restoreBattle,pack,parse});
+  window.SaveTransfer = Object.freeze({keys,journalKey,validWorld,normalizeCampaign,restoreBattle,pack,parse,review,legacySize});
 })();

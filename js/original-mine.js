@@ -121,13 +121,13 @@ window.OriginalMine = (() => {
       const position = [game.floorNumber,game.roomId,game.player.x,game.player.y].join('/');
       if (run.lastStep===position) return null;
       run.lastStep = position;
-      run.steps++;
+      if(run.steps<Number.MAX_SAFE_INTEGER)run.steps++;
       if (Mine.consumePurification(run) || game.room.tiles[game.player.y][game.player.x]==='>' || atGuardian(game)) return null;
       const random = ()=>BattleCore.randomDraw(run);
       if (random()>=RATE) return null;
       const enemies=encounterEnemies(run,story,contentFloor(game.floorNumber,game.lootLayout ?? Mine.LEGACY_LAYOUT),random);
       if (!enemies.length) return null;
-      run.fights++;
+      if(run.fights<Number.MAX_SAFE_INTEGER)run.fights++;
       return {kind:'wild',name:WILD_NAME,dungeonId:definition.id,floorNumber:game.floorNumber,enemies,
         seed:Math.floor(random()*UINT_RANGE)};
     }

@@ -593,7 +593,7 @@ window.CampaignDungeons = (() => {
       const {x,y}=game.player, position=[game.floorNumber,game.roomId,x,y].join('/');
       if(run.lastStep===position)return null;
       run.lastStep=position;
-      run.steps++;
+      if(run.steps<Number.MAX_SAFE_INTEGER)run.steps++;
       if(Mine.consumePurification(run) || game.room.tiles[y][x]==='>' || entryGate(game) ||
           atMineMark(game,'campaignMemory'))return null;
       const random=()=>BattleCore.randomDraw(run);
@@ -607,7 +607,7 @@ window.CampaignDungeons = (() => {
       const enemies=EnemyFormation.build(wildPool(game.floorNumber),random,{rankWeights,element:vista.element})
         .map(species=>({species,lv:clamp(lv+Math.floor(random()*3)-1,1,99),scale:1.03}));
       if(!enemies.length)return null;
-      run.fights++;
+      if(run.fights<Number.MAX_SAFE_INTEGER)run.fights++;
       return {kind:'wild',name:wildName,dungeonId:sourceId,floorNumber:game.floorNumber,enemies,
         seed:Math.floor(random(run)*4294967296)};
     }

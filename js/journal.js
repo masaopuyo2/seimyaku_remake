@@ -284,7 +284,7 @@
     return skills;
   }
 
-  function skillDetail(member,imageFor,spendSP,swapSchool,story) {
+  function skillDetail(member,imageFor,spendSP,swapSchool,story,addSignature) {
     const node=page('jr-skill-detail');
     node.dataset.skillMember=member.uid;
     const identity=header(member,imageFor);
@@ -293,7 +293,19 @@
     balance.dataset.available=String(member.sp>0);
     balance.append(tag('span','','未使用SP'),tag('strong','jr-sp',member.sp+' SP'));
     balance.setAttribute('aria-live','polite');
-    node.append(identity,balance,skillSchools(member,{showAll:true,allocate:spendSP&&allocate,story}));
+    node.append(identity,balance);
+    if(member.availableSignature&&addSignature){
+      const full=member.skills.length>=member.skillCapacity;
+      const tree=BattleData.SKILLS[member.availableSignature];
+      const offer=section('この仲間の固有スキル');
+      const add=tag('button','jr-row-button',tree.name+'を'+(full?'保留に':'')+'追加');
+      add.type='button';add.id='addNativeSchool';
+      add.onclick=()=>{if(add.isConnected)addSignature();};
+      offer.append(tag('p','jr-description','0 SPから始まります。今の系統とSPはそのままです。'+
+        (full?'枠がいっぱいです。追加後に「保留系統」で入れ替えられます。':'')),add);
+      node.append(offer);
+    }
+    node.append(skillSchools(member,{showAll:true,allocate:spendSP&&allocate,story}));
     const reserve=member.reserveSkills || [];
     if(reserve.length && swapSchool){
       const box=section('保留系統');

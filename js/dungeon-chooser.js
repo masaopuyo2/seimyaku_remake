@@ -301,7 +301,7 @@ window.ObservationRoutes = (() => {
       const {x,y}=game.player, position=[game.floorNumber,game.roomId,x,y].join('/');
       if(run.lastStep===position)return null;
       run.lastStep=position;
-      run.steps++;
+      if(run.steps<Number.MAX_SAFE_INTEGER)run.steps++;
       if(Mine.consumePurification(run) || game.room.tiles[y]?.[x]==='>' || atGuardian(game))return null;
       const random=()=>BattleCore.randomDraw(run);
       if(random()>=Mine.RATE)return null;
@@ -312,7 +312,7 @@ window.ObservationRoutes = (() => {
         scale:.94+balanceId*.003,statMultipliers:{hp:OriginalRoutesData.enemyHpScale[definition.unlock]}
       }));
       if(!enemies.length)return null;
-      run.fights++;
+      if(run.fights<Number.MAX_SAFE_INTEGER)run.fights++;
       return {kind:'wild',name:wildName,dungeonId:sourceId,floorNumber:game.floorNumber,enemies,
         seed:Math.floor(random()*uintRange)};
     }

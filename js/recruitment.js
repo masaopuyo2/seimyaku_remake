@@ -47,6 +47,7 @@
   function eligibilityError(story, battle, enemy) {
     if (!enemy || !battle.enemies.includes(enemy)) return '対象の魔物を選び直してください。';
     if (!allowedSpecies(battle,enemy.species,story)) return 'この魔物は勧誘できません。';
+    if (!Companions.canAllocate(story))return '新しい仲間の番号を確保できません。';
     if (story.roster.length >= (story.cap ?? defaultRosterCap)) return '仲間の預かり枠がいっぱいです。';
     return '';
   }

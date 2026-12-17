@@ -199,13 +199,13 @@ window.FragmentDungeon = (() => {
       const position=[game.floorNumber,game.roomId,x,y].join('/');
       if(run.lastStep===position)return null;
       run.lastStep=position;
-      run.steps++;
+      if(run.steps<Number.MAX_SAFE_INTEGER)run.steps++;
       if(Mine.consumePurification(run) || game.floorNumber===record.floors ||
           game.room.tiles[y][x]==='>' || entryGate(game))return null;
       const random=()=>BattleCore.randomDraw(run);
       if(random()>=Mine.RATE)return null;
       const encounter=wildEncounter(game.floorNumber,random,run.expeditionSeed!==undefined);
-      if(encounter)run.fights++;
+      if(encounter)if(run.fights<Number.MAX_SAFE_INTEGER)run.fights++;
       return encounter;
     }
 

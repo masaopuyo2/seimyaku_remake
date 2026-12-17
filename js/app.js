@@ -27,13 +27,15 @@
   const atFinalFloor = (g,route) => route && g.floorNumber === route.engine.floorLimit(g.lootLayout);
   function read(key) { try {return JSON.parse(localStorage.getItem(key));} catch {return null;} }
   let vault, legacy, head, protectedManual, campaign=null, saveReady=false, saveAction=false;
-  let saveBlocked='', pendingSave=null, saveTask=null;
+  let saveBlocked='', pendingSave=null, saveTask=null, readOnly=false;
+  const rescueNotice='保護コピーを作成できないため、読み取り専用です。引き継ぎから記録を書き出せます。';
+  const readFailure='保存領域を読み取れません。記録を消さず、端末の設定を確認して開き直してください。';
   let playMs=0, legacyTime=false, playTick=null, saveChannel=null;
   const sameData=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-  function validateCampaign(raw) {
+  function validateCampaign(raw,report=null) {
     const value=JSON.parse(raw);
     if(value?.version!==2) return null;
-    const data=SaveTransfer.normalizeCampaign(value);
+    const data=SaveTransfer.normalizeCampaign(value,report);
     if(!data)return null;
     if((value.story.royalWon && !data.story.royalWon) ||
        (value.story.legacyFinalOpen && !data.story.legacyFinalOpen) ||
@@ -75,29 +77,97 @@
     playTick=story && !document.hidden && (isPlaying() || screen==='battleScreen')?now:null;
   }
   function saved(entry) {
-    head=entry;goodStorage=true;el('saveWarning').hidden=true;
+    head=entry;
+    if(saveBlocked)return;
+    goodStorage=true;el('saveWarning').hidden=true;
     autoTimes.set('town',entry.time);el('saveStatus').textContent='オートセーブ';
-    saveChannel?.postMessage(entry.rev);
+    try{saveChannel?.postMessage(entry.rev);}catch{}
+  }
+  // A write finishing does not imply that the newest queued snapshot was committed.
+  function saveState(){
+    if(saveBlocked===CampaignVault.stale)return 'conflict';
+    if(saveBlocked)return 'invalid';
+    if(!goodStorage || pendingSave || saveTask)return 'failed';
+    return 'committed';
   }
   function flushSave() {
     if(saveTask)return saveTask;
-    if(!pendingSave)return Promise.resolve();
+    if(!pendingSave || saveBlocked)return Promise.resolve(saveState()==='committed'?'unchanged':saveState());
     saveTask=(async()=>{
       while(pendingSave && !saveBlocked){
-        const {raw,data,elapsed}=pendingSave;pendingSave=null;
+        const job=pendingSave;
+        pendingSave=null;
         try {
           const begun=performance.now();diag.note('save-start');
-          const entry=await vault.save(raw,data,head,elapsed,legacyTime);
-          campaign=JSON.parse(raw);saved(entry);diag.note('save-end',performance.now()-begun);
+          const entry=await vault.save(job.raw,job.data,head,job.elapsed,legacyTime);
+          campaign=JSON.parse(job.raw);saved(entry);diag.note('save-end',performance.now()-begun);
         } catch(error){
           diag.fault('save-error',error,10);
-          const locked=error.message===CampaignVault.stale || error.message===CampaignVault.incompatible;
-          saveWarning(locked?error.message:CampaignVault.storageError,locked);
+          const message=saveMessage(error);
+          if(!saveBlocked)saveWarning(message,message!==CampaignVault.storageError);
           break;
         }
       }
-    })().finally(()=>{saveTask=null;});
+    })().finally(()=>{saveTask=null;}).then(saveState);
     return saveTask;
+  }
+  // Freeze user input while saving the live adventure. Re-serialize once for
+  // comparison, without replaying any operation, roll, item use or reward.
+  function liveRaw(){
+    return JSON.stringify({version:2,world:game.snapshot(),story,mine,battle});
+  }
+  function stillSaved(){
+    try{return saveState()==='committed' && head && liveRaw()===head.raw;}catch{return false;}
+  }
+  async function protectAdventure(){
+    if(!isPlaying() && screen!=='battleScreen')return true;
+    if(!story || !vault || loading || saveBlocked || saveAction || stopped || !saveReady)return false;
+    const owner=story,scene=sceneToken,work=persist();
+    saveAction=true;
+    const wasInert=modal.inert;modal.inert=true;
+    try {
+      await work;
+      // A concurrent autosave could have superseded the one we waited for.
+      return owner===story && sceneToken===scene && stillSaved();
+    } finally {modal.inert=wasInert;saveAction=false;}
+  }
+  function unsaved(){
+    const back=()=>modal.close();
+    const actions=[];
+    if(!saveBlocked)actions.push({id:'retrySave',label:'保存を再試行',stay:true,run:leave});
+    actions.push({id:'keepAdventure',label:'冒険に戻る',primary:true,run:null});
+    actions.push({id:'discardToTitle',label:'未保存分を破棄してタイトルへ',stay:true,run:()=>{
+      if(saveAction || saveTask)return;
+      sheet('discard-confirm','未保存分を破棄しますか？','SAVE',
+        [textNode('p','保存できていない移動・入手・発見などが失われます。端末に保存済みの記録は変更しません。')],
+        [backButton(unsaved),{id:'confirmDiscard',label:'未保存分を破棄する',stay:true,run:()=>{
+          if(saveAction || saveTask)return;
+          pendingSave=null;
+          closeThen(()=>finishLeave(true));
+        }}],unsaved);
+      el('journalBack').focus({preventScroll:true});
+    }});
+    sheet('unsaved','保存できていません','SAVE',[
+      textNode('p',saveBlocked||CampaignVault.storageError,'save-feedback'),
+      textNode('p','今の冒険は画面に残っています。アプリを終了すると未保存分が失われます。','kbd-note')
+    ],actions,back);
+    el('keepAdventure').focus({preventScroll:true});
+  }
+  async function leave(){
+    if(saveAction || !isPlaying() || !modal.open)return;
+    if(!await protectAdventure()){if(modal.open)unsaved();return;}
+    if(modal.open)closeThen(()=>finishLeave(false));
+  }
+  function finishLeave(discard){
+    if(!discard && !stillSaved()){unsaved();return;}
+    if(discard){
+      pendingSave=null;
+      if(!saveBlocked){goodStorage=true;el('saveWarning').hidden=true;}
+    }
+    MonsterArt.use(null);resetInputs();sceneToken++;cinematic=false;finalePhase=null;starCaveFinaleMusic=false;
+    DungeonFinale.dismiss();game.setPaused(true);if(frame!=null)cancelAnimationFrame(frame);frame=null;
+    story=null;mine=null;battle=null;playMs=head?.playMs??0;playTick=null;
+    setScreen('startScreen');el('resume').focus({preventScroll:true});
   }
   function nonRegressing(value) {
     const before=campaign?.story, next=value.story;
@@ -126,7 +196,7 @@
       Story.pruneArt(story);
       const value={version:2,world,story,mine,battle};
       let raw=JSON.stringify(value);
-      if(!pendingSave && !saveTask && head?.raw===raw && playMs-(head?.playMs??0)<60000 && goodStorage)return;
+      if(!pendingSave && !saveTask && head?.raw===raw && playMs-(head?.playMs??0)<60000 && goodStorage)return Promise.resolve('unchanged');
       const data=validateCampaign(raw);
       if(!nonRegressing(value) || !data){saveWarning(CampaignVault.corrupt,true);return;}
       announceObservationUnlocks(ObservationRoutes.notifyNew(story));
@@ -152,10 +222,12 @@
     document.body.classList.toggle('playing',isPlaying()); window.scrollTo(0,0);
     syncMusic();
     if(id==='startScreen') {
+      checkTitleJson();
       const manualOnly=!campaign && manualSlot();
       el('resume').disabled=!saveReady || Boolean(saveBlocked) || !campaign&&!manualOnly;
       el('newGame').disabled=!saveReady || Boolean(saveBlocked);
       el('titleSaveRecovery').disabled=!saveReady;
+      el('titleSaveTransfer').disabled=!saveReady;
       const summary=el('saveSummary');summary.hidden=saveReady && !saveBlocked && !campaign && !manualOnly;
       if(!saveReady)summary.textContent='本編の保存記録を検証しています…';
       else if(saveBlocked)summary.textContent=saveBlocked;
@@ -238,7 +310,7 @@
       if(event.id==='dungeonEvent')return interactDungeonEvent(event);
       if(event.id==='mineExit' && activeDungeon()?.engine.entryGate(g)){askWithdrawal('exit');return true;}
       if(event.id==='dungeonChest' && lootActive()){
-        if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return true;}
+        if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return true;}
         const reward=FieldLoot.open(mine,g,story);
         if(reward){
           mapSignature='';hud();persist();say('select');showToast(reward.text);
@@ -423,7 +495,7 @@
       showToast(state.kind==='spring'?'泉の光はもう消えている。':'この場所での挑戦は終わった。');
       return true;
     }
-    if (staleDisk(campaignKey)) {showToast('別の画面で記録が更新されています');return true;}
+    if (staleDisk(campaignKey)) {showToast(saveBlocked||'保存処理中です。');return true;}
     if (state.kind==='spring') {
       const party=Companions.activeParty(story);
       if (!party.length) return false;
@@ -455,7 +527,7 @@
     ],[
       {id:'dungeonEventFight',label:follow?'次のセットへ':kind==='ancient'?'挑戦する':'戦う',primary:true,run:()=>{
         if (state!==eventState() || locked() || battle || state.status!=='ready') return;
-        if (staleDisk(campaignKey)) {showToast('別の画面で記録が更新されています');return;}
+        if (staleDisk(campaignKey)) {showToast(saveBlocked||'保存処理中です。');return;}
         if (kind==='giant') dungeonEventIntro('giant',()=>startDungeonBattle(state));
         else startDungeonBattle(state);
       }},
@@ -719,7 +791,9 @@
     saveAction=true;modal.inert=true;
     try{
       await flushSave();
-      if(!modal.open||panel!==modal.dataset.panel||owner!==story||saveBlocked||!goodStorage)return false;
+      // A failed draft did not alter the live story. Retry from that story with
+      // a fresh identity check and the original IndexedDB compare-and-set.
+      if(!modal.open||panel!==modal.dataset.panel||owner!==story||saveBlocked||pendingSave)return false;
       const draft=structuredClone(story),ok=change(draft);
       if(!ok)return false;
       if(whole)Story.pruneArt(draft);
@@ -741,7 +815,7 @@
       campaign=JSON.parse(raw);saved(entry);return true;
     }catch(error){
       const locked=error.message===CampaignVault.stale || error.message===CampaignVault.incompatible;
-      saveWarning(locked?error.message:CampaignVault.storageError,locked);return false;
+      saveWarning(locked || error.message===CampaignVault.corrupt?error.message:CampaignVault.storageError,locked);return false;
     }finally{modal.inert=false;saveAction=false;}
   }
   async function streakWrite(mutate,accepted=Boolean) {
@@ -838,7 +912,7 @@
     const owner=story;
     const begin=()=>{
       if(!isPlaying() || story!==owner || !atArenaDesk() || battle || saveAction || saveBlocked)return;
-      if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+      if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return;}
       const opening=Arena.royal(story,SessionRandom.fresh());
       if(!opening){showToast('出場できる仲間を編成してください');return;}
       battle=opening;mountCombat();
@@ -857,7 +931,7 @@
     if(!contest || rank>owner.arenaWins || !atArenaDesk())return;
     const begin=()=>{
       if(!isPlaying() || story!==owner || !atArenaDesk() || battle || rank>story.arenaWins)return;
-      if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+      if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return;}
       if(!Arena.canStart(story,rank)){arenaContest(rank);return;}
       const seed=SessionRandom.fresh();
       const opening=Arena.start(story,seed,rank);
@@ -941,7 +1015,7 @@
         if(!modal.open || modal.dataset.panel!=='observationDoors' || !grid.isConnected)return;
         closeThen(()=>{
           if(owner!==story || run!==mine || !inObservationHall() || !isPlaying() || battle || cinematic)return;
-          if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+          if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return;}
           loading=true;
           let chosen;
           try{chosen=ObservationRoutes.chooseDoor(run,game,story,gate);}finally{loading=false;}
@@ -1113,7 +1187,7 @@
   }
   function enterDungeonRoute(id,owner,startFloor=1) {
     if(story!==owner || mine || battle || cinematic || !isPlaying() || current())return;
-    if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+    if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return;}
     const seed=SessionRandom.fresh();
     loading=true;
     try{mine=DungeonRoutes.enter(id,game,story,seed,startFloor);}finally{loading=false;}
@@ -1153,7 +1227,7 @@
         '仲間の経験値、戦利品、解放済みの開始階を引き継ぎます。' :
         '仲間の経験値と戦利品を持ち帰れます。次は地下1階からの探索です。','kbd-note')],[
         {id:'confirmWithdrawal',label:stone?'帰還する':'星路に戻る',primary:true,run:()=>{
-          if(stone && staleDisk(campaignKey)){back();itemFeedback('別の画面で記録が更新されています。');return;}
+          if(stone && staleDisk(campaignKey)){back();itemFeedback(saveBlocked||'保存処理中です。');return;}
           if(withdraw(reason))returnToField(stone?'灯台広場に帰還した':returnPoint+'に戻った');
         }},
         back?backButton(back):{label:'戻る'}],back);
@@ -1419,7 +1493,7 @@
       onTactic:(ally,tactic)=>{
         if(battle!==owner || owner.outcome || !owner.allies.includes(ally) ||
           !Object.hasOwn(BattleData.TACTICS,tactic))return false;
-        if(staleDisk(campaignKey))return '別の画面で記録が更新されています。';
+        if(staleDisk(campaignKey))return saveBlocked||'保存処理中です。';
         const member=story.roster.find(mon=>mon.uid===ally.uid);
         if(!member)return false;
         ally.tactic=member.tactic=tactic;
@@ -1611,7 +1685,7 @@
     try {
       const data=diag.snapshot();
       if(!data)throw Error();
-      exportFile(JSON.stringify(data,null,2),'Seimyaku2-diagnostics-'+Date.now()+'.json');
+      exportFile(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'Seimyaku2-diagnostics-'+Date.now()+'.json');
     } catch {
       const button=el('downloadDiagnostics');
       if(button)button.textContent='診断記録を保存できませんでした';
@@ -1887,7 +1961,7 @@
     if(current()?.scene==='audience' && current().page===0 && (game.player.x!==9||game.player.y!==5))performApproach();
     el('gameCanvas').focus({preventScroll:true});
   }
-  function leave() {persist();MonsterArt.use(null);resetInputs();sceneToken++;cinematic=false;finalePhase=null;starCaveFinaleMusic=false;DungeonFinale.dismiss();game.setPaused(true);if(frame!=null)cancelAnimationFrame(frame);frame=null;setScreen('startScreen');el('resume').focus({preventScroll:true});}
+
   function movementKey(e){if(keymap[e.key]&&e.key.startsWith('Arrow'))return e.key;if(keymap[e.code])return e.code;return {w:'KeyW',s:'KeyS',a:'KeyA',d:'KeyD'}[(e.key||'').toLowerCase()];}
   function updateHeld(){const a=[...held.values()];game.setDirection(a.at(-1)||null);showHeld(game.held);redraw=true;}
   function press(id,dir){if(lost || stopped || locked()||held.get(id)===dir)return;held.delete(id);held.set(id,dir);updateHeld();}
@@ -1973,7 +2047,7 @@
     if(story!==owner || modal.open || !canUseTownShortcuts())return;
     const position=shortcutPosition(site);
     if(shortcutUnavailable(site,position))return;
-    if(staleDisk(campaignKey)){showToast('別の画面で記録が更新されています');return;}
+    if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return;}
     resetInputs();
     if(game.restore({...game.snapshot(),...position})){
       say('room');
@@ -2063,7 +2137,7 @@
     if(!isPlaying() || battle || !modal.open || modal.dataset.panel!==panel)return false;
     if(!staleDisk(campaignKey))return true;
     if(!el('partySaveConflict')){
-      const notice=textNode('p','別の画面で記録が更新されています。記録を開き直してください。','save-feedback');
+      const notice=textNode('p',saveBlocked||'保存処理中です。少し待ってから操作してください。','save-feedback');
       notice.id='partySaveConflict';notice.setAttribute('role','status');
       el('dialogBody').prepend(notice);
       notice.scrollIntoView({block:'nearest'});
@@ -2186,7 +2260,7 @@
       },false,uid);
       pending=false;
       if(!form.isConnected||owner!==story)return;
-      if(ok)back();else status.textContent='保存できませんでした。冒険の記録を確認してください。';
+      if(ok)back();else {validate();status.textContent=saveBlocked||'保存できませんでした。入力を残しました。もう一度決定できます。';}
     }
     input.oninput=validate;
     input.addEventListener('compositionstart',()=>{composing=true;validate();});
@@ -2265,7 +2339,18 @@
       if(!canCommit() || !Companions.swapReserveSkill(owner,uid,outgoing,incoming))return;
       persist();refresh();showToast('活動中の系統を入れ替えました');
       el('reserveSkillIn')?.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
-    },owner);
+    },owner,()=>{
+      if(!canCommit())return;
+      const dest=Companions.addSignature(owner,uid);
+      if(!dest)return;
+      persist();refresh();
+      const reserve=dest==='reserve';
+      showToast(reserve?'固有スキルを保留系統に追加しました':'固有スキルを追加しました');
+      const target=reserve?el('reserveSkillIn')?.querySelector('button'):
+        document.querySelector('details[data-skill="'+member.availableSignature+'"]');
+      if(!reserve&&target)target.open=true;
+      target?.scrollIntoView({block:'nearest'});
+    });
     const action=workshop?{...backButton(back),label:'配合へ戻る'}:backButton(back);
     sheet(panel,workshop?'親のスキル振り分け':'スキル育成','SKILLS',[page],[action],back);
     (page.querySelector('details[data-skill] > summary') || el('journalBack')).focus({preventScroll:true});
@@ -2295,7 +2380,7 @@
   function itemStatus(id){
     const item=BattleData.ITEMS[id];
     if(!item || !story?.bag[id] || !isPlaying() || battle)return fieldFailure('いまは使えません。');
-    if(staleDisk(campaignKey))return fieldFailure('別の画面で記録が更新されています。');
+    if(staleDisk(campaignKey))return fieldFailure(saveBlocked||'保存処理中です。');
     if(id==='return')return lootActive()?{ok:true}:fieldFailure('ダンジョンの探索中に使えます。');
     if(item.kind==='guide' || item.kind==='purify' || item.kind==='recipeClue' || item.kind==='recipeManual')
       return fieldItem(id,undefined,true);
@@ -2421,7 +2506,7 @@
     const kind=BattleData.ITEMS[id]?.kind;
     const fail=text=>({ok:false,text});
     if(!story?.bag[id] || !isPlaying() || battle)return fail('いまは使えません。');
-    if(staleDisk(campaignKey))return fail('別の画面で記録が更新されています。');
+    if(staleDisk(campaignKey))return fail(saveBlocked||'保存処理中です。');
     let used;
     if(kind==='recipeManual'){
       const result=RecipeDiscovery.readManual(story,id,preview);
@@ -2489,7 +2574,7 @@
       dungeonArt:Journal.artOptions(owner,{...options,scope:'dungeon',refresh:refreshDungeonArt}),
       audio:()=>soundPage(settingsPage),
       help:()=>help(true),
-      title:()=>closeThen(leave)});
+      title:leave});
     const recovery=textNode('button','セーブ復元','jr-row-button');
     recovery.type='button';recovery.onclick=()=>recoveryPage(settingsPage);
     if(story.streak?.first?.[100]){
@@ -2534,16 +2619,18 @@
   async function writeCheckpoint(expected) {
     if(saveAction)return;
     if(saveBlocked){recordPage(saveBlocked);return;}
-    persist();saveAction=true;diag.note('manual-start');
+    if(expected && !manualSlot()){recordPage('手動記録を確認できません。セーブ復元で内容を確認してください。');return;}
+    if(!await protectAdventure()){recordPage(saveBlocked||CampaignVault.storageError);return;}
+    saveAction=true;modal.inert=true;diag.note('manual-start');
     try {
       await flushSave();
-      if(saveBlocked || !goodStorage || !head)throw Error(saveBlocked || CampaignVault.storageError);
+      if(!stillSaved())throw Error(saveBlocked || CampaignVault.storageError);
       const manualSlot=JSON.stringify({version:1,time:Date.now(),location:locationName(),data:JSON.parse(head.raw)});
       const result=await vault.replace({expected:head,expectedManual:expected,manualSlot,playMs,legacyTime});
-      protectedManual=result.manual;diag.note('manual-end');
+      protectedManual=result.manual;head=result.head;diag.note('manual-end');
       say('select');recordPage('手動セーブを記録しました。');
     } catch(error){diag.fault('manual-error',error,11);recordPage(saveMessage(error));}
-    finally{saveAction=false;}
+    finally{modal.inert=false;saveAction=false;}
   }
   function requestSave(slot,expected) {
     const save=()=>writeCheckpoint(expected);
@@ -2555,25 +2642,29 @@
     el('saveNo').focus({preventScroll:true});
   }
   function requestLoad(slot) {
-    if(!slot)return;
+    if(!slot || saveAction)return;
     confirmRecovery(protectedManual,recordPage);
   }
-  const saveMessage=error=>[CampaignVault.corrupt,CampaignVault.stale,CampaignVault.incompatible].includes(error.message)?error.message:CampaignVault.storageError;
-  const recoveryLabels={head:'現在のオートセーブ',startup:'起動時',anchor:'初回の保護記録',lastGood:'最終正常・予備',before:'復元／置換前の退避',manual:'手動セーブ',manualBefore:'前回の手動セーブ',legacyManual:'旧版の手動セーブ',legacyAuto:'旧版のオートセーブ（調査用）'};
+  const saveMessage=error=>[CampaignVault.jsonExpired,CampaignVault.jsonUsed,CampaignVault.corrupt,CampaignVault.stale,CampaignVault.incompatible,readFailure,rescueNotice].includes(error.message)?error.message:CampaignVault.storageError;
+  const recoveryLabels={head:'現在のオートセーブ',startup:'起動時',anchor:'初回の保護記録',lastGood:'最終正常・予備',before:'復元／置換前の退避',manual:'手動セーブ',manualBefore:'前回の手動セーブ',legacyManual:'旧版の手動セーブ',legacyAuto:'旧版のオートセーブ'};
   const recoveryType=entry=>recoveryLabels[entry.id] || '定期バックアップ';
   const fullClock=new Intl.DateTimeFormat('ja-JP',{dateStyle:'medium',timeStyle:'medium'});
   function recoveryInfo(entry) {
     const minutes=Math.floor((entry.playMs??0)/60000),prefix=entry.legacyTime?'更新後の計測 ':'';
-    const elapsed=entry.legacyTime && !minutes?'以前のプレイ時間は未記録':`${prefix}${Math.floor(minutes/60)}時間${minutes%60}分`;
-    return `${fullClock.format(entry.time)}　·　${entry.release}　·　${elapsed}`;
+    const elapsed=(!Number.isSafeInteger(entry.playMs) || entry.legacyTime && !minutes)?'以前のプレイ時間は未記録':`${prefix}${Math.floor(minutes/60)}時間${minutes%60}分`;
+    return `${entry.time?fullClock.format(entry.time):'日時未記録'}　·　${entry.release}　·　${elapsed}`;
   }
   async function applyReplacement(options) {
-    if(!vault || saveAction)return false;
-    saveAction=true;diag.note('restore-start');
+    if(!vault || readOnly || saveAction)return false;
+    if(saveBlocked===CampaignVault.stale || saveBlocked===CampaignVault.incompatible)throw Error(saveBlocked);
+    if(!await protectAdventure())throw Error(saveBlocked || CampaignVault.storageError);
+    if(saveAction)return false;
+    saveAction=true;modal.inert=true;diag.note('restore-start');
     try {
       await flushSave();
-      const output=await vault.replace({expected:head,expectedManual:protectedManual,legacyRaw:legacy?.campaign,...options});
-      protectedManual=output.manual;
+      if(isPlaying() && !stillSaved())throw Error(saveBlocked || CampaignVault.storageError);
+      const output=await vault.replace({expected:head,expectedManual:protectedManual,checkBoth:true,legacyRaw:legacy?.migrated?null:legacy?.campaign,...options});
+      protectedManual=output.manual;head=output.head;
       if(output.data){
         pendingSave=null;
         saveBlocked='';playMs=output.head.playMs;legacyTime=output.head.legacyTime;playTick=null;
@@ -2581,7 +2672,7 @@
       }
       diag.note('restore-end');return output;
     } catch(error){diag.fault('restore-error',error,12);throw error;}
-    finally {saveAction=false;}
+    finally {modal.inert=false;saveAction=false;}
   }
   function recoveryError(error,back) {
     sheet('recovery-error','セーブを復元できませんでした','SAVE',
@@ -2590,7 +2681,6 @@
   function confirmRecovery(entry,back) {
     const data=vault?.decode(entry);
     if(!data || entry.quarantined){recoveryError(Error(CampaignVault.corrupt),back);return;}
-    if(story)persist();
     const first=()=>{
       sheet('recovery-confirm','この記録から再開しますか？','SAVE',
         [textNode('p',recoveryType(entry)),textNode('p',recoveryInfo(entry)),textNode('p',entry.info?.place || ''),
@@ -2603,7 +2693,12 @@
         [textNode('p','選んだ時点の冒険が「つづきから」の記録になります。手動セーブは保持されます。')],
         [backButton(first),{id:'recoveryExecute',label:'この記録を復元する',primary:true,stay:true,run:async()=>{
           try {
-            const result=await applyReplacement({raw:entry.raw,candidate:entry.id==='legacyManual'?null:entry,
+            if(saveAction)return;
+            if(entry.id.startsWith('legacy')){
+              const current=CampaignVault.fromLegacy(localStorage);
+              if(entry.id==='legacyManual'?current.manualCampaign!==legacy.manualCampaign:current.campaign!==entry.raw)throw Error(CampaignVault.stale);
+            }
+            const result=await applyReplacement({raw:entry.raw,historyAction:{kind:'restore',from:entry.id},candidate:entry.id.startsWith('legacy')?null:entry,
               playMs:entry.playMs,legacyTime:entry.legacyTime});
             if(result)closeThen(()=>play(result.data));
           } catch(error){recoveryError(error,back);}
@@ -2619,114 +2714,569 @@
     feedback.setAttribute('role','status');page.append(feedback);
     sheet('recovery','セーブ復元','SAVE',[page],[backButton(back)],back);
     try {
-      if(!vault)throw Error(CampaignVault.storageError);
+      if(!vault)throw Error(readFailure);
       const records=await vault.list();
       if(!page.isConnected || !modal.open)return;
-      const manual=vault.parseManual(legacy?.manualCampaign);
-      if(manual && !records.some(row=>row.id==='manual' && row.slot===legacy.manualCampaign)){
-        const raw=JSON.stringify(manual.data),data=validateCampaign(raw);
-        if(data)records.push({id:'legacyManual',raw,checksum:CampaignVault.checksum(raw),format:1,
-          time:manual.time,release:'旧版（版番号なし）',info:describeSave(data),legacyTime:true});
+      const manual=!legacy?.error && vault.parseManual(legacy?.manualCampaign);
+      function legacyRow(id,raw,time){
+        if(typeof raw!=='string')return;
+        const row={id,raw,time,history:SaveHistory.local(id),checksum:CampaignVault.checksum(raw),format:1,playMs:0,legacyTime:true,release:'旧版'};
+        const data=legacy.error?null:vault.decode(row);
+        if(data)row.info=describeSave(data);else row.quarantined=true;
+        records.push(row);
       }
-      if(!head && saveBlocked && typeof legacy?.campaign==='string')
-        records.push({id:'legacyAuto',raw:legacy.campaign,time:0,quarantined:true});
-      feedback.textContent=records.length?'復元する時点を選んでください。検証できた記録から再開できます。':'この保存領域には復元候補がありません。セーブ引き継ぎからJSONを取り込めます。';
-      const unique=new Map();
+      if(manual)legacyRow('legacyManual',JSON.stringify(manual.data),manual.time);
+      else if(legacy?.manualCampaign)records.push({id:'legacyManual',raw:legacy.manualCampaign,time:0,quarantined:true});
+      legacyRow('legacyAuto',legacy?.campaign,0);
+      const rescueOnly=readOnly || saveBlocked===CampaignVault.stale || saveBlocked===CampaignVault.incompatible;
+      feedback.textContent=rescueOnly?(saveBlocked||rescueNotice)+'　検証できた記録を個別に書き出せます。':
+        records.length?'復元する時点を選んでください。個別の再開用 .sav は、取り込むとオートセーブに入ります。':'この保存領域には復元候補がありません。セーブ引き継ぎからファイルを取り込めます。';
       for(const row of records.sort((a,b)=>b.time-a.time)){
         const valid=Boolean(!row.quarantined && vault.decode(row));
-        const key=`${valid}:${row.raw}`;
-        const item=unique.get(key);
-        if(item){item.types.push(recoveryType(row));continue;}
-        unique.set(key,{row,types:[recoveryType(row)],valid});
-      }
-      for(const {row,types,valid} of unique.values()){
+        const types=[recoveryType(row)];
         const card=textNode('section','','recovery-card');
         const date=Number.isFinite(row.time)&&row.time>0&&row.time<=8640000000000000?recoveryInfo(row):'保存日時を確認できません';
         card.append(textNode('b',types.join('／')),textNode('small',date),
           textNode('small',row.info?.place || ''),textNode('small',row.info?.progress || ''),
           textNode('small',valid?`検証済み　·　所持 ${row.info?.owned??'不明'}体`:'整合性を確認できません'));
-        if(valid){
+        if(valid && !rescueOnly){
           const pick=textNode('button','この記録を選ぶ','jr-row-button');
           pick.type='button';pick.onclick=()=>confirmRecovery(row,()=>recoveryPage(back));card.append(pick);
         }
-        if(typeof row.raw==='string'){
-          const download=textNode('button','この記録をJSON保存','jr-row-button');
-          download.type='button';download.onclick=()=>{
-            const data=valid?vault.decode(row):null;
-            const text=RecipeDiscovery.needsProtection(data)?SaveTransfer.pack({campaign:data},{campaign:row}):row.raw;
-            exportFile(text,'Seimyaku2_Recovery.json');
-          };card.append(download);
+        if(valid){
+          const download=textNode('button','再開用 .sav を保存（取込先はオート）','jr-row-button');
+          download.type='button';download.onclick=()=>protectedDownload(download,()=>{
+            const data=vault.decode(row);
+            if(!data)throw Error(CampaignVault.corrupt);
+            return {kind:'recovery',text:SaveTransfer.pack({campaign:data},{campaign:row}),origin:saveOrigin(row)};
+          },'Seimyaku2_Recovery.sav');
+          card.append(download);
+        }else if(typeof row.raw==='string'){
+          const download=textNode('button','調査用に退避（復元用ではありません）','jr-row-button');
+          download.type='button';download.onclick=()=>protectedDownload(download,()=>({
+            kind:'quarantine',text:JSON.stringify({diagnostic:true,entry:row})
+          }),'Seimyaku2_Unverified.sav');
+          card.append(download);
         }
         page.append(card);
       }
     } catch(error){if(page.isConnected)feedback.textContent=saveMessage(error);}
   }
   el('titleSaveRecovery').onclick=()=>recoveryPage();
-  function exportFile(text,name) {
-    const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  const saveOrigin=row=>({id:row.id,time:row.time,release:row.release,history:SaveHistory.read(row.history)});
+  async function protectedDownload(button,make,name){
+    if(button.disabled)return;
+    const live=()=>button.isConnected && modal.open;
+    const original=button.textContent;
+    button.disabled=true;
+    try{
+      const blob=await SaveArchive.protect(make(),live);
+      if(blob && live())exportFile(blob,name);
+    }catch(error){
+      if(live()){
+        const msg=textNode('p',SaveArchive.message(error),'save-feedback');
+        msg.setAttribute('role','status');button.after(msg);
+        button.onclick=()=>{msg.remove();button.textContent=original;protectedDownload(button,make,name);};
+        button.textContent='書き出しを再試行';msg.scrollIntoView({block:'nearest'});
+      }
+    }finally{button.disabled=false;}
+  }
+  function exportFile(blob,name) {
+    const url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  async function openSaveTransfer() {
-    const fromTitle=screen==='startScreen', back=fromTitle?()=>modal.close():()=>recordPage();
-    if(!fromTitle)await persist();
-    const records={campaign,manualCampaign:manualSlot()};
-    if(!records.campaign && legacy?.campaign && !legacy.migrated){
-      try {records.campaign=validateCampaign(legacy.campaign);} catch { /* Invalid records can be exported through recovery. */ }
+  function samePair(a,b){
+    return CampaignVault.samePoint(a.head,b.head) && CampaignVault.samePoint(a.manual,b.manual);
+  }
+  const transferSlots=[['head','campaign','オート'],['manual','manualCampaign','手動']];
+  function inspectPair(pair){
+    const records={},times={},lines=[];
+    let partial=false;
+    for(const [id,key,label] of transferSlots){
+      const {row,value,state}=vault.inspect(pair[id]);
+      if(state==='ok'){
+        records[key]=value;times[key]=row;
+        const place=describeSave(id==='head'?value:value.data).place;
+        lines.push([label+'　'+(place||''),pointLabel(row),row]);
+      }else if(state==='absent'){
+        lines.push([label,'記録なし']);
+      }else{
+        partial=true;
+        lines.push([label+'　対象外',state==='future'?'新しい版の記録です':'記録を検証できません']);
+      }
     }
-    if(!records.manualCampaign && legacy?.manualCampaign && !legacy.error){
-      try {const slot=JSON.parse(legacy.manualCampaign);if(validateCampaign(JSON.stringify(slot.data)))records.manualCampaign=slot;} catch { /* Invalid record. */ }
+    return {pair,records,times,lines,partial};
+  }
+  function pointLabel(row){
+    const time=row.time?fullClock.format(row.time)+' ｜ ':'';
+    return time+((!Number.isSafeInteger(row.playMs) || row.legacyTime && row.playMs===0)?'プレイ時間未記録':elapsedLabel(row));
+  }
+  const historySource=h=>({json:'旧JSONから引き継ぎ',new:'新しい冒険から開始',local:'旧版の端末記録',unknown:'開始時の履歴なし'})[h?.source] || '開始時の履歴なし';
+  function auditLabel(a,archived=false){
+    return textNode('small',(archived?'旧JSON取込時　':'旧JSON検査　')+LegacyAudit.description(a),'audit-label audit-'+a.result);
+  }
+  function auditReport(label,check){
+    const card=textNode('section','','audit-report audit-'+check.result);
+    const title={block:'取り込み不可',review:'要確認',clear:'検査範囲で矛盾なし'}[check.result];
+    card.append(textNode('b',label+'　'+title));
+    for(const why of check.reasons){
+      const item=textNode('div',why.message,'audit-reason');
+      if(why.block)item.classList.add('audit-stop');
+      card.append(item);
     }
-    for(const key of Object.keys(records))if(!records[key])delete records[key];
-    const box=textNode('div','','jr-page jr-transfer'),status=textNode('p','','save-feedback');
-    status.setAttribute('role','status');
-    const exportBtn=textNode('button','この端末の記録を書き出す','jr-row-button');
-    exportBtn.type='button';exportBtn.id='exportSaveFile';exportBtn.disabled=!Object.keys(records).length;
-    exportBtn.onclick=()=>{
-      try {exportFile(SaveTransfer.pack(records,{campaign:head,manualCampaign:protectedManual}),'Seimyaku2_Save_R42.json');status.textContent='保存ファイルを作成しました。';}
-      catch(error){status.textContent=error.message;}
+    return card;
+  }
+  function balanceReport({auto,manual}){
+    const card=auditReport('旧JSON内の照合',{result:'block',reasons:[
+      {message:'オートと手動で所持金だけが異なります。',block:false}
+    ]});
+    card.classList.add('audit-pair');
+    const amounts=textNode('div','','import-values');
+    for(const [label,n] of [['オート',auto],['手動',manual]])
+      amounts.append(textNode('div',label+'　'+n.toLocaleString('ja-JP')+' G','audit-stop'));
+    card.append(amounts);
+    return card;
+  }
+  function historyDetails(row){
+    const h=SaveHistory.read(row.history);
+    if(!h)return textNode('small','引き継ぎ履歴なし','history-none');
+    const panel=textNode('details','','save-history');
+    panel.append(textNode('summary','履歴　'+historySource(h)));
+    const detail=textNode('div','','history-body');
+    const place=id=>({head:'オート',manual:'手動',legacyAuto:'旧オート',legacyManual:'旧手動',
+      beforeSkills:'移行前',unknown:'以前の記録'})[id] || recoveryLabels[id] || '定期バックアップ';
+    if(h.at)detail.append(textNode('small',fullClock.format(h.at)+'　'+place(h.from)));
+    if(h.source==='json')detail.append(textNode('small',h.sha256?'元ファイル　'+h.sha256.slice(0,12)+'…':'元ファイルの照合値なし'));
+    detail.append(textNode('small','旧JSON '+h.json+'回 ／ .sav '+h.sav+'回 ／ 復元 '+h.restores+'回'));
+    if(h.audit)detail.append(auditLabel(h.audit,true));
+    if(h.recent.length){
+      const log=textNode('ol','','history-log');
+      const types={json:'旧JSON',transfer:'.sav',recovery:'再開用',legacy:'旧記録',restore:'復元'};
+      for(const e of h.recent.slice().reverse()){
+        const origin=e.from===e.to?'':place(e.from)+' → ';
+        log.append(textNode('li',fullClock.format(e.at)+'　'+types[e.kind]+'　'+origin+place(e.to)));
+      }
+      if(h.json+h.sav+h.restores>h.recent.length)detail.append(textNode('small','直近の'+h.recent.length+'件を表示'));
+      detail.append(log);
+    }
+    panel.append(detail);
+    return panel;
+  }
+  function fileReference(uploaded,view,op){
+    const status=textNode('div','','import-hash');
+    const refs=new Set();
+    for(const [id,key] of transferSlots){
+      if(!uploaded[key])continue;
+      const old=SaveHistory.read(view.times[key]?.history);
+      if(old?.source==='json' && old.from===id && old.sha256)refs.add(old.sha256);
+    }
+    const verdict=!op.sha256?'照合値なし':!refs.size?'比較できる履歴なし':
+      refs.has(op.sha256)?(refs.size===1?'引き継ぎ元のファイルと一致':'一部の枠の元ファイルと一致'):'引き継ぎ元のファイルと異なります';
+    status.append(textNode('span',verdict),textNode('small',op.sha256?'ファイル全体　'+op.sha256.slice(0,12)+'…':'この端末では照合できません'));
+    return status;
+  }
+  // The preview and JSON inspection must refer to the same validated slot.
+  function deviceCampaign(view,id,key){
+    const record=view.records[key];
+    return id==='manual'?record?.data:record;
+  }
+  function importCard(id,key,label,data,clock,view,op){
+    const card=textNode('section','','import-point');
+    card.append(textNode('b',label+'　'+(describeSave(data).place||'')),textNode('small',pointLabel(clock)));
+    if(op.kind==='json'){
+      const prior=deviceCampaign(view,id,key);
+      const money=n=>n.toLocaleString('ja-JP')+' G';
+      const line=(a,b,fmt)=>a===undefined || a===b?fmt(b):fmt(a)+' → '+fmt(b);
+      const values=textNode('div','','import-values');
+      for(const [title,a,b,fmt] of [['所持金',prior?.story.gold,data.story.gold,money],
+          ['仲間',prior?.story.roster.length,data.story.roster.length,n=>n+'体']]){
+        const item=textNode('div',title+'　'+line(a,b,fmt));
+        if(a!==undefined && a!==b)item.className='import-changed';
+        values.append(item);
+      }
+      if(op.checks?.[id])card.append(auditLabel(op.checks[id]));
+      card.append(values);
+      if(prior){
+        const equal=prior.story.gold===data.story.gold && LegacyAudit.sameAdventure(prior,data);
+        card.append(textNode('small',equal?'端末の冒険内容と一致':'端末の冒険内容と異なります',equal?'import-reference':'import-changed'));
+      }else card.append(textNode('small','比較できる端末の記録がありません'));
+    }else if(op[id]?.source==='json'){
+      card.append(textNode('small','旧JSONから引き継いだ記録です。'));
+      if(op[id].audit)card.append(auditLabel(op[id].audit,true));
+    }
+    return card;
+  }
+  // Title advice is informational only. The vault checks again at commit.
+  let titleJsonUsed=null,titleJsonTimer,titleJsonSeq=0;
+  function paintTitleJson(){
+    clearTimeout(titleJsonTimer);
+    if(screen!=='startScreen')return;
+    const button=el('titleJsonInfo'),line=el('titleJsonLine');
+    button.disabled=!saveReady||stopped;
+    const expired=!!CampaignVault.jsonReason(false);
+    const state=expired?'expired':titleJsonUsed===true?'used':titleJsonUsed===false?'open':'unknown';
+    button.dataset.state=state;
+    const summary={
+      open:'旧JSONは2026年12月31日まで・1回限り',
+      used:'旧JSONは引き継ぎ済みのため受付終了',
+      expired:'旧JSONは2026年12月31日で受付終了',
+      unknown:'旧JSONの受付期限と回数について'
     };
-    box.append(exportBtn);
-    const previous=read('seimyaku2.beforeSkills.v1');
-    if(previous){
-      const oldBtn=textNode('button','移行前の本編記録を書き出す','jr-row-button');
-      oldBtn.type='button';oldBtn.onclick=()=>exportFile(JSON.stringify(previous),'Seimyaku2_Save_before_R4.json');box.append(oldBtn);
+    if(line.textContent!==summary[state])line.textContent=summary[state];
+    if(modal.open && modal.dataset.panel==='jsonInfo')showJsonDetails(state);
+    if(saveReady&&!expired&&!document.hidden)
+      titleJsonTimer=setTimeout(paintTitleJson,Math.min(86400000,Math.max(1,CampaignVault.jsonCutoff-Date.now())));
+  }
+  async function checkTitleJson(){
+    const seq=++titleJsonSeq;
+    paintTitleJson();
+    if(screen!=='startScreen'||!saveReady||document.hidden||!vault||titleJsonUsed||CampaignVault.jsonReason(false))return;
+    let used;
+    try{used=await vault.hasJsonReceipt();}catch{used=null;}
+    if(seq!==titleJsonSeq||screen!=='startScreen')return;
+    titleJsonUsed=used;
+    paintTitleJson();
+  }
+  function showJsonDetails(state){
+    const body=el('jsonInfoBody');
+    if(!body||body.dataset.state===state)return;
+    body.dataset.state=state;
+    const limit=textNode('div','','json-info-limit');
+    const part=(label,info)=>{
+      const section=textNode('div','','json-info-part');
+      section.append(textNode('strong',label),textNode('p',info));
+      return section;
+    };
+    if(state==='used'||state==='expired'){
+      limit.append(textNode('b','旧JSONの受付は終了しました'),textNode('span',state==='expired'?
+        '受付期限は2026年12月31日（日本時間）でした。':
+        'この保存先では、すでに旧JSONか保護セーブ（.sav）の取り込みが完了しています。'));
+      body.replaceChildren(limit,
+        part('別の端末に移すには','元の端末で「セーブ引き継ぎ」から保護セーブ（.sav）を書き出し、引き継ぎコードを別に控えてください。保護セーブは何度でも取り込めます。'));
+    }else{
+      limit.append(textNode('b','2026年12月31日まで（日本時間）'),textNode('span','同じブラウザの保存先ごとに1回限り'));
+      body.replaceChildren(limit,
+        part('先に .sav を取り込むと受付終了','R43-7以降、旧JSONか .sav の取り込みに成功した時点で、旧JSONの受付は終了します。'),
+        part('旧JSONを使う方へ','ご自身の未編集の控えを期限内に取り込んでください。オートと手動が別ファイルなら選べるのは片方です。キャンセルや失敗は回数に含みません。'),
+        part('引き継いだあとは','保護セーブ（.sav）を書き出し、引き継ぎコードを別に控えてください。保護セーブは期限後も何度でも取り込めます。'));
+      if(state==='unknown')body.append(textNode('p','この保存先の受付状況を確認できません。','json-unavailable'));
     }
-    const label=textNode('label','セーブファイルを取り込む','jr-member-select');
-    const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.id='importSaveFile';
-    label.append(input);box.append(label,status);
-    input.onchange=async()=>{
-      const file=input.files?.[0];if(!file)return;
-      input.value='';
+    body.prepend(textNode('p','「つづきから」で遊べる方は手続き不要です。今の記録は期限後もそのまま使えます。','json-info-tip'));
+  }
+  el('titleJsonInfo').onclick=()=>{
+    if(!saveReady||screen!=='startScreen'||saveAction||modal.open||stopped)return;
+    const body=textNode('div','','jr-page json-info-body');
+    body.id='jsonInfoBody';
+    const close=()=>modal.close();
+    sheet('jsonInfo','旧JSONの引き継ぎ','SAVE',[body],[
+      {label:'閉じる',id:'closeJsonInfo',stay:true,run:close},
+      {label:'セーブ引き継ぎへ',id:'jsonInfoTransfer',primary:true,stay:true,run:openSaveTransfer}
+    ],close);
+    checkTitleJson();
+  };
+  window.addEventListener('pageshow',checkTitleJson);
+  window.addEventListener('focus',checkTitleJson);
+  document.addEventListener('visibilitychange',checkTitleJson);
+  const jsonWindow='旧JSONはこのブラウザで1回限り。期限は2026年12月31日（日本時間）です。';
+  const jsonAfter='以後の引き継ぎには保護セーブ（.sav）とコードをお使いください。';
+  let jsonTimer;
+  // Refresh an idle picker at midnight, including a tab resumed from sleep.
+  // No timer is relied on for enforcement. Do not retain any file in a timer.
+  function refreshJsonDeadline(){
+    clearTimeout(jsonTimer);
+    if(!modal.open || modal.dataset.panel!=='transfer')return;
+    const note=el('legacyNotice');
+    if(!note || note.hidden)return;
+    const reason=CampaignVault.jsonReason(false);
+    if(reason){
+      el('chooseLegacy').disabled=el('importLegacyFile').disabled=true;
+      note.textContent=reason+jsonAfter;
+      note.classList.add('audit-error');
+    }else{
+      jsonTimer=setTimeout(refreshJsonDeadline,Math.min(86400000,Math.max(1,CampaignVault.jsonCutoff-Date.now())));
+    }
+  }
+  window.addEventListener('pageshow',refreshJsonDeadline);
+  document.addEventListener('visibilitychange',refreshJsonDeadline);
+  async function openSaveTransfer(){
+    if(saveAction || !saveReady)return;
+    const fromTitle=screen==='startScreen', back=fromTitle?()=>modal.close():()=>recordPage();
+    const box=textNode('div','','jr-page jr-transfer');
+    const status=textNode('p','','save-feedback'),preview=textNode('div','','transfer-points');
+    status.setAttribute('role','status');
+    const note=textNode('p','保存済みの記録を確認しています…','transfer-note');
+    const exportBtn=textNode('button','保存済みの記録を書き出す','jr-row-button');
+    exportBtn.type='button';exportBtn.id='exportSaveFile';exportBtn.disabled=true;
+    const retry=textNode('button','保存を再試行','jr-row-button');
+    retry.type='button';retry.hidden=true;retry.onclick=()=>openSaveTransfer();
+    const codeBtn=textNode('button','引き継ぎコードを確認','jr-row-button');
+    codeBtn.id='showSaveCode';codeBtn.type='button';
+    const hint=textNode('p','初回はコードを別に控えてください。コードと元のブラウザの記録を両方失うと復元できません。','transfer-hint');
+    box.append(note,preview,retry,exportBtn,codeBtn,hint,status);
+    const currentPage=()=>box.isConnected && modal.open;
+    let displayed=null,busy=false;
+    const setBusy=value=>{
+      busy=value;
+      exportBtn.disabled=value || !displayed || !Object.keys(displayed.records).length;
+      codeBtn.disabled=value;
+      input.disabled=choose.disabled=value || choose.hidden;
+      const reason=CampaignVault.jsonReason(displayed?.pair.jsonClosed);
+      legacyInput.disabled=legacyButton.disabled=choose.disabled || !!reason;
+      legacyNotice.hidden=choose.hidden;
+      legacyNotice.textContent=reason?reason+jsonAfter:jsonWindow+'先に .sav を取り込むと旧JSONの受付は終了します。';
+      legacyNotice.classList.toggle('audit-error',!!reason);
+      refreshJsonDeadline();
+      if(oldBtn)oldBtn.disabled=value;
+    };
+    codeBtn.onclick=async()=>{
+      if(busy)return;
+      setBusy(true);
+      try{await SaveArchive.reveal(currentPage);}
+      catch(error){status.textContent=SaveArchive.message(error);}
+      finally{if(currentPage())setBusy(false);}
+    };
+    function present(view,changed=false){
+      displayed=view;
+      preview.replaceChildren();
+      for(const [title,detail,row] of view.lines){
+        const card=textNode('div','','transfer-point');
+        card.append(textNode('b',title),textNode('small',detail));
+        if(row)card.append(historyDetails(row));
+        preview.append(card);
+      }
+      const notes=[];
+      const outdated=!samePair(view.pair,{head,manual:protectedManual});
+      if(fromTitle && outdated)box.querySelector('#refreshDisk').hidden=false;
+      if(changed)notes.push('記録が更新されました。反映後の内容を確認し、もう一度押してください。');
+      else if(outdated)notes.push('別の画面で更新された記録を表示しています。');
+      if(readOnly)notes.push(saveBlocked||rescueNotice);
+      else if(!fromTitle && (!stillSaved()|| !CampaignVault.samePoint(head,view.pair.head)))
+        notes.push('今の冒険の未保存分は含まれません。下の保存時点の記録を書き出します。');
+      if(view.partial)notes.push('「対象外」の記録は含まれません。セーブ復元も確認してください。');
+      if(!Object.keys(view.records).length)notes.push('書き出せる現行記録がありません。旧記録はセーブ復元で確認できます。');
+      note.textContent=notes.join(' ')||'次の保存済み記録をまとめて書き出します。';
+      note.classList.toggle('caution',!!notes.length);
+      retry.hidden=fromTitle || !!saveBlocked || stillSaved();
+      exportBtn.textContent=view.partial?'読める枠だけを書き出す（.sav）':'保存済みの記録を書き出す（.sav）';
+      exportBtn.disabled=!Object.keys(view.records).length;
+      input.disabled=readOnly || outdated || (fromTitle?saveBlocked===CampaignVault.stale || saveBlocked===CampaignVault.incompatible:!stillSaved());
+      choose.hidden=legacyButton.hidden=input.disabled;
+      label.textContent=!input.disabled?'ファイルから取り込む':readOnly?'読み取り専用のため取り込み停止中':outdated?'記録を開き直してから取り込んでください':'冒険を保護するため取り込み停止中';
+      setBusy(busy);
+    }
+    exportBtn.onclick=async()=>{
+      if(!displayed || exportBtn.disabled)return;
+      setBusy(true);status.textContent='';
       try {
-        const uploaded=SaveTransfer.parse(await file.text(),value=>validateCampaign(JSON.stringify(value)));
+        const latest=inspectPair(await vault.current());
+        if(!currentPage())return;
+        if(!samePair(latest.pair,displayed.pair)){
+          present(latest,true);box.scrollTop=0;note.scrollIntoView({block:'nearest'});return;
+        }
+        const text=SaveTransfer.pack(latest.records,latest.times);
+        const blob=await SaveArchive.protect({kind:'transfer',text,origin:Object.fromEntries(
+          Object.entries(latest.times).map(([key,row])=>[key,saveOrigin(row)]))},currentPage);
+        if(!blob || !currentPage())return;
+        // Code confirmation can take minutes. Never silently deliver a stale pair.
+        const check=await vault.current();
+        if(!currentPage())return;
+        if(!samePair(latest.pair,check)){
+          present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
+        }
+        exportFile(blob,'Seimyaku2_Save_R43-10.sav');
+        status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
+      }catch(error){status.textContent=SaveArchive.message(error);}
+      finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
+    };
+    let previous=null,oldBtn=null;
+    try{previous=localStorage.getItem('seimyaku2.beforeSkills.v1');}catch{}
+    if(previous){
+      oldBtn=textNode('button','移行前の本編記録を書き出す（.sav）','jr-row-button');
+      oldBtn.type='button';oldBtn.onclick=()=>protectedDownload(oldBtn,()=>({
+        kind:'legacy',text:previous,origin:{id:'beforeSkills'}
+      }),'Seimyaku2_Save_before_R4.sav');box.append(oldBtn);
+    }
+    const label=textNode('div','ファイルから取り込む','transfer-heading');
+    function picker(id,accept,title){
+      const field=document.createElement('input');
+      field.type='file';field.id=id;field.accept=accept;field.hidden=field.disabled=true;
+      const button=textNode('button',title,'jr-row-button');
+      button.type='button';button.disabled=button.hidden=true;
+      button.onclick=()=>{if(!field.disabled && !busy)field.click();};
+      return [field,button];
+    }
+    const [input,choose]=picker('importSaveFile','.sav,application/octet-stream','保護セーブを開く（.sav）');
+    const [legacyInput,legacyButton]=picker('importLegacyFile','.json,application/json','旧版から引き継ぐ（JSON）');
+    legacyButton.id='chooseLegacy';choose.id='chooseArchive';
+    const legacyNotice=textNode('p','','transfer-hint');
+    legacyNotice.id='legacyNotice';legacyNotice.hidden=true;legacyNotice.setAttribute('role','status');
+    legacyButton.setAttribute('aria-describedby','legacyNotice');
+    legacyButton.onclick=()=>{
+      setBusy(busy);
+      if(!legacyInput.disabled)legacyInput.click();
+    };
+    box.append(label,choose,input,legacyButton,legacyInput,legacyNotice);
+    if(fromTitle){
+      const refresh=textNode('button','保存領域を開き直す','jr-row-button');
+      refresh.id='refreshDisk';refresh.hidden=!readOnly && !saveBlocked;refresh.type='button';refresh.onclick=()=>{if(screen==='startScreen'&&!saveAction)location.reload();};box.append(refresh);
+    }
+    input.onchange=()=>receive(input,false);
+    legacyInput.onchange=()=>receive(legacyInput,true);
+    async function receive(source,legacyFile){
+      const file=source.files?.[0];source.value='';
+      if(!file || !displayed || !currentPage() || busy)return;
+      if(legacyFile && CampaignVault.jsonReason(displayed.pair.jsonClosed)){setBusy(false);return;}
+      if(source.disabled)return;
+      status.textContent='';status.classList.remove('audit-error');setBusy(true);
+      try {
+        if(legacyFile){
+          let latest;
+          try{latest=await vault.current();}catch{throw Error(readFailure);}
+          if(!currentPage())return;
+          if(latest.jsonClosed || !samePair(latest,displayed.pair)){
+            present(inspectPair(latest),true);
+            return;
+          }
+          if(CampaignVault.jsonReason(false))return;
+        }
+        let packet;
+        try{packet=legacyFile?await SaveArchive.legacy(file):await SaveArchive.open(file,currentPage);}
+        catch(error){throw Error(SaveArchive.message(error));}
+        if(!packet || !currentPage() || (legacyFile && CampaignVault.jsonReason(false)))return;
+        // Retain the input only during a plain JSON preview. Compare against
+        // the validated object returned by the existing migration pipeline.
+        const originals=legacyFile?new WeakMap():null;
+        const uploaded=SaveTransfer.parse(packet.text,value=>{
+          const normalized=validateCampaign(JSON.stringify(value),reason=>{
+            throw Error(reason+' 元のファイルと端末の記録はそのままです。');
+          });
+          if(originals && normalized)originals.set(normalized,value.story);
+          return normalized;
+        });
         if(!box.isConnected || !modal.open)return;
         if(!uploaded.campaign && !uploaded.manualCampaign)throw Error('このJSONには本編セーブが含まれていません。');
-        const lines=[uploaded.campaign && textNode('p','本編のオートセーブ'),uploaded.manualCampaign && textNode('p','本編の手動セーブ')].filter(Boolean);
-        if(uploaded.trial || uploaded.manualTrial)lines.push(textNode('p','探索試作の記録は本編に取り込みません。','kbd-note'));
+        const historyAction=SaveHistory.plan(packet);
+        const lines=[],concerns=[],reports=[];
         const backTransfer=()=>openSaveTransfer();
+        if(legacyFile){
+          historyAction.checks={};
+          lines.push(textNode('p','編集の有無は確認できません。ご自身の控えだけを選んでください。旧JSONは1回限りです。移行後は .sav とコードを保管してください。','sav-caution'));
+          lines.push(fileReference(uploaded,displayed,historyAction));
+          lines.push(textNode('p','所持金・仲間数の変化　端末 → ファイル','import-guide'));
+        }
+        if(!legacyFile && !CampaignVault.jsonReason(displayed.pair.jsonClosed))
+          lines.push(textNode('p','この .sav を取り込むと、このブラウザでの旧JSONの受付は終了します。保護セーブは引き続き使えます。','sav-caution'));
+        if(packet.kind==='recovery')lines.push(textNode('p','復元候補から書き出した記録です。取り込み先はオートセーブです。','kbd-note'));
+        if(packet.kind==='legacy')lines.push(textNode('p','移行前の旧記録です。元の内容を確認してください。','kbd-note'));
+        if(packet.notice)lines.push(textNode('p',packet.notice,'kbd-note'));
+        for(const [id,key,label] of transferSlots){
+          if(!uploaded[key])continue;
+          const data=id==='manual'?uploaded[key].data:uploaded[key];
+          const clock=uploaded.times?.[key]||{};
+          const issues=SaveTransfer.review(data);
+          if(legacyFile){
+            const check=LegacyAudit.inspect(data,originals.get(data),clock,issues,deviceCampaign(displayed,id,key));
+            reports.push({label,check});
+            if(check.audit)historyAction.checks[id]=check.audit;
+          }else if(issues.length)concerns.push(label+'：'+issues.join('、'));
+          lines.push(importCard(id,key,label,data,clock,displayed,historyAction));
+        }
+        // Only plain JSON has this extra check. Never offer a partial import.
+        const conflict=legacyFile && LegacyAudit.conflictingBalances(uploaded);
+        if(conflict || reports.some(r=>r.check.result==='block')){
+          // A pair can be inconsistent even when each slot passes in isolation.
+          // In that case keep specific findings but omit misleading green cards.
+          const details=reports.filter(r=>!conflict || r.check.result!=='clear')
+            .map(r=>auditReport(r.label,r.check));
+          if(conflict)details.unshift(balanceReport(conflict));
+          sheet('blockLegacy','旧JSONを取り込めません','SAVE',[
+            textNode('p','旧JSONの検査で取り込みを中止しました。どの枠も変更していません。'),
+            ...details,
+            textNode('p','元のファイルを保管し、別の控えか端末の復元候補を確認してください。','kbd-note')
+          ],[backButton(backTransfer)],backTransfer);
+          el('journalBack').focus({preventScroll:true});
+          return;
+        }
+        if(uploaded.campaign && !uploaded.manualCampaign)lines.push(textNode('p','手動セーブは変更しません。','kbd-note'));
+        if(uploaded.manualCampaign && !uploaded.campaign)lines.push(textNode('p','オートセーブは変更しません。','kbd-note'));
+        if(uploaded.trial || uploaded.manualTrial)lines.push(textNode('p','探索試作の記録は本編に取り込みません。','kbd-note'));
+        const expired=()=>{
+          if(!legacyFile || !CampaignVault.jsonReason(false))return false;
+          sheet('blockLegacy','旧JSONの受付は終了しました','SAVE',[
+            textNode('p',CampaignVault.jsonExpired+'どの枠も変更していません。'),
+            textNode('p',jsonAfter,'kbd-note')
+          ],[backButton(backTransfer)],backTransfer);
+          el('journalBack').focus({preventScroll:true});
+          return true;
+        };
+        if(expired())return;
+        let committing=false;
         const apply=async()=>{
+          if(committing || saveAction || !modal.open || modal.dataset.panel!=='confirmImport' || expired())return;
+          committing=true;
           try {
-            const applied=await applyReplacement({raw:uploaded.campaign?JSON.stringify(uploaded.campaign):null,
+            if(!samePair(displayed.pair,{head,manual:protectedManual}))throw Error(CampaignVault.stale);
+            const applied=await applyReplacement({historyAction,raw:uploaded.campaign?JSON.stringify(uploaded.campaign):null,
               manualSlot:uploaded.manualCampaign?JSON.stringify(uploaded.manualCampaign):null,...(uploaded.times?.campaign??{playMs:0,legacyTime:true}),manualTime:uploaded.times?.manualCampaign??{playMs:0,legacyTime:true}});
             if(!applied)throw Error(CampaignVault.storageError);
+            titleJsonUsed=true;
+            let remembered=true;
+            if(packet.afterCommit){
+              saveAction=true;modal.inert=true;
+              try{remembered=(await packet.afterCommit())==='saved';}
+              catch{remembered=false;}
+              finally{packet.afterCommit=null;saveAction=false;modal.inert=false;}
+            }
             game.setPaused(true);resetInputs();sceneToken++;cinematic=false;
             if(frame!=null){cancelAnimationFrame(frame);frame=null;}
             story=null;MonsterArt.use(null);mine=null;battle=null;setScreen('startScreen');
-            closeThen(()=>{el('resume').focus();});
+            if(remembered)closeThen(()=>{el('resume').focus();});
+            else sheet('codeNotStored','冒険を取り込みました','SAVE',[
+              textNode('p','引き継ぎコードは記憶できませんでした。元のファイルを開くときに必要なので、控えを大切に保管してください。')
+            ],[{label:'タイトルへ',primary:true}]);
           } catch(error){
             const problem=textNode('p',saveMessage(error),'save-feedback');
             sheet('importError','取り込めませんでした','SAVE',[problem],[backButton(backTransfer)],backTransfer);
           }
         };
-        sheet('confirmImport','この記録を取り込む？','SAVE',[textNode('p',file.name),...lines,
-          textNode('p','表示した記録をこのファイルの内容に置き換えます。','kbd-note')],[
+        const confirm=()=>sheet('confirmImport',legacyFile?'旧JSONを引き継ぐ？':'この記録を取り込む？','SAVE',[textNode('p',file.name,'import-name'),...lines,
+          textNode('p','表示した枠をこのファイルで上書きします。','kbd-note')],[
           {id:'acceptImport',label:'取り込む',primary:true,stay:true,run:apply},
           {id:'cancelImport',label:'戻る',stay:true,run:backTransfer}],backTransfer);
-        el('cancelImport').focus({preventScroll:true});
-      } catch(error){status.textContent=error instanceof SyntaxError?'星脈ⅡのセーブJSONを選んでください。':error.message;}
-    };
+        const show=()=>{if(expired())return;confirm();el('cancelImport').focus({preventScroll:true});};
+        if(reports.some(r=>r.check.result==='review')){
+          sheet('reviewLegacy','旧JSONの確認が必要です','SAVE',[
+            textNode('p','旧版との違いも考えられます。まだ端末の記録は変更していません。'),
+            ...reports.map(r=>auditReport(r.label,r.check)),
+            textNode('p','取り込むと確認項目が履歴に残ります。心当たりがなければ戻ってください。','kbd-note')
+          ],[backButton(backTransfer),{id:'reviewNext',label:'確認して進む',stay:true,run:show}],backTransfer);
+          el('journalBack').focus({preventScroll:true});
+        }else if(!concerns.length)show();
+        else{
+          sheet('reviewImport','記録の確認が必要です','SAVE',[
+            textNode('p','旧版との違いを含め、次の項目を確認できませんでした。まだ端末の記録は変更していません。'),
+            ...concerns.map(msg=>textNode('p',msg,'save-feedback')),
+            textNode('p','元のファイルを残し、現在の冒険も書き出しておいてください。心当たりがなければ戻ってください。','kbd-note')
+          ],[backButton(backTransfer),{id:'reviewNext',label:'内容を確認して進む',stay:true,run:show}],backTransfer);
+          el('journalBack').focus({preventScroll:true});
+        }
+      } catch(error){
+        if(!currentPage())return;
+        if(legacyFile)status.classList.add('audit-error');
+        status.textContent=error instanceof SyntaxError?'星脈Ⅱのセーブファイルを選んでください。':error.message;
+        status.scrollIntoView({block:'nearest'});
+      }finally{if(currentPage())setBusy(false);}
+    }
     sheet('transfer','セーブデータの引き継ぎ','SAVE',[box],[backButton(back)],back);
+    if(!fromTitle)await protectAdventure();
+    try{
+      if(!vault)throw Error(readFailure);
+      const view=inspectPair(await vault.current());
+      if(currentPage())present(view);
+    }catch{
+      if(currentPage()){note.classList.add('caution');note.textContent=readFailure;}
+    }
   }
   el('titleSaveTransfer').onclick=openSaveTransfer;
   function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話・看板','相手や看板の隣でそちらを向き、中央の操作ボタン、Enter、Space。看板の前では「読む」と表示されます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。「現在の目的」の下に、次に通る出口が表示されます。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「つづきから」を選ぶと再開できます。']];
@@ -2738,6 +3288,7 @@
   fieldShortcuts[0].onclick=()=>{if(story && !locked())openInventory();};
   fieldShortcuts[1].onclick=()=>{if(story && !locked())skillRoster();};
   modal.addEventListener('keydown',e=>{
+    if(saveAction && modal.open){e.preventDefault();e.stopPropagation();return;}
     if(e.key==='Escape' && modal.open && (modalBack || e.repeat)){
       e.preventDefault();e.stopPropagation();
       if(!e.repeat){modalConfirm=null;modalBack();}
@@ -2746,19 +3297,22 @@
     MenuCards.navigate(e);
   });
   el('modalX').onclick=()=>{
-    if(stopped)return;
+    if(stopped || saveAction)return;
     modalConfirm=null;
     if(modal.dataset.panel==='breed-training' && modalBack)modalBack();
     else modal.close();
   };
   modal.addEventListener('cancel',e=>{
-    if(stopped){e.preventDefault();return;}
+    if(stopped || saveAction){e.preventDefault();return;}
     modalConfirm=null;if(modalBack && e.cancelable){e.preventDefault();modalBack();}
   });
   modal.addEventListener('close',()=>{
     if(stopped){if(!modal.open)modal.showModal();return;}
     const actAfter=modalConfirm,previous=modal.dataset.panel;if(previous==='sound')SoundSettings.close();modalConfirm=null;modalBack=null;delete modal.dataset.panel;
     if(isPlaying()){syncPause();redraw=true;}
+    if(previous==='confirmImport'||previous==='reviewImport'){
+      el('modalBtns').replaceChildren();el('dialogBody').replaceChildren();
+    }
     if(previous==='mira-offer'&&!actAfter&&story?.mira?.stage==='offer'){
       story.mira.stage='stone';hud();persist();
     }
@@ -2777,11 +3331,17 @@
     if(!saveReady || saveBlocked || saveAction)return;
     await flushSave();
     if(saveBlocked || saveAction || screen!=='startScreen')return;
+    let latest;
+    try {latest=await vault.current();}catch{saveWarning(readFailure,true);return;}
+    if(screen!=='startScreen'||modal.open||saveAction||saveBlocked)return;
+    if(!CampaignVault.samePoint(latest.head,head)||!CampaignVault.samePoint(latest.manual,protectedManual)){
+      saveWarning(CampaignVault.stale,true);return;
+    }
     if(campaign)return play(campaign);
     if(manualSlot())confirmRecovery(protectedManual,()=>modal.close());
   };
   async function startNewCampaign() {
-    if(!vault || saveBlocked || saveAction)return;
+    if(!vault || saveBlocked || saveAction || readOnly)return;
     let raw;
     loading=true;
     try {
@@ -2801,7 +3361,7 @@
       return;
     } finally {loading=false;}
     try {
-      const result=await applyReplacement({raw,playMs:0});
+      const result=await applyReplacement({raw,playMs:0,historyAction:{kind:'new'}});
       if(result){if(modal.open)closeThen(()=>play(result.data));else play(result.data);}
     } catch(error) {
       sheet('new-save-error','冒険を開始できませんでした','SAVE',[textNode('p',saveMessage(error))],[{label:'閉じる',primary:true}]);
@@ -2816,16 +3376,24 @@
     }
     try {
       vault=await CampaignVault.open(validateCampaign,describeSave);
-      const result=await vault.start(legacy);
+      let result;
+      try {result=await vault.start(legacy);}
+      catch(error){
+        // The failed transaction is unusable. Rescue only from a new readonly one.
+        readOnly=true;
+        const pair=await vault.current();
+        result={...pair,data:vault.decode(pair.head),error:error.message===CampaignVault.incompatible?CampaignVault.incompatible:rescueNotice};
+      }
       head=result.head;campaign=result.data;protectedManual=result.manual;
       playMs=head?.playMs??0;legacyTime=head?.legacyTime??false;
       if(head)autoTimes.set('town',head.time);
       if(result.error)saveWarning(result.error,true);
-      if(typeof BroadcastChannel==='function'){
+      else if(protectedManual&&!manualSlot())saveWarning('手動セーブを検証できません。引き継ぎと復元で確認してください。');
+      if(!readOnly && typeof BroadcastChannel==='function')try{
         saveChannel=new BroadcastChannel(campaignKey);
         saveChannel.onmessage=({data})=>{if(data>(head?.rev??0))saveWarning(CampaignVault.stale,true);};
-      }
-    } catch(error){vault=null;saveWarning(error.name==='VersionError'?CampaignVault.incompatible:CampaignVault.storageError,true);}
+      }catch{ /* Snapshot checks work without notifications. */ }
+    } catch(error){readOnly=true;vault=null;saveWarning(error.name==='VersionError'?CampaignVault.incompatible:readFailure,true);}
     finally{saveReady=true;setScreen('startScreen');}
   }
   setScreen('startScreen');

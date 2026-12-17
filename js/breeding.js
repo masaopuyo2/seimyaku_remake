@@ -58,9 +58,9 @@
 
   function inheritance(a, b, species, special) {
     const {increment, plus, birth} = offspringStats(a,b);
-    const schools=window.BattleData.R7.roster[species];
+    const schools=window.BattleData.Signatures.startingSchools(species);
     const def = SPECIES[species], native = schools[0], capacity = Companions.skillCapacity(def.size);
-    const nativeMinimum = !def.specialSkill ? 0 : !special ? SP_RULES.native :
+    const nativeMinimum = !def.specialSkill && !BattleData.Signatures.newSchool(native) ? 0 : !special ? SP_RULES.native :
       SKILLS[native].owner ? SP_RULES.specialSignature : SP_RULES.specialHeir;
     // Mon.skills contains only active rows. Archived schools never supply points, rights or hidden recipes.
     const parents = [a,b].map(mon => ({
@@ -277,7 +277,7 @@
 
     const parents = child.parents.map(uid => snapshot(story.roster.find(mon => mon.uid === uid)));
     const record = {child: snapshot(child), parents, special: plan.special, skillTransfer: {
-      version: 2, native: {id: plan.native, minimum: plan.nativeMinimum}, from: output.sources,
+      version: BattleData.Signatures.newSchool(plan.native) ? 3 : 2, native: {id: plan.native, minimum: plan.nativeMinimum}, from: output.sources,
       ...(request ? {request} : {}),
     }};
     if (selection !== undefined) {

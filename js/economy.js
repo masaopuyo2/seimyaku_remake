@@ -122,6 +122,7 @@ window.TownEconomy = (() => {
     if (id!==null && !ownership(story,id).stock) return reject('装備していない武器がありません。');
 
     const next=Companions.battleStats({...mon,weapon:id});
+    if(!Companions.safeStats(next))return reject('装備後の能力値が上限を超えるため変更できません。');
     mon.weapon=id;
     mon.hp=Math.min(mon.hp,next.hp);
     mon.mp=Math.min(mon.mp,next.mp);
@@ -142,6 +143,7 @@ window.TownEconomy = (() => {
     return {fee:0,members:members.length,needsCare,enabled,reason};
   }
   function rest(story) {
+    if(story?.roster?.some(mon=>!Companions.safeStats(Companions.battleStats(mon))))return reject('能力値を確認できないため回復を中止しました。');
     const check=restStatus(story);
     if (!check.enabled) return reject(check.reason);
     for (const mon of story.roster) {
@@ -220,7 +222,7 @@ window.TownEconomy = (() => {
     const mon=story.roster.find(row=>row.uid===uid);
     const name=mon.nickname||BattleData.SPECIES[mon.species].name;
     if (item.kind==='levelMax') {
-      Companions.gainXP(mon,Number.MAX_SAFE_INTEGER-(mon.xp ?? 0));
+      if(!Companions.gainXP(mon,Number.MAX_SAFE_INTEGER-(mon.xp ?? 0)))return reject('これ以上安全に成長できません。');
       story.bag[id]--;
       return accept(name+'がLv.'+mon.lv+'になった。');
     }
@@ -240,8 +242,8 @@ window.TownEconomy = (() => {
     if (!Object.values(after).every(v=>number(v,1))) return reject('能力値の上限に達します。');
     mon.seedStats=boosts;
     if (mon.hp>0) {
-      mon.hp=Math.min(after.hp,mon.hp+after.hp-before.hp);
-      mon.mp=Math.min(after.mp,mon.mp+after.mp-before.mp);
+      mon.hp=Math.min(after.hp,mon.hp+(after.hp-before.hp));
+      mon.mp=Math.min(after.mp,mon.mp+(after.mp-before.mp));
     }
     story.bag[id]-=quantity;
     return accept(name+'の'+statNames[stat]+'が '+amount+' 上がった。',{stat,amount});
@@ -268,6 +270,6 @@ window.TownEconomy = (() => {
     return (story?.roster ?? []).filter(mon=>fieldUseStatus(story,id,mon.uid,area).ok);
   }
 
-  return Object.freeze({items,weapons,trade,gear,equip,weaponImage,weaponScore,
+  return Object.freeze({MAX_ITEMS,items,weapons,trade,gear,equip,weaponImage,weaponScore,
     restStatus,rest,capacity,expansion,expand,party,fieldUseStatus,useFieldItem,growthTargets,useGrowth});
 })();

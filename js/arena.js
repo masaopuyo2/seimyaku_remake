@@ -95,7 +95,7 @@
   function payRepeatItem(story, battle, id, count) {
     const owned = story.bag[id] || 0;
     const received = Math.max(0, Math.min(count, 9999 - owned));
-    if (!received) return;
+    if (!received) {battle.reward.push(window.BattleData.ITEMS[id].name+'（所持上限で受け取れません）');return;}
     story.bag[id] = owned + received;
     battle.reward.push(ITEMS[id].name + ' ×' + received);
   }
@@ -126,10 +126,7 @@
       const difficulty = ['normal', 'hard', 'iron'].indexOf(story.difficultyId);
       if (random() < seedChance[difficulty]) {
         const seed = seedIds[Math.floor(random() * seedIds.length)];
-        if (rank === 0) {
-          story.bag[seed] = Math.min(9999, (story.bag[seed] || 0) + 1);
-          battle.reward.push(ITEMS[seed].name + ' ×1');
-        } else payRepeatItem(story, battle, seed, 1);
+        payRepeatItem(story, battle, seed, 1);
       }
       battle.reward.push('再優勝');
     }
