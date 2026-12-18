@@ -782,22 +782,23 @@ window.BattleUI = (() => {
       else if(anchor)list.scrollTop+=anchor.getBoundingClientRect().top-top;
       moveScroll.clear();moveScroll.set(source.key,list.scrollTop);
     }
-    // The panel sizes itself from the target rows. Move only the ally status strip.
-    function fitTargetPanel(){
-      if(dead||!box.classList.contains('bf-choosing-target'))return;
+    // Targets and tactics fit their content. Move only the ally status strip.
+    function fitSelectionPanel(){
+      if(dead||!box.matches('.bf-choosing-target,.bf-choosing-tactics'))return;
       const rise=Math.max(0,field.parentElement.getBoundingClientRect().bottom-panel.getBoundingClientRect().top);
       box.style.setProperty('--bf-target-rise',rise+'px');
       box.classList.toggle('bf-room-for-allies',rise===0||rise+6<=field.clientHeight*.08);
     }
-    const targetObserver=typeof ResizeObserver==='function'?new ResizeObserver(fitTargetPanel):null;
-    targetObserver?.observe(panel);
-    targetObserver?.observe(field);
+    const selectionObserver=typeof ResizeObserver==='function'?new ResizeObserver(fitSelectionPanel):null;
+    selectionObserver?.observe(panel);
+    selectionObserver?.observe(field);
     const selectionOpen=()=>!busy&&!battle.outcome&&['actions','target','items','item-target','tactics'].includes(view);
     function renderDeck(){
       if(dead)return;
       if(drawer&&selectionOpen())return;
       box.classList.toggle('bf-expanded',selectionOpen());
       box.classList.toggle('bf-choosing-target',selectionOpen()&&view==='target');
+      box.classList.toggle('bf-choosing-tactics',selectionOpen()&&view==='tactics');
       box.classList.remove('bf-room-for-allies');
       if(panel.contains(document.activeElement))queueMicrotask(()=>{if(document.activeElement===document.body)focusCommand();});
       panel.scrollTop=0;
@@ -929,7 +930,7 @@ window.BattleUI = (() => {
       }
       reservationLine();
       noticeLine();
-      fitTargetPanel();
+      fitSelectionPanel();
     }
     function ordered(action,target){
       if(action)orders[source.key]={action:action.id,target};
@@ -1397,7 +1398,7 @@ window.BattleUI = (() => {
       growthPanel?.destroy();growthPanel=null;
       document.removeEventListener('visibilitychange',pauseOnHide);
       root.removeEventListener('click',click);root.removeEventListener('keydown',keydown);
-      targetObserver?.disconnect();formation.destroy();root.remove();if(!document.querySelector('.bf-screen'))document.body.classList.remove('bf-active');
+      selectionObserver?.disconnect();formation.destroy();root.remove();if(!document.querySelector('.bf-screen'))document.body.classList.remove('bf-active');
     }
     function pauseOnHide(){
       if(document.hidden && (auto || chained || leaving))stopAuto();

@@ -422,10 +422,10 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 }
 
 @media (orientation:portrait) and (max-width:700px){
- .bf-screen .bf-container.bf-choosing-target>.bf-deck{
+ .bf-screen .bf-container:is(.bf-choosing-target,.bf-choosing-tactics)>.bf-deck{
    height:max-content;min-height:var(--command-room);max-height:calc(var(--command-room) + var(--bf-lift,0px));
  }
- .bf-container.bf-choosing-target .bf-roster-ally{transform:translateY(calc(-1 * var(--bf-target-rise,0px)))}
+ .bf-container:is(.bf-choosing-target,.bf-choosing-tactics) .bf-roster-ally{transform:translateY(calc(-1 * var(--bf-target-rise,0px)))}
  .bf-container.bf-choosing-target .bf-deck>.bf-options{flex:1 1 auto;align-content:stretch;grid-auto-rows:auto}
  .bf-container.bf-choosing-target .bf-option{
    flex-flow:row wrap;align-content:center;align-items:center;justify-content:space-between;
@@ -433,4 +433,9 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
  }
  .bf-container.bf-choosing-target .bf-option strong{flex:0 0 100%;min-width:0}
  .bf-container.bf-choosing-target .bf-option .bf-affinity{gap:3px}
+}
+
+@media (orientation:portrait) and (max-width:700px){
+ .bf-container.bf-choosing-tactics .bf-deck>.r-plans{flex:0 1 auto;grid-auto-rows:max-content}
+ .bf-container.bf-choosing-tactics .r-plans>small{min-height:2.6em}
 }
