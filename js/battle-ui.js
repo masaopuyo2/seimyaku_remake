@@ -220,6 +220,8 @@ window.BattleUI = (() => {
       const phaseX=originX-Math.round(originX),phaseY=originY-Math.round(originY);
       const fieldW=Math.round(width*ratio),fieldH=Math.round(height*ratio);
       const limit=Math.min(fieldH*.36,fieldW*.77,330*ratio);
+      // Enemy feet are anchored at 54%. Leave clearance for the idle shadow.
+      if(host.classList.contains('bf-container'))host.style.setProperty('--bf-lift',Math.max(0,Math.floor(height*.46)-6)+'px');
       const margin=Math.round(Math.max(6,width*.038)*ratio),available=fieldW-2*margin;
       const gapMin=Math.round(clamp(width*.022,4,12)*ratio);
       const idealGap=Math.round(clamp(width*.11,12,83)*ratio);
@@ -297,6 +299,7 @@ window.BattleUI = (() => {
     const turn=node('span','bf-turn'),logBtn=button('log','履歴','log','bf-top-btn');
     logBtn.setAttribute('aria-expanded','false');
     head.append(icon('location'),title,turn,logBtn);
+    if(battle.streak)box.classList.add('bf-endurance');
     const formation=mountField(box,{battle,story,portrait:options.portrait,background:options.background});
     const {field,views}=formation;
     const banner=node('div','bf-banner');banner.setAttribute('aria-live','off');banner.hidden=true;
@@ -468,6 +471,11 @@ window.BattleUI = (() => {
 
     const setTargets=formation.select;
     function drawerClose(){drawer='';tray.hidden=true;logBtn.setAttribute('aria-expanded','false');if(auto)queueAuto();}
+    function dismissDrawer(){
+      drawerClose();
+      if(selectionOpen())logBtn.focus({preventScroll:true});
+      else renderDeck();
+    }
     function drawerOpen(mode,u){
       const wasAuto=!!auto;
       drawer=mode;autoStop();tray.hidden=false;trayBody.replaceChildren();
@@ -774,8 +782,23 @@ window.BattleUI = (() => {
       else if(anchor)list.scrollTop+=anchor.getBoundingClientRect().top-top;
       moveScroll.clear();moveScroll.set(source.key,list.scrollTop);
     }
+    // The panel sizes itself from the target rows. Move only the ally status strip.
+    function fitTargetPanel(){
+      if(dead||!box.classList.contains('bf-choosing-target'))return;
+      const rise=Math.max(0,field.parentElement.getBoundingClientRect().bottom-panel.getBoundingClientRect().top);
+      box.style.setProperty('--bf-target-rise',rise+'px');
+      box.classList.toggle('bf-room-for-allies',rise===0||rise+6<=field.clientHeight*.08);
+    }
+    const targetObserver=typeof ResizeObserver==='function'?new ResizeObserver(fitTargetPanel):null;
+    targetObserver?.observe(panel);
+    targetObserver?.observe(field);
+    const selectionOpen=()=>!busy&&!battle.outcome&&['actions','target','items','item-target','tactics'].includes(view);
     function renderDeck(){
       if(dead)return;
+      if(drawer&&selectionOpen())return;
+      box.classList.toggle('bf-expanded',selectionOpen());
+      box.classList.toggle('bf-choosing-target',selectionOpen()&&view==='target');
+      box.classList.remove('bf-room-for-allies');
       if(panel.contains(document.activeElement))queueMicrotask(()=>{if(document.activeElement===document.body)focusCommand();});
       panel.scrollTop=0;
       panel.replaceChildren();setTargets();
@@ -906,6 +929,7 @@ window.BattleUI = (() => {
       }
       reservationLine();
       noticeLine();
+      fitTargetPanel();
     }
     function ordered(action,target){
       if(action)orders[source.key]={action:action.id,target};
@@ -934,6 +958,7 @@ window.BattleUI = (() => {
       renderDeck();
       if(previous==='item-target')panel.querySelector('[data-bf-item="'+choice.id+'"]:not(:disabled)')?.focus();
       if(previous==='target')panel.querySelector('[data-bf-action="'+choice.id+'"]:not(:disabled)')?.focus({preventScroll:true});
+      if(view==='home'&&(previous==='actions'||previous==='tactics'))panel.querySelector(previous==='actions'?'[data-bf="orders"]':'[data-bf="tactics"]')?.focus({preventScroll:true});
       if(previous==='items')panel.querySelector('[data-bf="items"]')?.focus({preventScroll:true});
     }
     const fxAllowed=()=>{
@@ -1282,8 +1307,8 @@ window.BattleUI = (() => {
       if(recruitPanel||growthPanel||cue||phaseDialog||finished)return;
       const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;
       if(!busy){clearTimeout(bannerTimer);note('');}
-      if(b.dataset.bf==='close'){drawerClose();renderDeck();return;}
-      if(b.dataset.bf==='log'){if(drawer==='log')drawerClose();else drawerOpen('log');renderDeck();return;}
+      if(b.dataset.bf==='close'){dismissDrawer();return;}
+      if(b.dataset.bf==='log'){if(drawer==='log')dismissDrawer();else drawerOpen('log');return;}
       if(drawer)return;
       if((b.dataset.bf==='auto'&&auto)||b.dataset.bf==='pause-chain'){
         // The stop control is replaced by a start control in the same spot.
@@ -1354,14 +1379,14 @@ window.BattleUI = (() => {
       if(cue||finished){e.preventDefault();return;}
       if(e.repeat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();return;}
       if(e.key==='Tab'){
-        const scope=drawer?tray:root,items=[...scope.querySelectorAll('button:not(:disabled)')].filter(n=>n.getClientRects().length);
+        const scope=drawer?tray:root,items=[...scope.querySelectorAll('button:not(:disabled)')].filter(n=>n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden');
         if(items.length&&document.activeElement===items[e.shiftKey?0:items.length-1]){
           e.preventDefault();items[e.shiftKey?items.length-1:0].focus({preventScroll:true});
         }
         return;
       }
       if(e.key!=='Escape')return;
-      if(drawer){e.preventDefault();drawerClose();renderDeck();}
+      if(drawer){e.preventDefault();dismissDrawer();}
       else if(busy){e.preventDefault();skip();}
       else if(view!=='home'&&!battle.outcome){e.preventDefault();goBack();}
     }
@@ -1372,7 +1397,7 @@ window.BattleUI = (() => {
       growthPanel?.destroy();growthPanel=null;
       document.removeEventListener('visibilitychange',pauseOnHide);
       root.removeEventListener('click',click);root.removeEventListener('keydown',keydown);
-      formation.destroy();root.remove();if(!document.querySelector('.bf-screen'))document.body.classList.remove('bf-active');
+      targetObserver?.disconnect();formation.destroy();root.remove();if(!document.querySelector('.bf-screen'))document.body.classList.remove('bf-active');
     }
     function pauseOnHide(){
       if(document.hidden && (auto || chained || leaving))stopAuto();

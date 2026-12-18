@@ -361,3 +361,76 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
  .bf-deck>.bf-commands .bf-btn{padding:3px;min-height:33px;font-size:11px}
  .bf-deck:has(.r-plans){display:block}
 }
+
+/* Portrait: the command row never borrows space from the formation grid. */
+@media (orientation:portrait) and (max-width:700px){
+ .bf-screen .bf-container{
+   --command-room:136px;
+   grid-template-rows:auto minmax(0,1fr) var(--command-room);
+ }
+ .bf-screen .bf-container>.bf-deck{
+   grid-row:3;position:relative;z-index:6;align-self:end;justify-content:flex-start;
+   padding:7px 8px;gap:5px;
+ }
+ .bf-container.bf-expanded .bf-roster-ally{
+   position:relative;z-index:5;transform:translateY(calc(-1 * var(--bf-lift,0px)));
+   background:linear-gradient(100deg,#193037,#10232b);
+ }
+ .bf-container.bf-expanded:not(.bf-room-for-allies) .bf-ally,
+ .bf-container.bf-expanded:not(.bf-room-for-allies) .bf-ally *{visibility:hidden;pointer-events:none}
+ .bf-screen .bf-container.bf-expanded>.bf-deck{
+   height:calc(var(--command-room) + var(--bf-lift,0px));max-height:none;
+   display:flex;flex-direction:column;background:linear-gradient(115deg,#192c31,#12232a);
+ }
+ .bf-container.bf-expanded .bf-deck>:is(.bf-options,.r-plans){
+   flex:1 1 auto;min-height:52px;max-height:none;overflow:auto;overscroll-behavior:contain;
+   align-content:start;grid-auto-rows:max-content;margin:0;touch-action:pan-y;
+ }
+ .bf-container.bf-expanded .bf-deck-head h2{overflow-wrap:anywhere;min-width:0}
+ .bf-container.bf-expanded .bf-deck-head button{flex:none}
+ .bf-container.bf-expanded .bf-deck-head p{flex-shrink:0}
+ .bf-container.bf-expanded .bf-reserved{padding-block:1px}
+ .bf-container:not(.bf-expanded)>.bf-deck:has(>.bf-reserved){padding-block:3px;gap:3px}
+ .bf-container:not(.bf-expanded)>.bf-deck:has(>.bf-reserved) .bf-reserved{padding-block:0}
+ .bf-container:not(.bf-expanded)>.bf-deck:has(>.bf-reserved) .bf-deck-head:not(:has(.bf-orders,h2[aria-label])){display:none}
+ .bf-container .bf-rewards{min-height:38px;overscroll-behavior:contain}
+ .bf-container .bf-finish,.bf-container .streak-actions{flex-shrink:0}
+ .bf-container .bf-state:not([hidden]){white-space:normal;overflow-wrap:anywhere;max-height:2.36em;overflow:auto;overscroll-behavior:contain}
+}
+@media (orientation:portrait) and (max-width:700px){
+ .bf-container:not(.bf-expanded) .bf-deck:has([data-bf=start])>.bf-deck-head:not(:has(.bf-orders[open])){min-height:29px}
+ .bf-container:not(.bf-expanded) .bf-deck:has([data-bf=start])>.bf-deck-head:has(.bf-banner:not([hidden]))>:is(h2,p){display:none}
+ .bf-container:not(.bf-expanded) .bf-deck:has([data-bf=start]) .bf-banner{margin:0;max-height:2.6em;overflow:auto}
+ .bf-container:not(.bf-expanded) .bf-deck:has(>.bf-reserved) .bf-reserved-copy{gap:0 4px;line-height:1.1}
+ .bf-container .bf-deck:has(.streak-actions) .streak-actions{display:grid;grid-template-columns:1fr 1fr}
+ .bf-container .bf-deck:has(.streak-actions){padding-block:4px;gap:3px}
+ .bf-container .bf-deck:has(.streak-actions) .streak-actions .bf-btn:only-child{grid-column:1/-1}
+}
+@media (orientation:portrait) and (max-width:700px){
+ .bf-screen .bf-container.bf-endurance{--command-room:160px}
+ .bf-screen .bf-container:not(.bf-expanded)>.bf-deck:has(>.bf-reserved):has(.bf-orders:not([open])):not(:has(h2[aria-label])){
+   display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:40px auto;align-content:start;
+ }
+ .bf-container:not(.bf-expanded) .bf-deck:has(.bf-orders:not([open])):has(>.bf-reserved):not(:has(h2[aria-label]))>.bf-deck-head{grid-column:2;grid-row:1}
+ .bf-container:not(.bf-expanded) .bf-deck:has(.bf-orders:not([open])):has(>.bf-reserved) h2:not([aria-label]){display:none}
+ .bf-container:not(.bf-expanded) .bf-reserved{grid-column:1;grid-row:1;gap:3px;min-width:0}
+ .bf-container:not(.bf-expanded) .bf-reserved .bf-btn{padding-inline:6px}
+ .bf-container:not(.bf-expanded) .bf-reserved-copy{max-height:40px;overflow:auto;overscroll-behavior:contain}
+ .bf-container:not(.bf-expanded) .bf-reserved~.bf-commands{grid-column:1/-1}
+ .bf-container:not(.bf-expanded) .bf-deck:has(>.bf-commands:not(.streak-actions)):has(>.bf-notice):not(:has(.bf-reserved,.bf-orders,h2[aria-label])) .bf-deck-head{display:none}
+ .bf-container:not(.bf-expanded) .bf-notice{order:-1}
+}
+
+@media (orientation:portrait) and (max-width:700px){
+ .bf-screen .bf-container.bf-choosing-target>.bf-deck{
+   height:max-content;min-height:var(--command-room);max-height:calc(var(--command-room) + var(--bf-lift,0px));
+ }
+ .bf-container.bf-choosing-target .bf-roster-ally{transform:translateY(calc(-1 * var(--bf-target-rise,0px)))}
+ .bf-container.bf-choosing-target .bf-deck>.bf-options{flex:1 1 auto;align-content:stretch;grid-auto-rows:auto}
+ .bf-container.bf-choosing-target .bf-option{
+   flex-flow:row wrap;align-content:center;align-items:center;justify-content:space-between;
+   gap:1px 4px;padding:4px 6px;min-height:44px;overflow-wrap:anywhere;
+ }
+ .bf-container.bf-choosing-target .bf-option strong{flex:0 0 100%;min-width:0}
+ .bf-container.bf-choosing-target .bf-option .bf-affinity{gap:3px}
+}
