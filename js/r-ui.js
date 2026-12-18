@@ -61,7 +61,7 @@ window.RUI=(()=>{
   keys.forEach((k,i)=>{const cell=el('span',labels[i]+' ');cell.append(el('b',a[k]));row.append(cell)});
   return row
  }
- function grid(s,roster,state,onPick,caption,reason=()=>'',highlight=[]){
+ function grid(s,roster,state,onPick,caption,reason=()=>'',highlight=[],{parentNames=false}={}){
   const page=el('div',null,'r-grid-page'),party=new Set(s.party);
   const scroller=()=>page.closest('#dialogBody');
   const controls=el('div',null,'r-tools'),filters=el('div',null,'r-filters');
@@ -115,7 +115,8 @@ window.RUI=(()=>{
       const stamp=(party.has(m.uid)?'出':'')+(m.favorite?'♥':'')+(m.breedProtected?'保':'');
       const line=RANKS[d.rank]+'·'+SIZES[d.size];
       b.setAttribute('aria-label',name(m)+' #'+m.uid+' '+line+' Lv.'+m.lv+' ＋'+m.plus+' '+stamp);
-      b.append(el('span',line+' '+stamp),face(m),el('small','Lv'+m.lv+' +'+m.plus),el('b',keys.includes(sort)?labels[keys.indexOf(sort)]+' '+score(m):'#'+m.uid));
+      b.append(el('span',line+' '+stamp),face(m),el('small','Lv'+m.lv+' +'+m.plus),el('b',keys.includes(sort)?labels[keys.indexOf(sort)]+' '+score(m):parentNames?name(m):'#'+m.uid));
+      if(parentNames&&!keys.includes(sort)){b.classList.add('r-parent-name');b.title=name(m)+' #'+m.uid;}
       if(m.awakened){b.classList.add('orb-tile');b.setAttribute('aria-label',b.getAttribute('aria-label')+' 星昇覚醒済')}
       if(reason(m))b.classList.add('r-dim');cells.append(b)
     }

@@ -116,6 +116,21 @@ window.OriginalMine = (() => {
           statMultipliers:{hp:hpFactor}}));
     }
 
+    function frequencies(run,game,story){
+      const floor=contentFloor(game.floorNumber,game.lootLayout ?? Mine.LEGACY_LAYOUT);
+      const {weights,species,localLead,firstWild}=OriginalRoutesData.wildProfile(definition,floor);
+      const id=definition.id,early=id<2,lead=localLead?.16:0;
+      const pool=species.flat(),opts={rankWeights:weights,element:definition.element};
+      const withLead=fn=>EnemyFormation.mix([[1-lead,fn([])],...(lead?[[lead,fn([localLead])]]:[])]);
+      if(definition.unlock>=0 && (story.arenaWins??0)>=1)
+        return withLead(anchors=>EnemyFormation.chances(pool,{...opts,anchors}));
+      if(early&&!run.fights&&firstWild.length)return new Map(firstWild.map(id=>[id,1/firstWild.length]));
+      const living=Companions.activeParty(story).filter(m=>m.hp>0).length;
+      const a=early?(living>1&&run.fights?Math.min(1,.26+floor*.07):0):Math.min(1,.54+id*.014);
+      const b=id>7?.30:0,sizeOf=id=>BattleData.SPECIES[id].size;
+      return withLead(anchors=>EnemyFormation.mix([(1-a)*(1-b),a*(1-b)+b*(1-a),a*b].map((p,i)=>
+        [p,p?EnemyFormation.draws(pool,{...opts,anchors,sizeOf,count:1+i-anchors.length,slots:3-(anchors.length?sizeOf(localLead):0)}):[]])));
+    }
     function onStep(run,game,story) {
       if (!isCurrent(run,game) || game.script || game.motion || game.paused) return null;
       const position = [game.floorNumber,game.roomId,game.player.x,game.player.y].join('/');
@@ -165,7 +180,7 @@ window.OriginalMine = (() => {
     const engine = Object.freeze({NAME,FLOORS,LEGACY_FLOORS,RATE,LOOT_LAYOUT,floorLimit,contentFloor,generate,prepareArt,drawRoom,
       isWalkable:Mine.isWalkable,arrival:Mine.arrival,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
-      enter,canEnter,entryGate,atGuardian,fieldAction:Mine.fieldAction,valid,onStep,boss,guardianEscort,returnTown});
+      enter,canEnter,entryGate,atGuardian,fieldAction:Mine.fieldAction,valid,onStep,frequencies,boss,guardianEscort,returnTown});
     return engine;
   }
 

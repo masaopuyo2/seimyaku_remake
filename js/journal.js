@@ -85,7 +85,7 @@
     return node;
   }
 
-  function home({member,gold,difficulty,location,starterImage,open,trialMode=false,showEggs=false}) {
+  function home({member,gold,difficulty,location,starterImage,open,trialMode=false,showFloor=false,showEggs=false}) {
     const node=page('jr-home');
     const summary=tag('div','jr-summary');
     if(member && starterImage) summary.append(picture(member,starterImage));
@@ -109,6 +109,7 @@
       const btn=rowButton('menu'+id[0].toUpperCase()+id.slice(1),name,'',id==='observation'?'record':id,()=>open(id));
       if(id==='record')btn.querySelector('strong').replaceChildren(tag('span','jr-nav-part','冒険記録'),tag('span','jr-nav-sub','・セーブ'));
       nav.append(btn);
+      if(id==='skills'&&showFloor)nav.append(rowButton('menuFloorWild','出現モンスター','','record',()=>open('floorWild')));
     }
     if(showEggs)nav.append(rowButton('menuEggs','モンスターの卵','','eggs',()=>open('eggs')));
     node.append(summary,nav);
@@ -234,7 +235,7 @@
   }
 
   const tierKinds={action:'特技',stat:'能力',element_resist:'属性耐性',status_resist:'状態耐性'};
-  function skillSchools(member,{showAll=false,allocate,story}={}) {
+  function skillSchools(member,{showAll=false,allocate,story,showMP=false}={}) {
     const skills=section('スキル系統');
     const reserve=member.reserveSkills || [];
     const counts=tag('p','jr-school-count','活動中 '+member.skills.length+' / '+member.skillCapacity+'系統　保留 '+reserve.length+'系統');
@@ -273,7 +274,7 @@
         const item=noteRow(tier.name,tier.description===tier.name?'':tier.description,tierKinds[tier.kind]||'習得');
         if(showAll) {
           item.classList.toggle('learned',tier.learned);
-          item.prepend(tag('span','jr-school-stage',tier.points+' SP　'+(tier.learned?'✓ 習得済み':'未習得')));
+          item.prepend(tag('span','jr-school-stage',tier.points+' SP　'+(tier.learned?'✓ 習得済み':'未習得')+(showMP && tier.kind==='action' && tier.mp!=null?'　消費MP '+tier.mp:'')));
         }
         list.append(item);
       }
@@ -305,7 +306,7 @@
         (full?'枠がいっぱいです。追加後に「保留系統」で入れ替えられます。':'')),add);
       node.append(offer);
     }
-    node.append(skillSchools(member,{showAll:true,allocate:spendSP&&allocate,story}));
+    node.append(skillSchools(member,{showAll:true,showMP:true,allocate:spendSP&&allocate,story}));
     const reserve=member.reserveSkills || [];
     if(reserve.length && swapSchool){
       const box=section('保留系統');

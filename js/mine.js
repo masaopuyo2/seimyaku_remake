@@ -161,6 +161,15 @@
     if (--run.purifySteps===0) delete run.purifySteps;
     return true;
   }
+  function frequencies(run,g,story){
+    const data=BattleData.mine,floor=contentFloor(g.floorNumber,g.lootLayout ?? LEGACY_LAYOUT);
+    const ordinary=id=>BattleData.SPECIES[id].rank<=BattleData.RANKS.indexOf('A');
+    const pool=(run.fights===0?(floor<3?data.firstShallow:data.firstDeep):(floor<3?data.shallow:data.deep)).filter(ordinary);
+    if(run.fights===0)return new Map(pool.map(id=>[id,1/pool.length]));
+    const p=Companions.activeParty(story).filter(m=>m.hp>0).length>1?Math.min(1,.26+floor*.07):0;
+    const draw=count=>EnemyFormation.draws(pool,{count,slots:Companions.CAPACITY,element:data.element});
+    return EnemyFormation.mix([[1-p,draw(1)],[p,draw(2)]]);
+  }
   function onStep(run,g,story) {
     if(g.area!=='mine' || !run || g.script || g.motion || g.paused) return null;
     const pos=[g.floorNumber,g.roomId,g.player.x,g.player.y].join('/');
@@ -218,5 +227,5 @@
   window.Mine=Object.freeze({NAME,FLOORS,LEGACY_FLOORS,RATE,LOOT_LAYOUT,LEGACY_LAYOUT,COMPACT_LAYOUT,STAIR_LAYOUT,floorLimit,contentFloor,profileFloor,
     generate,consumePurification,isWalkable:(r,x,y)=>Dungeon.isWalkable(r,x,y),
     arrival:(r,dir)=>Dungeon.arrival(r,dir),prepareArt,drawRoom,drawForeground:(...args)=>window.DungeonRemaster?.front(...args)||WorldArt.drawForeground(...args),
-    enter,canEnter,entryGate,atGuardian,fieldAction,safeTown,valid,onStep,boss,returnTown});
+    enter,canEnter,entryGate,atGuardian,fieldAction,safeTown,valid,onStep,frequencies,boss,returnTown});
 })();

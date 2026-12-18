@@ -286,7 +286,7 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-options.bf-tactics { grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); }
 
 /* Keep the two basic orders out of the scrolling techniques. */
-.bf-deck:has(>.bf-basics){height:min(42dvh,360px)}
+
 .bf-deck:has(>.bf-basics) .bf-deck-head h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bf-deck:has(>.bf-basics) .bf-deck-head p{white-space:nowrap}
 .bf-basics{display:grid;grid-template-columns:1fr 1fr minmax(96px,.84fr);gap:5px;flex:none}
@@ -307,7 +307,7 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-explained .bf-option:disabled strong,.bf-explained .bf-option:disabled .bf-move-text{color:#a1b2b2}
 .bf-explained .bf-option:disabled small{color:#e0ad95}
 @media(max-width:700px){
- .bf-deck:has(>.bf-basics){height:44dvh}
+ 
  .bf-move-list.bf-explained{grid-template-columns:minmax(0,1fr)}
  .bf-explained .bf-option{padding:6px 8px}
  .bf-deck:has(>.bf-basics) .bf-deck-head{gap:5px}
@@ -323,11 +323,11 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 /* In a short landscape rail a fixed row can leave less than one skill
    visible. Give the technique list its own column under the field. */
 @media(max-height:500px) and (orientation:landscape){
- .bf-container:has(.bf-basics){grid-template-rows:30px minmax(0,1fr) minmax(0,1fr) auto}
- .bf-container:has(.bf-basics)>.bf-arena>.bf-field{grid-row:2/4}
- .bf-container:has(.bf-basics)>.bf-arena>.bf-roster{min-height:0}
- .bf-container:has(.bf-basics) .bf-roster-cards{overflow:auto;overscroll-behavior:contain}
- .bf-container .bf-deck:has(>.bf-basics){grid-column:1/-1;grid-row:4;display:grid;grid-template-columns:minmax(238px,.82fr) minmax(0,1fr);grid-template-rows:repeat(3,auto);align-items:center;align-content:center;gap:3px 6px;max-height:48dvh}
+ .bf-container{grid-template-rows:30px minmax(0,1fr) minmax(0,1fr) auto}
+ .bf-container>.bf-arena>.bf-field{grid-row:2/4}
+ .bf-container>.bf-arena>.bf-roster{min-height:0}
+ .bf-container .bf-roster-cards{overflow:auto;overscroll-behavior:contain}
+ .bf-container .bf-deck{grid-column:1/-1;grid-row:4;display:grid;grid-template-columns:minmax(238px,.82fr) minmax(0,1fr);grid-template-rows:repeat(3,auto);align-items:center;align-content:center;gap:3px 6px;max-height:48dvh}
  .bf-deck:has(>.bf-basics)>:is(.bf-deck-head,.bf-reserved,.bf-basics){grid-column:1}
  .bf-deck>.bf-basics{grid-row:3}
  .bf-deck>.bf-move-list{grid-column:2;grid-row:1/4;height:43dvh}
@@ -341,3 +341,23 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-aff-neutral{color:var(--bf-muted)}
 
 .bf-reserved .bf-repeat-meat{width:100%;color:var(--bf-gold);white-space:normal;overflow-wrap:anywhere}
+
+/* Reserve one command area for every phase of the round. */
+.bf-container{--command-room:clamp(208px,34dvh,274px)}
+.bf-screen .bf-container>.bf-deck{height:var(--command-room);max-height:var(--command-room);min-height:0;overflow:auto;overscroll-behavior:contain}
+.bf-deck>.bf-options{min-height:48px}
+.bf-deck>.bf-move-list{min-height:58px}
+.bf-deck>.bf-commands{flex:none}
+.bf-deck:has(> .bf-commands):not(:has(.bf-orders[open])){justify-content:safe center}
+.bf-container .bf-state{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bf-hud:has(.bf-state[hidden])::after{content:"";grid-column:1/-1;height:11.8px}
+@media(max-width:700px){.bf-container{--command-room:clamp(204px,36dvh,300px)}}
+@media(max-height:500px) and (orientation:landscape){
+ .bf-container{--command-room:45dvh}
+ .bf-screen .bf-container>.bf-deck{align-content:safe center;grid-template-rows:auto auto auto}
+ .bf-deck>:is(.bf-deck-head,.bf-reserved,.bf-notice,.bf-rewards,.bf-item-tabs){grid-column:1}
+ .bf-deck>:is(.bf-commands,.bf-options,.bf-finish){grid-column:2;grid-row:1/4;max-height:calc(var(--command-room) - 14px)}
+ .bf-deck>.bf-commands{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .bf-deck>.bf-commands .bf-btn{padding:3px;min-height:33px;font-size:11px}
+ .bf-deck:has(.r-plans){display:block}
+}

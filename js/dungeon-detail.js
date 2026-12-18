@@ -119,18 +119,47 @@ window.DungeonDetail = (() => {
     controls.append(prev,pageSummary,next);
     let page = 0, group = 0;
 
+    const foldName = value=>RUI.norm(value).replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).replace(/\s+/g,'');
+    const search = node('div',null,'dd-search');
+    const input = RUI.search('発見済みの名前で検索','',()=>{page=0;render();});
+    input.autocomplete='off';
+    input.enterKeyHint='search';
+    const clear = button('クリア','dd-clear');
+    clear.onclick=()=>{input.value='';page=0;render();input.focus({preventScroll:true});};
+    input.onkeydown=e=>{
+      if(e.key==='Escape'&&!input.value&&!e.isComposing)return;
+      e.stopPropagation();
+      if(e.isComposing||e.keyCode===229)return;
+      if(e.key==='Enter'){e.preventDefault();input.blur();}
+      if(e.key==='Escape'&&input.value){e.preventDefault();clear.click();}
+    };
+    search.append(input,clear);
+    const result = node('small',null,'dd-search-result');
+    result.setAttribute('role','status');
+
     function render() {
       const ids = [...new Set(groups[group].ids)];
-      const visible = ids.flatMap(id=>evidence.has(id)?[evidence.get(id)]:[]);
-      const hidden = visible.length < ids.length;
-      if (hidden) visible.push(null);
+      const known = ids.flatMap(id=>evidence.has(id)?[evidence.get(id)]:[]);
+      const query=foldName(input.value);
+      const visible=query?known.filter(row=>foldName(row.name).includes(query)):known;
+      clear.disabled=!input.value;
+      result.hidden=!query;
+      result.textContent=!query?'':visible.length?'発見済みから '+visible.length+' 種が一致':'発見済みの中に該当する魔物はいません。';
+      if (!query && known.length < ids.length) visible.push(null);
       const pages = Math.max(1,Math.ceil(visible.length/pageSize));
       page = Math.min(Math.max(0,page),pages-1);
       prev.disabled = page === 0;
       next.disabled = page === pages-1;
       controls.hidden = pages === 1;
       pageSummary.textContent = (page+1)+' / '+pages;
-      list.replaceChildren(...visible.slice(page*pageSize,(page+1)*pageSize).map(monster));
+      list.replaceChildren(...visible.slice(page*pageSize,(page+1)*pageSize).map(record=>{
+        const card=monster(record);
+        if(record&&data.rates){
+          const tag=EnemyFormation.label(data.rates.get(record.id));
+          if(tag)card.querySelector('.dd-monster-copy').append(node('b',tag,'dd-frequency'));
+        }
+        return card;
+      }));
     }
     const turn = delta => {
       page += delta;
@@ -156,7 +185,7 @@ window.DungeonDetail = (() => {
     } else if (groups[0].label) {
       body.append(node('p',groups[0].label,'dd-encounter-zone'));
     }
-    body.append(controls,list);
+    body.append(search,result,controls,list);
     if (data.encounterNote) body.append(note(data.encounterNote));
     render();
     return body;
@@ -270,5 +299,11 @@ window.DungeonDetail = (() => {
     options[0].focus({preventScroll:true});
   }
 
-  return Object.freeze({open});
+  function floorViewer(story,rates){
+    const body=node('div',null,'jr-page dd-page dd-floor');
+    body.append(note(rates.size?'この階の通常戦闘での出会いやすさです。':'この階では通常の魔物は出現しません。'));
+    if(rates.size)body.append(encounterViewer(story,{unlocked:true,encounters:[{ids:[...rates.keys()]}],rates}));
+    return body;
+  }
+  return Object.freeze({open,floorViewer});
 })();

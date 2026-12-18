@@ -296,6 +296,14 @@ window.ObservationRoutes = (() => {
       return run;
     }
 
+    function habitat(game){
+      const favored=rankMin+Math.round(depth(game.floorNumber)*(rankMax-rankMin));
+      const rankWeights=RANKS.map((_,rank)=>rank<rankMin || rank>rankMax ? 0 : Math.max(.4,8/3**Math.abs(rank-favored)));
+      return {rankWeights};
+    }
+    function frequencies(run,game){
+      return door && game.floorNumber>=2 ? EnemyFormation.chances(wild,habitat(game)) : new Map();
+    }
     function onStep(run,game) {
       if(!door || game.floorNumber<2 || !isCurrent(run,game) || game.script || game.motion || game.paused)return null;
       const {x,y}=game.player, position=[game.floorNumber,game.roomId,x,y].join('/');
@@ -305,9 +313,7 @@ window.ObservationRoutes = (() => {
       if(Mine.consumePurification(run) || game.room.tiles[y]?.[x]==='>' || atGuardian(game))return null;
       const random=()=>BattleCore.randomDraw(run);
       if(random()>=Mine.RATE)return null;
-      const favored=rankMin+Math.round(depth(game.floorNumber)*(rankMax-rankMin));
-      const rankWeights=RANKS.map((_,rank)=>rank<rankMin || rank>rankMax ? 0 : Math.max(.4,8/3**Math.abs(rank-favored)));
-      const enemies=EnemyFormation.build(wild,random,{rankWeights}).map(species=>({
+      const enemies=EnemyFormation.build(wild,random,habitat(game)).map(species=>({
         species,lv:clamp(levelAt(game.floorNumber)+Math.floor(random()*3)-1,1,99),
         scale:.94+balanceId*.003,statMultipliers:{hp:OriginalRoutesData.enemyHpScale[definition.unlock]}
       }));
@@ -345,7 +351,7 @@ window.ObservationRoutes = (() => {
     const engine=Object.freeze({
       NAME:route.name,FLOORS:floors,LOOT_LAYOUT:layout,RATE:Mine.RATE,floorLimit:()=>floors,contentFloor:number=>number,
       generate,prepareArt,drawRoom,drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
-      isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction,enter,canEnter,entryGate,atGuardian,valid,onStep,boss,returnTown
+      isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction,enter,canEnter,entryGate,atGuardian,valid,onStep,frequencies,boss,returnTown
     });
     return engine;
   }

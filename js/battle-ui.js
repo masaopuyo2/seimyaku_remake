@@ -777,11 +777,7 @@ window.BattleUI = (() => {
     function renderDeck(){
       if(dead)return;
       if(panel.contains(document.activeElement))queueMicrotask(()=>{if(document.activeElement===document.body)focusCommand();});
-      // Preserve the stage rectangle while the commands are replaced by playback.
-      if(busy&&!panel.style.minHeight&&panel.clientHeight){
-        panel.style.minHeight='min('+panel.getBoundingClientRect().height+'px,42dvh)';
-        panel.style.justifyContent='center';
-      }else if(!busy){panel.style.minHeight='';panel.style.justifyContent='';}
+      panel.scrollTop=0;
       panel.replaceChildren();setTargets();
       if(busy){
         deckHead('行動中',auto?'連続オート':'');

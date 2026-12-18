@@ -116,9 +116,10 @@ window.FragmentDungeon = (() => {
     const common=rare.length ? pool.filter(id=>SPECIES[id].rank<8) : pool;
     const rareChance=record.rank===9 ? .20 : record.rank===8 ?
       .10+.05*Math.min(1,Math.max(0,(Retune.base(record)/1000-81)/18)) : .05;
+    const rareWeight=id=>!modern||record.rank===9?1:EnemyFormation.affinity(id,record.element);
     function pickRare(random) {
       if(!modern || record.rank===9)return rare[Math.floor(random()*rare.length)];
-      const weight=id=>SPECIES[id].element===record.element ? 2.25 : 1;
+      const weight=rareWeight;
       let roll=random()*rare.reduce((total,id)=>total+weight(id),0);
       return rare.find(id=>(roll-=weight(id))<0) ?? rare.at(-1);
     }
@@ -209,6 +210,15 @@ window.FragmentDungeon = (() => {
       return encounter;
     }
 
+    function frequencies(run,game){
+      if(game.floorNumber===record.floors)return new Map();
+      const options={rankWeights,element:modern?record.element:null};
+      if(!rare.length)return EnemyFormation.chances(pool,options);
+      const chance=common.length?rareChance:1;
+      const sum=rare.reduce((n,id)=>n+rareWeight(id),0);
+      return EnemyFormation.mix([[1-chance,EnemyFormation.chances(common,options)],
+        ...rare.map(id=>[chance*rareWeight(id)/sum,EnemyFormation.chances(common,{...options,anchors:[id]})])]);
+    }
     function wildEncounter(number,random,vary) {
       const lv=Math.min(99,level+number-1);
       const scale=scaled ? strength.scale : 1+record.rank*.024;
@@ -283,7 +293,7 @@ window.FragmentDungeon = (() => {
       prepareArt,drawRoom,isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction:Mine.fieldAction,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
       enter,canEnter,entryGate,atGuardian,onStep,boss,guardianEscort,returnTown,valid,
-      wildCandidates,nestEncounter
+      wildCandidates,frequencies,nestEncounter
     });
     const route=Object.freeze({
       id,sourceId:numericId,fragment:true,power:legacy?null:effective,record,rank:record.rank,definition,engine,canEnter,

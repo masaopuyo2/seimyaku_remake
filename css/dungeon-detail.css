@@ -23,7 +23,7 @@ dialog[open]:has(.dd-page) {
   padding-bottom:6px;
   background:#17282d;
 }
-.dd-tab,.dd-page-turn,.dd-encounter-filter select {
+.dd-tab,.dd-clear,.dd-page-turn,.dd-encounter-filter select {
   min-width:0;
   min-height:44px;
   border:1px solid var(--dd-edge);
@@ -175,3 +175,10 @@ dialog:has(.dd-page) #modalBtns button { min-height:44px;min-width:0;flex:1;marg
   .dd-monster { padding:4px;gap:4px;font-size:.82rem; }
   .dd-monster-image { width:32px;height:34px; }
 }
+
+.dd-floor .dd-frequency{display:block;color:#f4d496;font-size:12px;line-height:1.4}
+.dd-floor .dd-monster-copy strong{white-space:normal;overflow-wrap:anywhere}
+.dd-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:stretch}
+.dd-search .r-search{min-height:44px;box-sizing:border-box;padding:6px 9px}
+.dd-search .dd-clear{padding:4px 10px}
+.dd-search-result{color:var(--dd-gold);overflow-wrap:anywhere}

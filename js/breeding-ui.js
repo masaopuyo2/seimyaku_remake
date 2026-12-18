@@ -619,7 +619,7 @@ window.BreedingWorkshop = (() => {
         if(!isHere()||why(m)||!story.roster.includes(m))return;
         if(parents[i]!==m.uid){parents[i]=m.uid;stage='result';refreshCandidates()}
         if(!parents[1-i])pickParent(1-i);else selectParents('',i)
-      },parentSide(i)+'に指定',why);
+      },parentSide(i)+'に指定',why,[],{parentNames:true});
       const back=fromNote?.back||(()=>selectParents('',i));
       if(mate)panel.prepend(RUI.button(parentSide(1-i)+'　'+nameOf(mate)+' #'+mate.uid+'を選び直す',()=>pickParent(1-i)));
       show('breed-parent-picker',parentSide(i)+'を選ぶ',panel,[{label:fromNote?'メモへ戻る':'工房へ戻る',stay:true,run:back}],back);

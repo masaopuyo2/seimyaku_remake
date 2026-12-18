@@ -276,8 +276,10 @@
 }
 
 .field-grid .pad {
-  grid-template-areas: 'items u skills' 'l mid r' '. d .';
+  grid-template-areas: 'items u skills' 'l mid r' '. d floorList';
 }
+#heal-shortcut[hidden]{display:none!important}
+.field-grid .pad #heal-shortcut{grid-area:floorList;align-self:start;block-size:min(52px,max(44px,calc(100% - 16px)))}
 .pad #inventory-shortcut {
   grid-area: items;
 }
@@ -331,12 +333,38 @@
   .field-grid .pad {
     --key: min(var(--pad-key), calc((100vw - max(7px, env(safe-area-inset-left)) - max(7px, env(safe-area-inset-right)) - 88px - 4 * var(--pad-gap)) / 3));
     grid-template-columns: minmax(44px, 1fr) repeat(3, var(--key)) minmax(44px, 1fr);
-    grid-template-areas: 'items . u . skills' '. l mid r .' '. . d . .';
+    grid-template-areas: 'items . u . skills' '. l mid r .' '. . d . floorList';
   }
   .pad #inventory-shortcut {
     justify-self: end;
   }
-  .pad #skill-shortcut {
+  .pad #heal-shortcut, .pad #skill-shortcut {
     justify-self: start;
   }
+}
+
+.field-grid .pad #heal-shortcut{position:relative;touch-action:none;user-select:none;-webkit-touch-callout:none;border-color:#83bd94;color:#bef4c9;background:linear-gradient(#254e43,#173830);font-size:clamp(9px,2.6vw,11px);padding:0;gap:1px}
+#heal-shortcut .heal-heart{font:22px/1 system-ui;color:#86e8a4}
+#heal-shortcut>span:nth-child(2){display:block;width:max-content;max-width:none;transform:scaleX(.74)}
+#heal-shortcut small{pointer-events:none;position:absolute;top:100%;padding-top:3px;font-size:10px;color:#b8e3c7;line-height:1.2;max-width:88px;white-space:normal}
+@media(max-width:720px) and (orientation:portrait),(max-width:960px) and (orientation:portrait) and (pointer:coarse){
+ #heal-shortcut small{top:auto;bottom:100%;padding:0 0 6px;width:100%;word-break:break-all;font-size:10px}
+}
+@media(max-height:560px) and (orientation:landscape){
+ #heal-shortcut small{top:auto;bottom:4px;right:calc(2 * var(--pad-key) + 2 * var(--pad-gap) - 5px);width:54px;background:#14282c}
+}
+.heal-toast{position:absolute;top:5px;left:50%;transform:translateX(-50%);z-index:20;box-sizing:border-box;width:max-content;max-width:98%;white-space:pre-line;overflow-wrap:anywhere;padding:8px 10px;border-radius:7px;background:#0d242af5;border:1px solid #76bf96;color:#dbffe4;pointer-events:none;font:600 clamp(12px,3.35vw,15px)/1.45 system-ui;text-align:left;box-shadow:0 3px 10px #0005}
+.heal-toast[hidden]{display:none}
+.heal-tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:6px}
+.heal-page .jr-row-button{min-height:46px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.heal-page .jr-row-button:disabled{opacity:.7}
+.heal-page small,#fieldHealMode small{color:#c5d9cf}
+#heal-shortcut small{white-space:pre;width:65px;max-width:none;text-align:center;font-size:10px;transform:scaleX(.88)}
+@media(max-width:720px) and (orientation:portrait),(max-width:960px) and (orientation:portrait) and (pointer:coarse){
+ #heal-shortcut small{width:122%;transform:scaleX(.82);font-size:clamp(9px,2.6vw,10px)}
+}
+
+@media(min-width:961px) and (min-height:561px),(min-width:721px) and (pointer:fine) and (min-height:561px){
+ .field-grid .pad #heal-shortcut{block-size:100%}
+ #heal-shortcut small{top:calc(100% + 3px);right:0;width:max-content;white-space:nowrap;font-size:10px;line-height:1;padding:1px 0;background:transparent;transform:none}
 }

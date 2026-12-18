@@ -587,6 +587,18 @@ window.CampaignDungeons = (() => {
       return before.every(item=>hasWon(run,item)) && after.every(item=>!hasWon(run,item));
     }
 
+    function habitat(game,depth){
+      const favored=minRank+Math.round((maxRank-minRank)*depth);
+      const rankWeights=RANKS.map((_,rank)=>rank<minRank || rank>maxRank ? 0 :
+        Math.max(.4,8/3**Math.abs(rank-favored)));
+      const vista=scenery(route,null,game.floorNumber);
+      return {rankWeights,element:vista.element};
+    }
+    function frequencies(run,game){
+      if(stageAt(route,game.floorNumber).length)return new Map();
+      const depth=(game.floorNumber-1)/Math.max(1,data.floors-1);
+      return EnemyFormation.chances(wildPool(game.floorNumber),habitat(game,depth));
+    }
     function onStep(run,game) {
       if(!current(run,game) || game.script || game.motion || game.paused ||
           stageAt(route,game.floorNumber).length)return null;
@@ -600,11 +612,7 @@ window.CampaignDungeons = (() => {
       if(random()>=Mine.RATE)return null;
       const depth=(game.floorNumber-1)/Math.max(1,data.floors-1);
       const lv=clamp(data.level+Math.floor(data.levelSpan*depth),1,99);
-      const favored=minRank+Math.round((maxRank-minRank)*depth);
-      const rankWeights=RANKS.map((_,rank)=>rank<minRank || rank>maxRank ? 0 :
-        Math.max(.4,8/3**Math.abs(rank-favored)));
-      const vista=scenery(route,null,game.floorNumber);
-      const enemies=EnemyFormation.build(wildPool(game.floorNumber),random,{rankWeights,element:vista.element})
+      const enemies=EnemyFormation.build(wildPool(game.floorNumber),random,habitat(game,depth))
         .map(species=>({species,lv:clamp(lv+Math.floor(random()*3)-1,1,99),scale:1.03}));
       if(!enemies.length)return null;
       if(run.fights<Number.MAX_SAFE_INTEGER)run.fights++;
@@ -636,7 +644,7 @@ window.CampaignDungeons = (() => {
     const engine=Object.freeze({
       NAME:route.name,FLOORS:data.floors,LOOT_LAYOUT:layout,RATE:Mine.RATE,
       floorLimit:()=>data.floors,contentFloor:number=>number,
-      generate,prepareArt,drawRoom,fieldAction,valid,canEnter,enter,onStep,boss,wildPool,memoryFloor:n=>sourceId===surfaceId && memoryFloor.has(n),
+      generate,prepareArt,drawRoom,fieldAction,valid,canEnter,enter,onStep,frequencies,boss,wildPool,memoryFloor:n=>sourceId===surfaceId && memoryFloor.has(n),
       phase,sequence,entryGate,atGuardian,returnTown,isWalkable:Mine.isWalkable,arrival:Mine.arrival,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,
         presentation(route,null,room.campaignFloor ?? 1).definition)

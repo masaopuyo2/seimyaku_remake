@@ -9,6 +9,98 @@
   const campaignKey = CampaignVault.name;
   const keymap = {ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
   const modal = el('modal');
+  const healKey='seimyaku2.field-heal.v1';
+  let fullHeal=false,hold=null,healBusy=false,healTimer;
+  try{fullHeal=localStorage.getItem(healKey)==='full';}catch{}
+  const floorButton=textNode('button','','field-shortcut');
+  floorButton.type='button';floorButton.id='heal-shortcut';floorButton.hidden=true;
+  el('skill-shortcut').after(floorButton);
+  const healToast=textNode('div','','heal-toast');
+  healToast.setAttribute('role','status');healToast.hidden=true;
+  function healNotice(message){
+    clearTimeout(healTimer);
+    (modal.open?modal:el('floorToast').parentNode).append(healToast);
+    healToast.textContent=message;healToast.hidden=false;
+    healTimer=setTimeout(()=>healToast.hidden=true,3100);
+  }
+  const modeName=full=>full?'まんたん':'ほぼまんたん';
+  function healLabel(){
+    floorButton.replaceChildren(textNode('span','♥','heal-heart'),textNode('span',modeName(fullHeal)),textNode('small','長押しで\n'+modeName(!fullHeal)));
+    floorButton.title=modeName(fullHeal)+'（長押しで'+modeName(!fullHeal)+'）';
+  }
+  healLabel();
+  function healOptions(){
+    const box=textNode('fieldset','','jr-fx-options');
+    box.id='fieldHealMode';
+    box.append(textNode('legend','道中の回復'));
+    for(const full of [false,true]){
+      const btn=RUI.button(modeName(full)+(full?'　100％':'　90％以上'),()=>{
+        if(!modal.open||modal.dataset.panel!=='settings')return;
+        fullHeal=full;healLabel();
+        for(const b of box.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===btn));
+        try{localStorage.setItem(healKey,full?'full':'almost');}catch{healNotice('この環境では設定を保存できません。');}
+      },'jr-fx-option');
+      btn.setAttribute('aria-pressed',String(full===fullHeal));box.append(btn);
+    }
+    box.append(textNode('small','右下のハートを長押しすると、今回だけもう一方の回復を使います。'));
+    return box;
+  }
+  function inDungeon(){return !!(story&&mine&&isPlaying()&&game.area==='mine'&&!battle);}
+  function canHeal(){return inDungeon()&&!document.hidden&&!cinematic&&!loading&&!game.script&&!finalePhase&&!stopped&&!current();}
+  function cancelHeal(){if(hold)clearTimeout(hold.timer);hold=null;}
+  function syncFloorButton(){
+    floorButton.hidden=!inDungeon();
+    floorButton.disabled=modal.open||!canHeal();
+    if(floorButton.disabled)cancelHeal();
+  }
+  function useHeal(options){
+    if(healBusy||!canHeal()||(options.id?!canCommitJournal('healUse'):modal.open))return;
+    if(!saveReady||!vault||staleDisk(campaignKey)){healNotice(saveBlocked||'保存処理中です。');return;}
+    healBusy=true;
+    try{
+      const result=FieldHealing.apply(story,options);
+      if(result.ok){
+        hud();persist();
+        HealingSound.play(BattleData.ACTIONS[options.id]?.kind==='revive'?'revive':options.id&&!BattleData.ACTIONS[options.id].all?'hp':'group');
+      }
+      healNotice(result.message);
+      return result.ok;
+    }finally{healBusy=false;}
+  }
+  function insideHeal(e){
+    const r=floorButton.getBoundingClientRect();
+    return e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom;
+  }
+  floorButton.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary||hold||!canHeal()||modal.open)return;
+    floorButton.setPointerCapture(e.pointerId);
+    const h=hold={id:e.pointerId,owner:story,run:mine,floor:game.floorNumber,room:game.roomId};
+    h.timer=setTimeout(()=>{
+      if(hold!==h)return;
+      cancelHeal();
+      if(h.owner===story&&h.run===mine&&h.floor===game.floorNumber&&h.room===game.roomId)useHeal({full:!fullHeal});
+    },500);
+  };
+  floorButton.onpointermove=e=>{if(hold?.id===e.pointerId&&!insideHeal(e))cancelHeal();};
+  floorButton.onpointerup=e=>{
+    const h=hold;if(h?.id!==e.pointerId)return;
+    cancelHeal();
+    if(insideHeal(e)&&h.owner===story&&h.run===mine&&h.floor===game.floorNumber&&h.room===game.roomId)useHeal({full:fullHeal});
+  };
+  floorButton.onpointercancel=floorButton.onlostpointercapture=cancelHeal;
+  floorButton.oncontextmenu=e=>e.preventDefault();
+  floorButton.onclick=e=>{if(e.detail===0&&!hold)useHeal({full:fullHeal});};
+  floorButton.onkeydown=e=>{if(e.repeat&&['Enter',' '].includes(e.key))e.preventDefault();};
+  window.addEventListener('blur',cancelHeal);
+  document.addEventListener('visibilitychange',cancelHeal);
+  function floorList(){
+    if(!inDungeon()||modal.dataset.panel!=='menu')return;
+    const route=activeDungeon();if(!route)return;
+    const rates=route.engine.frequencies(mine,game,story);
+    const back=()=>{menu();el('menuFloorWild')?.focus({preventScroll:true});};
+    sheet('floorWild',route.name+'　'+floorLabel(game.floorNumber,route),'出現モンスター',
+      [DungeonDetail.floorViewer(story,rates)],[backButton(back)],back);
+  }
   const fieldShortcuts = [el('inventory-shortcut'),el('skill-shortcut')];
   let screen = 'startScreen', difficulty = null, gender = 'male', story = null;
   let mine = null, battle = null, combatView = null;
@@ -217,6 +309,7 @@
   function textNode(tag,txt,cls) {const n=document.createElement(tag);if(cls)n.className=cls;n.textContent=txt;return n;}
   function starterImage(id,uid) { return MonsterArt.image(id,uid); }
   function setScreen(id) {
+    cancelHeal();healToast.hidden=true;
     diag.note('transition',screens.indexOf(id));
     tickPlay();screen = id;tickPlay();for(const s of screens) el(s).hidden=s!==id;
     document.body.classList.toggle('playing',isPlaying()); window.scrollTo(0,0);
@@ -278,8 +371,9 @@
   el('difficultyNext').onclick=()=>{if(!difficulty)return;el('selectedMode').textContent=`難易度　${Story.getDifficulty(difficulty).name}`;setScreen('heroScreen');say('select');};
 
   function showHeld(dir) {for(const b of all('.pad [data-dir]'))b.classList.toggle('held',b.dataset.dir===dir);}
-  function resetInputs(){held.clear();game.clearInput();showHeld(null);}
+  function resetInputs(){cancelHeal();held.clear();game.clearInput();showHeld(null);}
   function syncPause(){
+    syncFloorButton();
     const talking=Boolean(current());
     game.setPaused(!isPlaying() || modal.open || Boolean(finalePhase) || (!cinematic && talking));
     for(const button of fieldShortcuts)button.disabled=!story || !isPlaying() || cinematic || talking;
@@ -641,6 +735,7 @@
     return [FrontStory.location(event.person),event.lines[0].speaker].filter(Boolean).join('・');
   }
   function hud() {
+    syncFloorButton();
     window.HeroArt?.setCrown?.(Boolean(story?.streak?.crown));
     if(!game.room || !isPlaying())return;
     syncMusic();
@@ -1972,7 +2067,7 @@
     if(!isPlaying()||modal.open||e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.key==='Escape'){e.preventDefault();if(!e.repeat&&!cinematic)menu();return;}
     if(['Enter',' ','Spacebar'].includes(e.key)){
-      if(e.target.closest?.('#menuButton,#mapButton,#help,#sound,#inventory-shortcut,#skill-shortcut,#observationDoorMenu'))return;
+      if(e.target.closest?.('#menuButton,#mapButton,#help,#sound,#inventory-shortcut,#skill-shortcut,#heal-shortcut,#observationDoorMenu'))return;
       e.preventDefault();if(!e.repeat){const chosen=e.target.closest?.('.starter-choice');if(chosen&&current()?.choices)selectStarter(+chosen.dataset.starter);else act();}return;
     }
     const id=movementKey(e);if(!id)return;e.preventDefault();if(e.repeat)return;
@@ -2117,7 +2212,7 @@
     if(!isPlaying()||cinematic)return;
     const town=Boolean(story);
     const page=Journal.home({member:town?Companions.members(story)[0]:null,gold:town?story.gold:null,
-      difficulty:difficultyName(),location:locationName(),starterImage,trialMode:!town,open:openJournal,
+      difficulty:difficultyName(),location:locationName(),starterImage,trialMode:!town,showFloor:inDungeon(),open:openJournal,
       showEggs:Fragments.unlocked(story) || Boolean(story.eggs?.walking?.length || story.eggs?.waiting?.length)});
     if(story){
       tickPlay();page.prepend(textNode('div',elapsedLabel({playMs,legacyTime}),'r-time'));
@@ -2146,6 +2241,7 @@
   }
   function openJournal(route,selectedUid) {
     const town=Boolean(story);
+    if(route==='floorWild')return floorList();
     if(route==='map')return mapSheet(menu);
     if(route==='record')return recordPage();
     if(route==='observation')return openObservation(menu);
@@ -2311,12 +2407,58 @@
       guide:goBack=>window.BreedingGuide?.open(owner,{show,image:starterImage,back:goBack})
     });
   }
-  function skillRoster(back=null,focusUid=null) {
+  function skillTabs(back,training){
+    const tabs=textNode('div','','heal-tabs');
+    for(const train of [false,true]){
+      const b=RUI.button(train?'育成':'使う',()=>{if(train)skillRoster(back,null,true);else healUse(back);},'jr-fx-option');
+      b.setAttribute('aria-pressed',String(train===training));tabs.append(b);
+    }
+    return tabs;
+  }
+  function healUse(exit,uid,id){
+    if(!canHeal())return;
+    const owner=story,run=mine,rows=FieldHealing.team(owner),u=rows.find(t=>t.uid===uid);
+    const a=u?.spells.includes(id)?BattleData.ACTIONS[id]:null;
+    const body=textNode('div','','jr-page heal-page');
+    body.append(skillTabs(exit,false));
+    const add=(label,action,reason='')=>{
+      const b=RUI.button(label+(reason?'　'+reason:''),()=>{
+        if(body.isConnected&&story===owner&&mine===run&&modal.dataset.panel==='healUse'&&canHeal())action();
+      },'jr-row-button');
+      b.disabled=!!reason;body.append(b);
+    };
+    const info=t=>t.label+'　MP '+t.mp+'／'+t.stats.mp;
+    const hp=t=>t.label+'　HP '+t.hp+'／'+t.stats.hp;
+    const cost=x=>x.name+'　消費MP '+x.mp+'　'+(x.all?'全体':x.kind==='revive'?'単体蘇生':'単体');
+    const back=a?()=>healUse(exit,uid):u?()=>healUse(exit):exit;
+    if(!u){
+      for(const t of rows)add(info(t),()=>healUse(exit,t.uid),!t.hp?'戦闘不能':!t.spells.length?'回復技なし':'');
+    }else if(!a){
+      body.append(textNode('strong',info(u)));
+      for(const k of u.spells){
+        const x=BattleData.ACTIONS[k];
+        add(cost(x),()=>healUse(exit,uid,k),FieldHealing.reason(rows,u,x));
+      }
+    }else{
+      body.append(textNode('strong',info(u)),textNode('span',cost(a)));
+      const cast=target=>{if(useHeal({uid,id,target}))healUse(exit,uid,id);};
+      const reason=FieldHealing.reason(rows,u,a);
+      if(a.all){
+        for(const t of rows)body.append(textNode('span',hp(t)));
+        add('生存中の仲間全員に使う',()=>cast(),reason);
+      }else for(const t of rows)add(hp(t),()=>cast(t.uid),reason||(!FieldHealing.eligible(a,t)?'対象外':''));
+    }
+    body.append(textNode('small','道中ではHP回復と蘇生のみ。守護や強化、MP回復など戦闘中の追加効果は発動しません。'));
+    sheet('healUse',a?'対象を選ぶ':u?'技を選ぶ':'技を使う仲間','SKILLS',[body],back?[backButton(back)]:[{id:'journalBack',label:'閉じる'}],back);
+  }
+  function skillRoster(back=null,focusUid=null,train=false) {
+    if(inDungeon()&&!train&&focusUid===null)return healUse(back);
     if(!story || !isPlaying() || cinematic)return;
     const owner=story;
     const page=Journal.skillRoster(Companions.activeParty(owner),starterImage,uid=>{
       if(owner===story && page.isConnected && modal.open && modal.dataset.panel==='skillRoster')skillTraining(uid,back);
     },focusUid);
+    if(inDungeon())page.prepend(skillTabs(back,true));
     sheet('skillRoster','スキルを育てる仲間','SKILLS',[page],
       back?[backButton(back)]:[{id:'journalBack',label:'閉じる',primary:true}],back);
     const card=page.querySelector('[data-member-uid="'+focusUid+'"]') || page.querySelector('[data-member-uid]');
@@ -2575,6 +2717,7 @@
       audio:()=>soundPage(settingsPage),
       help:()=>help(true),
       title:leave});
+    page.querySelector('.jr-fx-options').before(healOptions());
     const recovery=textNode('button','セーブ復元','jr-row-button');
     recovery.type='button';recovery.onclick=()=>recoveryPage(settingsPage);
     if(story.streak?.first?.[100]){
@@ -3084,7 +3227,7 @@
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R43-11.sav');
+        exportFile(blob,'Seimyaku2_Save_R43-14.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
@@ -3310,6 +3453,7 @@
     if(stopped){if(!modal.open)modal.showModal();return;}
     const actAfter=modalConfirm,previous=modal.dataset.panel;if(previous==='sound')SoundSettings.close();modalConfirm=null;modalBack=null;delete modal.dataset.panel;
     if(isPlaying()){syncPause();redraw=true;}
+    if(previous==='healUse'||previous==='settings')healToast.hidden=true;
     if(previous==='confirmImport'||previous==='reviewImport'){
       el('modalBtns').replaceChildren();el('dialogBody').replaceChildren();
     }

@@ -1673,5 +1673,109 @@
     return restored;
   }
 
+  // Temporary units only. No battle, rolls, items or turn effects.
+  window.FieldHealing=(()=>{
+    function team(story){
+      const rows=activeParty(story).map((m,i)=>{
+        const u=unitFrom(m,'a'+m.uid);
+        const ids=new Set(m.skills.flatMap(s=>BattleData.SKILLS[s.id].tiers.filter(t=>t.points<=s.points).map(t=>t.id)));
+        const spells=[...ids].filter(id=>{
+          const a=ACTIONS[id];
+          return a&&(a.kind==='heal'||a.kind==='revive'||(canTargetAlly(a)&&(a.cleanse||a.partial)));
+        });
+        return {...u,spells,index:i};
+      });
+      for(const u of rows)u.label=u.name+(rows.filter(x=>x.name===u.name).length>1?'（'+(u.index+1)+'）':'');
+      return rows;
+    }
+    function eligible(a,t){return a.kind==='revive'?t.hp===0:a.kind==='heal'&&t.hp>0&&t.hp<t.stats.hp}
+    function reason(rows,u,a){
+      if(!u.hp)return '戦闘不能です。';
+      if(!['heal','revive'].includes(a.kind))return '道中で治せる状態異常がありません。';
+      if(!rows.some(t=>eligible(a,t)))return a.kind==='revive'?'戦闘不能の仲間がいません。':'回復が必要な仲間がいません。';
+      return u.mp<a.mp?'MPが足りません。':'';
+    }
+    function cast(rows,u,a,target){
+      const affected=a.all?rows.filter(t=>t.hp>0):[target];
+      const extra=a.extra&&affected.length>=2?affected.reduce((x,y)=>fraction(x)<=fraction(y)?x:y):null;
+      u.mp-=a.mp;
+      for(const t of affected){
+        if(a.kind==='revive')t.hp=Math.max(1,Math.floor(t.stats.hp*a.reviveRatio));
+        else{
+          t.hp=Math.min(t.stats.hp,t.hp+healingEstimate(u,a,t));
+          if(t===extra)t.hp=Math.min(t.stats.hp,t.hp+healingEstimate(u,a,t,.55));
+        }
+      }
+    }
+    const goal=(t,full)=>full?t.stats.hp:Math.ceil(t.stats.hp*9/10);
+    const lack=(t,full)=>t.hp>0?Math.max(0,goal(t,full)-t.hp):0;
+    const missing=(rows,full)=>rows.reduce((n,t)=>n+lack(t,full),0);
+    const copy=rows=>rows.map(u=>({...u}));
+    // Compare deterministic plans, including cheap finishing casts and rescue of the weakest.
+    function plan(start,full,style){
+      let rows=copy(start),cost=0;
+      while(true){
+        const need=rows.filter(t=>lack(t,full)).sort((x,y)=>fraction(x)-fraction(y));
+        if(!need.length)break;
+        const deficit=missing(rows,full);
+        let best=null;
+        for(const u of rows)if(u.hp)for(const id of u.spells){
+          const a=ACTIONS[id];
+          if(a.kind!=='heal'||a.mp>u.mp)continue;
+          for(const t of a.all?[need[0]]:need){
+            if(style===2&&t!==need[0])continue;
+            const next=copy(rows);
+            cast(next,next[u.index],a,next[t.index]);
+            const gain=deficit-missing(next,full);
+            if(gain<=0)continue;
+            const value=gain/Math.max(.001,a.mp),risk=fraction(t);
+            const score=style===1&&gain===deficit?1e10-a.mp:value;
+            if(!best||score>best.score||score===best.score&&risk<best.risk)best={score,risk,next,mp:a.mp};
+          }
+        }
+        if(!best)break;
+        cost+=best.mp;rows=best.next;
+      }
+      return {rows,cost,left:missing(rows,full)};
+    }
+    function apply(story,{full=false,uid,id,target}={}){
+      const before=team(story),alive=before.filter(u=>u.hp);
+      const fail=message=>({ok:false,message});
+      const none='回復できる仲間がいません。';
+      if(!alive.length)return fail(none);
+      let after,warning='';
+      if(id){
+        after=copy(before);
+        const u=after.find(x=>x.uid===uid),a=ACTIONS[id],t=after.find(x=>x.uid===target);
+        if(!u?.spells.includes(id))return fail(none);
+        const why=reason(after,u,a);
+        if(why)return fail(why);
+        if(!a.all&&(!t||!eligible(a,t)))return fail('この仲間には使えません。');
+        cast(after,u,a,t);
+      }else{
+        const need=missing(before,full);
+        if(!need)return fail('すでに十分なHPがあります。');
+        if(!alive.some(u=>u.spells.some(k=>ACTIONS[k].kind==='heal')))return fail(none);
+        const plans=[0,1,2].map(style=>plan(before,full,style));
+        const best=plans.filter(p=>!p.left).sort((x,y)=>x.cost-y.cost)[0]||plans[2];
+        after=best.rows;
+        if(best.left){
+          const short=after.some(u=>u.hp&&u.spells.some(k=>ACTIONS[k].kind==='heal'&&u.mp<ACTIONS[k].mp));
+          if(best.left===need)return fail(short?'MPが足りません。':none);
+          warning=short?'MPが足りず、全員を回復しきれませんでした。':'全員を回復しきれませんでした。';
+        }
+      }
+      if(!after.some((t,i)=>t.hp>before[i].hp))return fail(none);
+      const lines=[warning||(ACTIONS[id]?.kind==='revive'?'仲間を蘇生しました！':'仲間のHPを回復しました！')];
+      const party=activeParty(story);
+      for(const [i,u] of after.entries()){
+        if(u.mp!==before[i].mp)lines.push(u.label+'　MP '+before[i].mp+' → '+u.mp);
+        if(u.hp!==before[i].hp)party[i].hp=u.hp;
+        if(u.mp!==before[i].mp)party[i].mp=u.mp;
+      }
+      return {ok:true,message:lines.join('\n')};
+    }
+    return Object.freeze({team,apply,reason,eligible});
+  })();
   window.BattleCore=Object.freeze({elementRates,baseAffinity,elementFactor,affinityLabel,create,step,restore,actions,targets,items,previewItem,prepareItem,randomDraw,acknowledgePhase,turnWarning});
 })();
