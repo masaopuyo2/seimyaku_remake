@@ -703,7 +703,6 @@ const RMItems = (() => {
   }
   const sites={spring,nest,giant};
   const kinds=['chest','upperChest','gold','ground','fragment',...Object.keys(sites)];
-  const cache=new Map();
   function draw(ctx,kind,x,y,time=0,state='ready'){
     if(!kinds.includes(kind))return false;
     const used=state==='used'||state==='done'||state==='opened'||state==='picked'||state===true;
@@ -712,11 +711,10 @@ const RMItems = (() => {
     const key=kind+'/'+(used?'used':f);
     const render=c=>site?site(c,used,f):small(c,kind,used,f);
     const left=Math.round(x)-(site?16:0),top=Math.round(y)-(site?16:0);
-    if(!cache.has(key)&&typeof document!=='undefined'&&document.createElement){
-      const ca=document.createElement('canvas');
-      ca.width=ca.height=site?48:16;render(ca.getContext('2d'));cache.set(key,ca);
+    if(window.FieldSprites && ctx.canvas){
+      const edge=site?48:16;
+      ctx.drawImage(FieldSprites.get(ctx.canvas,'item/'+key,edge,edge,render),left,top);
     }
-    if(cache.has(key))ctx.drawImage(cache.get(key),left,top);
     else {ctx.save();ctx.translate(left,top);render(ctx);ctx.restore();}
     return true;
   }

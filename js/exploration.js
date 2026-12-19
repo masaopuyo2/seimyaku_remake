@@ -136,6 +136,7 @@
       this.visited = new Set([this.roomId]);
       this.motion = null;
       this.stride = 0;
+      FieldSprites.reset(this.canvas);
       this.roomImages.clear();
       this.clearInput();
     }
@@ -388,6 +389,7 @@
       this.motion = null;
       this.stride ^= 1;
       if (move.kind === 'slide') {
+        FieldSprites.reset(this.canvas);
         this.roomId = move.target.id;
         this.player = { ...move.arrival, dir: move.direction };
         this.visited.add(this.roomId);
@@ -469,6 +471,7 @@
     invalidatePaint() {
       this.roomImages.clear();
       window.HeroArt.invalidateWalk(this.canvas);
+      FieldSprites.reset(this.canvas);
     }
 
     imageFor(room) {

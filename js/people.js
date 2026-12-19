@@ -1,5 +1,62 @@
 /* Residents of Runo and the hilltop castle. Drawn on the same native pixel
    grid as the travelers and anchored at the center of their feet. */
+// Tiny transparent field sprites share the lifetime of their destination canvas.
+window.FieldSprites=(()=>{
+  const banks=new WeakMap();
+  function reset(canvas){banks.delete(canvas)}
+  function lost(e){
+    return e.cv.width!==e.w || e.cv.height!==e.h || e.ctx.imageSmoothingEnabled || e.ctx.isContextLost?.();
+  }
+  function get(canvas,key,w,h,paint){
+    let bank=banks.get(canvas);
+    if(!bank)banks.set(canvas,bank=new Map());
+    const old=bank.get(key);
+    if(old && !lost(old))return old.cv;
+    bank.delete(key);
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+    const ctx=cv.getContext('2d',{willReadFrequently:true});
+    if(!ctx || ctx.isContextLost?.())throw Error('Sprite surface unavailable');
+    ctx.imageSmoothingEnabled=false;
+    paint(ctx);
+    const entry={cv,ctx,w,h,probe:-1};
+    if(lost(entry))throw Error('Sprite surface lost');
+    const discard=()=>{
+      if(banks.get(canvas)!==bank || bank.get(key)!==entry)return;
+      bank.delete(key);
+      canvas.dispatchEvent(new Event('seimyaku-redraw'));
+    };
+    cv.addEventListener('contextlost',discard,{once:true});
+    cv.addEventListener('contextrestored',discard,{once:true});
+    bank.set(key,entry);
+    return cv;
+  }
+  // A silent pixel clear need not reset context state or send contextlost.
+  // Locate an opaque sample once, then check one pixel at a low frequency.
+  function check(canvas){
+    const bank=banks.get(canvas);
+    if(!bank)return false;
+    let changed=false;
+    for(const [key,e] of bank){
+      let empty=lost(e);
+      if(!empty && e.probe!==null){
+        try{
+          if(e.probe<0){
+            const pixels=e.ctx.getImageData(0,0,e.w,e.h).data;
+            for(let i=3;i<pixels.length;i+=4)if(pixels[i]){e.probe=(i-3)/4;break}
+            empty=e.probe<0;
+          }else empty=!e.ctx.getImageData(e.probe%e.w,Math.floor(e.probe/e.w),1,1).data[3];
+        }catch(error){
+          // Some privacy settings prohibit readback. Keep event and reset detection.
+          if(error.name==='SecurityError')e.probe=null;
+          else empty=true;
+        }
+      }
+      if(empty){bank.delete(key);changed=true}
+    }
+    return changed;
+  }
+  return Object.freeze({get,reset,check});
+})();
 window.PeopleArt = (() => {
   const colors = {
     k:'#222732', s:'#bf845f', f:'#edb98a', w:'#ffdcab', e:'#293441',
@@ -72,11 +129,10 @@ window.PeopleArt = (() => {
     dress:   [' CTTTC','  TCT','  TyT','  TCT','  CCC',' nTTTn',' BCCCB',' CBCBC','kTBBBTk'],
     apron:   [' TBBBT',' TBBBT',' WEEWW',' WEWWW',' WEWWW',' WEEWW',' WEVVW',' VWWWV']
   };
-  function sprite(role,dir,frame) {
+  function sprite(p,role,dir,frame) {
     const def=roles[role];
     const palette={...colors,n:def.hair[0],J:def.hair[1],H:def.hair[2],A:def.coat[0],B:def.coat[1],C:def.coat[2],T:def.trim};
-    const cv=document.createElement('canvas');cv.width=22;cv.height=27;
-    const p=cv.getContext('2d');
+
     const side=dir==='right'||dir==='left', back=dir==='up';
     if(dir==='left'){p.translate(22,0);p.scale(-1,1);}
     const bob=frame===0?0:1;
@@ -146,19 +202,17 @@ window.PeopleArt = (() => {
     } else if(def.item==='rope') {
       stamp([' kyyk','ky  ok','ko  yk',' kyyk','  ok'],anchor,17+bob);
     }
-    return cv;
   }
-  const cache=new Map();
   function draw(ctx,id,dir,x,y,frame=0) {
     const role=Object.hasOwn(roles,id)?id:(aliases[id]||'resident');
     const face=['up','left','right'].includes(dir)?dir:'down';
     const phase=((Math.floor(frame)%3)+3)%3;
     const key=role+'/'+face+'/'+phase;
-    if(!cache.has(key)) cache.set(key,sprite(role,face,phase));
+    const cv=FieldSprites.get(ctx.canvas,'person/'+key,22,27,p=>sprite(p,role,face,phase));
     if(role==='child'){
       ctx.save();ctx.imageSmoothingEnabled=false;
-      ctx.drawImage(cache.get(key),Math.round(x)-9,Math.round(y)-21,18,21);ctx.restore();
-    } else ctx.drawImage(cache.get(key),Math.round(x)-11,Math.round(y)-27);
+      ctx.drawImage(cv,Math.round(x)-9,Math.round(y)-21,18,21);ctx.restore();
+    } else ctx.drawImage(cv,Math.round(x)-11,Math.round(y)-27);
   }
   function drawNPC(ctx,npc,x,y,frame=0){draw(ctx,npc.role||npc.kind||npc.id,npc.dir,x,y,frame);}
   return Object.freeze({draw,drawNPC,roles:Object.freeze(Object.keys(roles))});

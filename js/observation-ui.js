@@ -83,8 +83,15 @@ window.ObservationBook = (() => {
 
     function roster(prefer) {
       const entries=Observation.entries(story);
-      const ranks=Observation.visibleRanks(story).filter(rank=>entries.some(record=>record.rank===rank));
-      const labelsFor=field=>Array.from(new Set(entries.map(record=>record[field]).filter(Boolean)));
+      // Keep the public records redacted. Only index species already in this book.
+      const {SPECIES,RANKS,SIZES}=BattleData;
+      const filtersById=new Map(entries.map(({id})=>{
+        const def=SPECIES[id];
+        return [id,{rank:RANKS[def.rank],family:def.family,size:SIZES[def.size]}];
+      }));
+      const labelsFor=field=>Array.from(new Set(Array.from(filtersById.values(),v=>v[field]).filter(Boolean)));
+      const listedRanks=labelsFor('rank');
+      const ranks=Observation.visibleRanks(story).filter(rank=>listedRanks.includes(rank));
       const families=labelsFor('family').sort(names.compare);
       const sizes=labelsFor('size').sort((a,b)=>(sizeOrder[a]||0)-(sizeOrder[b]||0));
       const body=page('observation-roster');
@@ -176,9 +183,18 @@ window.ObservationBook = (() => {
       };
       function render(){
         const terms=normalize(state.query).trim().split(/\s+/u).filter(Boolean);
-        const results=entries.filter(record=>(!state.mark||(state.mark==='have'?owned.has(record.id):state.mark==='past'?record.owned:state.mark==='absent'?record.owned&&!owned.has(record.id):!record.owned))&&(!state.rank||state.rank===record.rank)
-          && (!state.family||state.family===record.family) && (!state.size||state.size===record.size)
-          && terms.every(term=>normalize(record.name).includes(term)));
+        const results=entries.filter(record=>{
+          const filters=filtersById.get(record.id);
+          const held=owned.has(record.id);
+          if(state.mark==='have' && !held)return false;
+          if(state.mark==='past' && !record.owned)return false;
+          if(state.mark==='absent' && (!record.owned || held))return false;
+          if(state.mark==='missing' && record.owned)return false;
+          return (!state.rank || state.rank===filters.rank) &&
+            (!state.family || state.family===filters.family) &&
+            (!state.size || state.size===filters.size) &&
+            terms.every(term=>normalize(record.name).includes(term));
+        });
         results.sort(compare[state.sort]);
         const pages=Math.max(1,Math.ceil(results.length/PAGE_SIZE));
         state.page=Math.min(Math.max(0,state.page),pages-1);

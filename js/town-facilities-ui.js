@@ -273,7 +273,7 @@ window.TownFacilities = (() => {
         return;
       }
       if(memberUid&&!gearState.uid)gearState.uid=memberUid;
-      const grid=RUI.grid(story,roster,gearState,mon=>{memberUid=mon.uid;gearDetail()},readOnly?'装備を確認':'武器を選ぶ');
+      const grid=RUI.grid(story,roster,gearState,mon=>{memberUid=mon.uid;gearDetail()},readOnly?'装備を確認':'武器を選ぶ',undefined,[],{parentNames:true});
       body.append(grid);
       show(id,kind==='armory'?title:'装備する仲間',body,footer(),back);
     }

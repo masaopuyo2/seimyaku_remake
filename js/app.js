@@ -1765,6 +1765,7 @@
   window.seimyakuGame=game;window.SeimyakuSession=Object.freeze({get story(){return story;},get battle(){return battle;},get mine(){return mine;}});
   // Only request the next frame in one place. No catch-up movement on resume.
   let away=false, lost=false, stopped=false, inFrame=false, retryPaint=false;
+  let spriteCheckAt=0;
   let stage=0, faultCount=0, faultStart=0, cacheBurst=0, cacheStart=0, cachePending=false, emptySize=false;
   const diag=window.startFieldDiagnostics?.(()=>({
     screen,hidden:document.hidden,away,framePending:frame!==null,inFrame,
@@ -1872,6 +1873,10 @@
       }
       if(!isPlaying() || away || document.hidden)return;
       stage=4;
+      if(!retryPaint && t>=spriteCheckAt){
+        spriteCheckAt=t+1500;
+        if(FieldSprites.check(game.canvas))redraw=true;
+      }
       const next=lootActive()?FieldLoot.animationStamp(game.room,mine,t):0;
       const scenery=game.area==='mine' && !modal.open && !battle ? (window.DungeonRemaster?.stamp(game.room,t) ?? 0) : 0;
       if(redraw || motion || game.motion || next!==lootFrame || scenery!==sceneryFrame || retryPaint){
@@ -3248,7 +3253,7 @@
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R43-19.sav');
+        exportFile(blob,'Seimyaku2_Save_R43-20.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
