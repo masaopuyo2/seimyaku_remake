@@ -2239,7 +2239,23 @@
     }
     return false;
   }
-  function openJournal(route,selectedUid) {
+  function memberNav(active,uid,select){
+    const index=active.findIndex(m=>m.uid===uid),owner=story;
+    const nav=textNode('nav','','jr-member-nav');
+    nav.setAttribute('aria-label','出撃中の仲間を切り替える');
+    function arrow(delta,label,title){
+      const target=active[(index+delta+active.length)%active.length].uid;
+      const btn=RUI.button(label,()=>{
+        if(nav.isConnected && modal.open && owner===story &&
+            Companions.activeParty(owner).some(m=>m.uid===target))select(target);
+      },'jr-row-button');
+      btn.setAttribute('aria-label',title);
+      return btn;
+    }
+    nav.append(arrow(-1,'≪','前の仲間'),textNode('span','出撃 '+(index+1)+' / '+active.length),arrow(1,'≫','次の仲間'));
+    return nav;
+  }
+  function openJournal(route,selectedUid,focusUid=null) {
     const town=Boolean(story);
     if(route==='floorWild')return floorList();
     if(route==='map')return mapSheet(menu);
@@ -2259,7 +2275,7 @@
     const multiple=active.length>1;
     if(route==='equipment' && town)return openFacility('equipment',()=>true,undefined,menu);
 
-    const choose=()=>openJournal(route);
+    const choose=()=>openJournal(route,undefined,selected?.uid);
     const back=multiple && selectedUid!=null ? choose : menu;
     const party=route==='party';
     const body=[];
@@ -2281,6 +2297,7 @@
     }else{
       const member=selected?Companions.details(selected):null;
       if(party && member){
+        if(multiple)body.push(memberNav(active,selected.uid,uid=>openJournal(route,uid)));
         const tactics=textNode('button','','jr-current-tactic');
         tactics.type='button';
         tactics.id='partyTactics';
@@ -2304,8 +2321,9 @@
       }) : Journal.equipment(member,starterImage,!town,story?.weapons));
     }
     sheet(route,party?'仲間':'装備',party?'COMPANION':'EQUIPMENT',body,[backButton(back)],back);
-    const first=el('dialogBody').querySelector('[data-member-uid]:not(:disabled)');
-    if(first)first.focus({preventScroll:true});
+    const first=el('dialogBody').querySelector('[data-member-uid="'+focusUid+'"]') ||
+      el('dialogBody').querySelector('[data-member-uid]:not(:disabled)');
+    if(first)first.focus({preventScroll:focusUid===null});
   }
   function fitNickname(){
     if(!modal.open||modal.dataset.panel!=='nickname')return;
@@ -2494,7 +2512,10 @@
       target?.scrollIntoView({block:'nearest'});
     });
     const action=workshop?{...backButton(back),label:'配合へ戻る'}:backButton(back);
-    sheet(panel,workshop?'親のスキル振り分け':'スキル育成','SKILLS',[page],[action],back);
+    const active=workshop?[]:Companions.activeParty(owner);
+    const body=[page];
+    if(active.length>1)body.unshift(memberNav(active,uid,next=>skillTraining(next,exitRoster)));
+    sheet(panel,workshop?'親のスキル振り分け':'スキル育成','SKILLS',body,[action],back);
     (page.querySelector('details[data-skill] > summary') || el('journalBack')).focus({preventScroll:true});
   }
   const fieldRecovery=new Set(['heal','mp','mix','revive']);
@@ -3227,7 +3248,7 @@
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R43-17.sav');
+        exportFile(blob,'Seimyaku2_Save_R43-18.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

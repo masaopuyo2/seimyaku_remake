@@ -232,7 +232,7 @@
       const left = p.x - Math.floor((p.w-1)/2);
       for (let y=p.y-p.h+1; y<=p.y; y++) {
         for (let x=left; x<left+p.w; x++) {
-          if (p.kind === 'flowers' || p.kind === 'observationStone') continue;
+          if (p.kind === 'flowers') continue;
           if (p.kind === 'arch' && x===p.x) continue;
           if (p.kind === 'arenaFacade' && x===p.x) continue;
           if (p.kind === 'gateArch' && Math.abs(x-p.x) <= (y >= p.y-1 ? 1 : 0)) continue;
@@ -285,7 +285,13 @@
     }
     return null;
   }
-  function restorePosition(room,position) {
+  function restorePosition(room,position,actors=room?.npcs) {
+    if(room?.key==='trail' && position?.x===7 && (position.y===6 || position.y===7)){
+      for(const [x,y,dir] of [[7,8,'up'],[8,7,'left'],[6,7,'right']]){
+        if(isWalkable(room,x,y) && !actors.some(p=>p.x===x && p.y===y) &&
+           !room.interactions.some(p=>p.x===x && p.y===y))return {x,y,dir};
+      }
+    }
     // R35 and earlier could save on the tile now occupied by the tuning altar.
     if (room?.key==='trail' && position?.x===11 && position.y===8) return {x:10,y:8,dir:'right'};
     return position;

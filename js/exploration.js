@@ -166,7 +166,7 @@
         this.loadCampaignDungeon(data.floorNumber,dungeonEngine,layout,true);
       } else this.loadFloor(data.floorNumber);
       const room = Number.isInteger(data.roomId) && this.floor.rooms[data.roomId];
-      const position = this.area==='town' ? FixedMaps.restorePosition(room,data.player) : data.player;
+      const position = this.area==='town' ? FixedMaps.restorePosition(room,data.player,room?.key==='trail'?this.npcs(room):undefined) : data.player;
       if (room && Number.isInteger(position?.x) && Number.isInteger(position?.y) &&
           (this.area==='mine' ? this.mapSystem.isWalkable(room,position.x,position.y) :
             this.isWalkable(room,position.x,position.y))) {
@@ -372,7 +372,10 @@
         return true;
       }
 
-      if (!this.isWalkable(room, nx, ny)) {
+      // Only block new steps. Old snapshots on a closed chest remain valid.
+      const run=this.campaignContext?.run;
+      if (!this.isWalkable(room, nx, ny) || (this.area==='mine' && run &&
+          FieldLoot.contents(room).chests.some(c=>c.x===nx && c.y===ny && !FieldLoot.opened(run,c)))) {
         if (direction !== previous) this.emit('onChange');
         return false;
       }

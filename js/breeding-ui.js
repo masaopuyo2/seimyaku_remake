@@ -127,6 +127,7 @@ window.BreedingWorkshop = (() => {
     }
 
     function reset() {
+      for(const key of Object.keys(recommendState))delete recommendState[key];
       parents.fill(0);bodySide='A';candidates=null;stage='result';traitsOpen=false;
       transferOpen=true;mirrorOpen=false;draftKey=null;drafts.clear();choose(null);
     }
@@ -577,7 +578,14 @@ window.BreedingWorkshop = (() => {
       const guide=element('button','br-history','特殊配合の手引き');
       guide.type='button';guide.id='breed-guide';
       guide.onclick=()=>BreedingGuide.open(story,{show,image,back:()=>selectParents()});
-      tools.append(recommendations,guide);
+      tools.append(recommendations);
+      if(recommendState.fromPair && recommendState.state?.target!=null && recommendState.listState){
+        const children=element('button','br-recommend','子の一覧へ戻る');
+        children.type='button';children.id='breed-children';
+        children.onclick=()=>{if(body.isConnected)openRecommendations(true)};
+        tools.append(children);
+      }
+      tools.append(guide);
       if(notes)tools.append(RUI.button('マスターのメモ',()=>{
         const offset=body.parentElement.scrollTop;
         notes(()=>selectParents('',null,offset),(id,returnToNotes)=>{const which=parents[0]&&!parents[1]?1:0;pickParent(which,{id,back:returnToNotes})});
@@ -598,14 +606,15 @@ window.BreedingWorkshop = (() => {
       }
     }
 
-    function openRecommendations() {
+    function openRecommendations(children=false) {
+      if(children)Recommendations.restoreList(recommendState.state,recommendState.listState,true);
       Recommendations.open(story,{show,image,memo:recommendState,parents:[...parents],back:()=>selectParents(),
         apply:(uidA,uidB,id)=>{
           const latest=Breeding.allCandidates(story,uidA,uidB);
           if(!latest?.cards.some(card=>card.id===id)){
             selectParents('親の状態が変わりました。候補を選び直してください。');return;
           }
-          parents[0]=uidA;parents[1]=uidB;stage='result';
+          recommendState.fromPair=true;parents[0]=uidA;parents[1]=uidB;stage='result';
           refreshCandidates(id);selectParents();
         }});
     }

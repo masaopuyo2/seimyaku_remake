@@ -145,6 +145,11 @@ window.Recommendations = (() => {
   function button(css,text,fn){
     const b=el('button',css,text);b.type='button';b.onclick=fn;return b;
   }
+  function restoreList(state,listState,direct=false){
+    // Direct return uses the original child filters. Pair order is set on the parent screen.
+    const keep=direct?{sort:state.sort}:{sort:state.sort,fixed:state.fixed,party:state.party,bodies:state.bodies};
+    Object.assign(state,listState,keep,{target:null});
+  }
   function open(story,{show,image,parents,back,apply,memo={}}){
     const state=memo.state??={query:'',rank:'',fixed:0,party:false,bodies:false,rare:false,target:null,sort:'plus'};
     let childPage=memo.childPage||0,childScroll=memo.childScroll||0,generation=0,listState=memo.listState;
@@ -153,7 +158,7 @@ window.Recommendations = (() => {
       const leave=()=>{
         generation++;
         if(!pairs){memo.childPage=page;memo.childScroll=body.parentElement.scrollTop;back();return;}
-        Object.assign(state,listState,{sort:state.sort,fixed:state.fixed,party:state.party,bodies:state.bodies});view();
+        restoreList(state,listState);view();
       };
       const stamp=signature(story);
       const fresh=()=>{
@@ -326,5 +331,5 @@ window.Recommendations = (() => {
     }
     view();
   }
-  return Object.freeze({open});
+  return Object.freeze({open,restoreList});
 })();

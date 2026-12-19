@@ -157,7 +157,9 @@ window.FieldLoot = (() => {
     const {x,y,dir}=game.player;
     const [dx,dy]=offsets[dir] || [0,0];
     const {chests}=contents(game.room);
-    return chests.find(site=>same(site,x+dx,y+dy)) || chests.find(site=>same(site,x,y)) || null;
+    const foot=chests.find(site=>same(site,x,y));
+    if(foot && !hasReceipt(game.campaignContext?.run,foot,'opened'))return foot;
+    return chests.find(site=>same(site,x+dx,y+dy)) || foot || null;
   }
   function hasReceipt(run,site,key) {
     return Boolean(site && run?.loot?.[key]?.includes(site.id));
