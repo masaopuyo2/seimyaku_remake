@@ -71,7 +71,10 @@ window.NpcMarkers = (() => {
     '    k    '
   ];
   Object.assign(palette,{t:'#416f6d',c:'#a4d4bf',e:'#8e865e'});
-  const shapes = {event,reward,journal,sign,guide};
+  Object.assign(palette,{N:'#091629',R:'#b42e28',W:'#fffbe1'});
+  const bubble=[' NNNNNNNNNNN ','NWWWWWWWWWWWN','NWWWWWWWWWWWN','NWWNWWNWWNWWN','NWWNWWNWWNWWN','NWWWWWWWWWWWN',' NNNNWWWNNNN ','    NWWN     ','    NWN      ','    NN       '];
+  const unlock=['   NNNNN   ',' NNWWWWWNN ',' NWRRRRRWN ','NWRRWWWRRWN','NWRRWWWRRWN','NWRRWWWRRWN','NWRRWWWRRWN','NWRRRWRRRWN','NWRRRRRRRWN',' NWRWWWRWN ',' NWRWWWRWN ',' NNWWWWWNN ','   NNWNN   ','    NWN    ','     N     '];
+  const shapes = {event,reward,journal,sign,guide,bubble,unlock,descend:['    NN    ','   NWWN   ','   NWWN   ','NNNNWWNNNN','NWWWWWWWWN',' NWWWWWWN ','  NWWWWN  ','   NWWN   ','    NN    ']};
   const clamp = (value, low, high) => Math.max(low,Math.min(value,high));
 
   // A wide furnishing can remain visible with its center outside the camera.

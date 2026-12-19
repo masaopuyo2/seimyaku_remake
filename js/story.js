@@ -634,7 +634,7 @@ window.CampaignStory = (() => {
 
   function initialState(difficultyId) {
     if (!getDifficulty(difficultyId)) return null;
-    return { version: 2, royalRevision:1, townArt:'remaster', tavernTrip:0, dungeonArt:'remaster', ...Companions.emptyParty(), mineCleared:false, difficultyId, arenaWins:0, arenaAttempts:Array(8).fill(0),
+    return { version: 2, royalRevision:1, library:RoyalLibrary.state(), townArt:'remaster', tavernTrip:0, dungeonArt:'remaster', ...Companions.emptyParty(), mineCleared:false, difficultyId, arenaWins:0, arenaAttempts:Array(8).fill(0),
       flags: { guardCleared: false, audienceComplete: false },
       starterId: null, gold: 115, bag: {}, dialogue: { scene: 'opening', page: 0 } };
   }
@@ -788,6 +788,8 @@ window.CampaignStory = (() => {
   const objective=state=>objectiveStep(state).text;
   const compass={up:'北',right:'東',down:'南',left:'西'};
   function guidance(state, floor, room, step=objectiveStep(state)) {
+    if(room.key==='library')return '本棚の正面で「読む」・南口から正面広間へ';
+    if(room.key==='vault')return '南口から王立図書館へ';
     if(room.key==='tavern')return '南の扉から波止場へ';
     if (!step.room || state.dialogue) return '';
     if (room.key!==step.room) {
@@ -899,6 +901,7 @@ window.CampaignStory = (() => {
       ...(dungeonClears?.length ? {dungeonClears:[...dungeonClears]} : {}),
       ...(cap>50 ? {cap} : {}),
       dialogue: dlg && !isFrontScene(dlg.scene) && !isCampaignScene(dlg.scene) ? { scene: dlg.scene, page: dlg.page } : null };
+    restored.library=RoyalLibrary.state(raw.library);
     Object.assign(restored,savedArt(raw,owned.roster));
     CampaignStory.restore(raw,restored);
     if(!StarOrb.restore(raw,restored))return null;

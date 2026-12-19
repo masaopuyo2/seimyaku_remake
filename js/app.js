@@ -173,7 +173,7 @@
     if(saveBlocked)return;
     goodStorage=true;el('saveWarning').hidden=true;
     autoTimes.set('town',entry.time);el('saveStatus').textContent='オートセーブ';
-    try{saveChannel?.postMessage(entry.rev);}catch{}
+    try{saveChannel?.postMessage(vault.book);}catch{}
   }
   // A write finishing does not imply that the newest queued snapshot was committed.
   function saveState(){
@@ -316,20 +316,9 @@
     syncMusic();
     if(id==='startScreen') {
       checkTitleJson();
-      const manualOnly=!campaign && manualSlot();
-      el('resume').disabled=!saveReady || Boolean(saveBlocked) || !campaign&&!manualOnly;
-      el('newGame').disabled=!saveReady || Boolean(saveBlocked);
-      el('titleSaveRecovery').disabled=!saveReady;
-      el('titleSaveTransfer').disabled=!saveReady;
-      const summary=el('saveSummary');summary.hidden=saveReady && !saveBlocked && !campaign && !manualOnly;
-      if(!saveReady)summary.textContent='本編の保存記録を検証しています…';
-      else if(saveBlocked)summary.textContent=saveBlocked;
-      else if(campaign) {
-        const w=campaign.world;
-        const route=DungeonRoutes.forRun(campaign.mine,campaign.story);
-        const place=w.area==='mine' && route ? `${route.name}・${floorLabel(w.floorNumber,route)}${campaign.battle?'（戦闘）':''}` : FixedMaps.create().rooms[w.roomId]?.name;
-        summary.textContent=`冒険の記録　${campaign.battle?.kind==='arena'?campaign.battle.name:place || '灯台街ルノ'}　·　${Story.getDifficulty(campaign.story.difficultyId).name}　`+elapsedLabel(head);
-      } else if(manualOnly)summary.textContent='手動セーブ　'+slotLabel(manualOnly)+'　'+elapsedLabel(protectedManual);
+      for(const key of ['resume','newGame','titleSaveRecovery','titleSaveTransfer'])el(key).disabled=!saveReady||!library;
+      const summary=el('saveSummary');summary.hidden=saveReady && !!library;
+      summary.textContent=saveReady?saveBlocked:'本編の保存記録を検証しています…';
     }
   }
   function syncMusic() {
@@ -367,7 +356,7 @@
   }
   for(const b of all('.choice')) {const g=b.dataset.gender;b.onclick=()=>{genderChoice(g);say('select');};}
   function chooseMode() {difficulty=null;el('difficultyNext').disabled=true;all('.mode-row').forEach(b=>b.setAttribute('aria-pressed','false'));genderChoice('male');setScreen('difficultyScreen');say('select');}
-  el('newGame').onclick=chooseMode;el('difficultyBack').onclick=()=>setScreen('startScreen');el('heroBack').onclick=()=>setScreen('difficultyScreen');
+  el('difficultyBack').onclick=()=>setScreen('startScreen');el('heroBack').onclick=()=>setScreen('difficultyScreen');
   el('difficultyNext').onclick=()=>{if(!difficulty)return;el('selectedMode').textContent=`難易度　${Story.getDifficulty(difficulty).name}`;setScreen('heroScreen');say('select');};
 
   function showHeld(dir) {for(const b of all('.pad [data-dir]'))b.classList.toggle('held',b.dataset.dir===dir);}
@@ -388,6 +377,125 @@
     if(scene?.actor && r.id===g.roomId && g.player) list=list.map(n=>n.id===scene.actor?{...n,dir:faceToward(n,g.player)}:n);
     return Mira.people(story,g,r,list);
   }
+function libraryMove(key,x=9,y=11,dir='up'){
+    const token=sceneToken,owner=story;
+    resetInputs();cinematic=true;game.setPaused(true);
+    const shade=textNode('div','','libraryShade');document.body.append(shade);
+    setTimeout(()=>{
+      if(token!==sceneToken||story!==owner||!isPlaying()){shade.remove();return;}
+      game.finishScript(false);game.motion=null;game.stride=0;
+      game.roomId=game.floor.byKey[key];game.visited.add(game.roomId);
+      game.player={x,y,dir};game.invalidatePaint();resetInputs();mapSignature='';
+      cinematic=false;syncPause();redraw=true;say('room');game.emit('onChange');schedule();
+      shade.classList.add('lift');setTimeout(()=>shade.remove(),180);
+    },155);
+  }
+  function libraryEvent(event){
+    const owner=story,room=game.room.key,L=RoyalLibrary;
+    const exit=()=>modal.close();
+    function note(title,msg,back=exit){
+      sheet('libraryNote',title,game.room.name,[textNode('p',msg,'libraryNote')],[backButton(back)],back);
+    }
+    function failed(){
+      note('記録できませんでした',saveBlocked||CampaignVault.storageError);
+    }
+    async function record(change){
+      const ok=await commitTown(owner,d=>{change(d.library);return true;});
+      if(!ok && modal.open && story===owner)failed();
+      return ok;
+    }
+    if(event.id==='libraryDoor' && room==='hall'){libraryMove('library');return true;}
+    if(!L.inside(game.room))return false;
+    if(event.id==='libraryOut'){
+      if(room==='vault')libraryMove('library',9,4,'down');
+      else libraryMove('hall',5,11,'down');
+      return true;
+    }
+    if(event.id==='librarian'){
+      note('王立図書館の司書',owner.library.vaultOpened?'あら……あの天球儀が動いたのですか？　先代の司書から話には聞いていましたが、まさか本当に……':
+        owner.library.readIds.length?'気になる本は何度でもお読みください。旅を続けるうちに、今は難しい本も読めるようになりますよ。':'初めてでしたら、手前の灯りのついた棚からどうぞ。');
+      return true;
+    }
+    if(event.id==='celestial'){
+      if(L.rank(owner)<5)note('天球儀','天球儀の台座に、小さな継ぎ目がある。耳を寄せると、足元から風の音がした。');
+      else if(owner.library.vaultOpened)libraryMove('vault');
+      else{
+        sheet('libraryUnlock','天球儀','王立図書館',[textNode('p','天球儀に刻まれた星々が、呼応するように輝き始めた。……カチリ。足元に、地下へ続く階段が現れた！','libraryNote'),textNode('p','地下へ降りますか？')],
+          [{label:'降りる',primary:true,run:()=>libraryMove('vault')},{label:'今はやめる'}]);
+        record(s=>s.vaultOpened=true).then(ok=>{if(ok){redraw=true;hud();schedule();}});
+      }
+      return true;
+    }
+    if(event.id!=='bookshelf')return false;
+    const shelf=event.shelf,final=room==='vault' && shelf==='E';
+    const title=L.names[room][shelf.charCodeAt(0)-65];
+    const list=L.books.filter(b=>b.room===room&&b.shelf===shelf);
+    let offset=0,last=0;
+    function catalog(){
+      const box=textNode('div','','libraryScroll libraryList');
+      list.forEach((b,i)=>{
+        const can=L.available(owner,b),read=owner.library.readIds.includes(b.id);
+        const item=textNode('button','');
+        item.append(textNode('span',can?b.title:'封じられた本'),textNode('small',can?read?'既読':'未読':'封印'));
+        item.classList.toggle('sealed',!can);item.classList.toggle('fresh',can&&!read);
+        item.onclick=()=>{offset=box.scrollTop;last=i;readBook(b);};
+        box.append(item);
+      });
+      sheet('libraryShelf',list.some(b=>L.available(owner,b))?title:'封じられた書架',game.room.name,[box],[{label:'棚を離れる'}]);
+      box.children[last].focus({preventScroll:true});box.scrollTop=offset;
+    }
+    function readBook(b){
+      const back=final?exit:catalog;
+      if(!L.available(owner,b)){
+        note(final?'中央の禁書台':'封じられた本',final?'金の鎖が、赤い本を固く封じている。':'ずいぶんと難しい内容だ。今の自分には、まだ理解できそうにない。',back);
+        return;
+      }
+      const showDoor=final&&!owner.library.unbound&&!owner.library.readIds.includes(b.id);
+      const parts=b.sections.filter(s=>s.heading!=='扉');
+      let chapterOffset=0;
+      function page(end=false){
+        const article=textNode('article','','libraryScroll libraryText');
+        article.tabIndex=0;
+        const sections=final?(end?parts.slice(-1):parts.slice(0,-1)):parts;
+        for(const section of sections){
+          if(section.heading)article.append(textNode('h3',section.heading));
+          for(const p of section.paragraphs)article.append(textNode('p',p));
+        }
+        const status=textNode('small',owner.library.readIds.includes(b.id)?'既読':'','libraryStamp');
+        const actions=[backButton(end?()=>page(false):back)];
+        if(final&&!end)actions.push({label:'最後の頁へ',primary:true,stay:true,run:()=>{chapterOffset=article.scrollTop;page(true);}});
+        sheet('libraryRead',b.title,title,[article,status],actions,end?()=>page(false):back);
+        article.focus({preventScroll:true});
+        if(!end)article.scrollTop=chapterOffset;
+        const next=el('modalBtns').lastElementChild;
+        if(final&&!end)next.disabled=true;
+        let busy=false;
+        const reached=async()=>{
+          if(!article.isConnected||!modal.open||!article.clientHeight||article.scrollHeight-article.scrollTop-article.clientHeight>2)return;
+          if(final&&!end){next.disabled=false;return;}
+          if(busy||owner.library.readIds.includes(b.id))return;
+          busy=true;
+          if(await record(s=>s.readIds.push(b.id)))status.textContent='既読';
+        };
+        article.onscroll=reached;requestAnimationFrame(reached);
+        article.onkeydown=e=>{
+          if(e.key!=='Enter'&&e.key!==' ')return;
+          e.preventDefault();if(e.repeat)return;
+          if(article.scrollTop+article.clientHeight<article.scrollHeight-2)article.scrollBy(0,article.clientHeight-32);
+          else if(final&&!end&&!next.disabled)next.click();
+        };
+      }
+      if(showDoor){
+        const intro=textNode('div','','libraryNote unbinding');
+        for(const p of b.sections[0].paragraphs)intro.append(textNode('p',p));
+        sheet('libraryDoor',b.title,'中央の禁書台',[intro],[{label:'読み進める',primary:true,stay:true,run:()=>page()}]);
+        record(s=>s.unbound=true);
+      }else page();
+    }
+    if(final)readBook(list[0]);else catalog();
+    return true;
+  }
+
   function onInteraction(g,event) {
     if(!story || cinematic || modal.open || current())return false;
     if(g.area==='mine'){
@@ -445,6 +553,7 @@
       openObservation(null,observationRewardReady(g,g.room));
       return true;
     }
+    if(g.area==='town' && libraryEvent(event))return true;
     if(g.area==='town' && (g.room.key==='tavern'||event.id==='inn')){
       if(!story.flags.audienceComplete){showToast('星灯城で謁見したあとに利用できる');return true;}
       if(event.id==='inn'||event.id==='tavernOut'){
@@ -769,6 +878,8 @@
     el('actionLabel').textContent=view?(view.choices?'選ぶ':'決定'):interaction?.id==='mineExit'?'戻る':
       canDescend?'降りる':interaction?.id==='observationDoor'?'扉を選ぶ':
       interaction?.id==='dungeonGate'?'星路':interaction?.id==='fragmentAltar'?'調律台':
+      interaction?.id==='libraryDoor'?'図書館':interaction?.id==='bookshelf'?'読む':
+      interaction?.id==='celestial'&&story.library.vaultOpened&&RoyalLibrary.rank(story)>=5?'降りる':
       interaction?.id==='trainingHall'?'修練場':
       interaction?.id==='dungeonChest'?'宝箱':interaction?.id==='record'&&observationRewardReady(game,r)?'観測報酬':
       interaction?.kind==='sign'?'読む':
@@ -906,7 +1017,7 @@
         Object.assign(story,draft);
         if(!draft.artPins)delete story.artPins;
         MonsterArt.use(story);
-      }else       for(const k of ['bag','weapons','gold','fragments','eggs','masterNotes'])if(Object.hasOwn(draft,k))story[k]=draft[k];
+      }else       for(const k of ['bag','weapons','gold','fragments','eggs','masterNotes','library'])if(Object.hasOwn(draft,k))story[k]=draft[k];
       campaign=JSON.parse(raw);saved(entry);return true;
     }catch(error){
       const locked=error.message===CampaignVault.stale || error.message===CampaignVault.incompatible;
@@ -1679,6 +1790,8 @@
       Story.marker(story,npc.id) ?? (Story.objectiveStep(story).point===npc.id?'guide':null) : null,
     deskRewardReady:observationRewardReady,
     pointMarker:(g,point,room)=>{
+      if(point.id==='libraryDoor')return 'journal';
+      if(point.id==='celestial'&&story)return RoyalLibrary.rank(story)<5?'bubble':story.library.vaultOpened?'descend':'unlock';
       if(point.kind==='sign')return 'sign';
       if(point.id==='record' && observationRewardReady(g,room))return 'journal';
       if(point.id==='observationGate' && ObservationRoutes.get('observation-100').unlocked(story))return 'event';
@@ -2814,7 +2927,7 @@
     if(!slot || saveAction)return;
     confirmRecovery(protectedManual,recordPage);
   }
-  const saveMessage=error=>[CampaignVault.jsonExpired,CampaignVault.jsonUsed,CampaignVault.corrupt,CampaignVault.stale,CampaignVault.incompatible,readFailure,rescueNotice].includes(error.message)?error.message:CampaignVault.storageError;
+  const saveMessage=error=>['保護中の冒険の書には取り込めません。',CampaignVault.jsonExpired,CampaignVault.jsonUsed,CampaignVault.corrupt,CampaignVault.stale,CampaignVault.incompatible,readFailure,rescueNotice].includes(error.message)?error.message:CampaignVault.storageError;
   const recoveryLabels={head:'現在のオートセーブ',startup:'起動時',anchor:'初回の保護記録',lastGood:'最終正常・予備',before:'復元／置換前の退避',manual:'手動セーブ',manualBefore:'前回の手動セーブ',legacyManual:'旧版の手動セーブ',legacyAuto:'旧版のオートセーブ'};
   const recoveryType=entry=>recoveryLabels[entry.id] || '定期バックアップ';
   const fullClock=new Intl.DateTimeFormat('ja-JP',{dateStyle:'medium',timeStyle:'medium'});
@@ -2859,7 +2972,7 @@
     };
     const second=()=>{
       sheet('recovery-apply','復元を実行しますか？','SAVE',
-        [textNode('p','選んだ時点の冒険が「つづきから」の記録になります。手動セーブは保持されます。')],
+        [textNode('p','選んだ時点の冒険が「冒険の書」→「ひらく」の記録になります。手動セーブは保持されます。')],
         [backButton(first),{id:'recoveryExecute',label:'この記録を復元する',primary:true,stay:true,run:async()=>{
           try {
             if(saveAction)return;
@@ -2931,7 +3044,7 @@
       }
     } catch(error){if(page.isConnected)feedback.textContent=saveMessage(error);}
   }
-  el('titleSaveRecovery').onclick=()=>recoveryPage();
+
   const saveOrigin=row=>({id:row.id,time:row.time,release:row.release,history:SaveHistory.read(row.history)});
   async function protectedDownload(button,make,name){
     if(button.disabled)return;
@@ -3131,7 +3244,7 @@
         part('引き継いだあとは','保護セーブ（.sav）を書き出し、引き継ぎコードを別に控えてください。保護セーブは期限後も何度でも取り込めます。'));
       if(state==='unknown')body.append(textNode('p','この保存先の受付状況を確認できません。','json-unavailable'));
     }
-    body.prepend(textNode('p','「つづきから」で遊べる方は手続き不要です。今の記録は期限後もそのまま使えます。','json-info-tip'));
+    body.prepend(textNode('p','「冒険の書」→「ひらく」で遊べる方は手続き不要です。今の記録は期限後もそのまま使えます。','json-info-tip'));
   }
   el('titleJsonInfo').onclick=()=>{
     if(!saveReady||screen!=='startScreen'||saveAction||modal.open||stopped)return;
@@ -3140,7 +3253,7 @@
     const close=()=>modal.close();
     sheet('jsonInfo','旧JSONの引き継ぎ','SAVE',[body],[
       {label:'閉じる',id:'closeJsonInfo',stay:true,run:close},
-      {label:'セーブ引き継ぎへ',id:'jsonInfoTransfer',primary:true,stay:true,run:openSaveTransfer}
+      {label:'セーブ引き継ぎへ',id:'jsonInfoTransfer',primary:true,stay:true,run:()=>closeThen(()=>openBooks('transfer'))}
     ],close);
     checkTitleJson();
   };
@@ -3182,7 +3295,7 @@
     const codeBtn=textNode('button','引き継ぎコードを確認','jr-row-button');
     codeBtn.id='showSaveCode';codeBtn.type='button';
     const hint=textNode('p','初回はコードを別に控えてください。コードと元のブラウザの記録を両方失うと復元できません。','transfer-hint');
-    box.append(note,preview,retry,exportBtn,codeBtn,hint,status);
+    box.append(textNode('b',labelOf(vault.book)+(vault.book.locked?' 🔒 保護中':''),'import-name'),note,preview,retry,exportBtn,codeBtn,hint,status);
     const currentPage=()=>box.isConnected && modal.open;
     let displayed=null,busy=false;
     const setBusy=value=>{
@@ -3229,7 +3342,7 @@
       retry.hidden=fromTitle || !!saveBlocked || stillSaved();
       exportBtn.textContent=view.partial?'読める枠だけを書き出す（.sav）':'保存済みの記録を書き出す（.sav）';
       exportBtn.disabled=!Object.keys(view.records).length;
-      input.disabled=readOnly || outdated || (fromTitle?saveBlocked===CampaignVault.stale || saveBlocked===CampaignVault.incompatible:!stillSaved());
+      input.disabled=vault.book.locked || readOnly || outdated || (fromTitle?saveBlocked===CampaignVault.stale || saveBlocked===CampaignVault.incompatible:!stillSaved());
       choose.hidden=legacyButton.hidden=input.disabled;
       label.textContent=!input.disabled?'ファイルから取り込む':readOnly?'読み取り専用のため取り込み停止中':outdated?'記録を開き直してから取り込んでください':'冒険を保護するため取り込み停止中';
       setBusy(busy);
@@ -3253,13 +3366,13 @@
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R43-20.sav');
+        exportFile(blob,'Seimyaku2_Save_R44-1.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
     };
     let previous=null,oldBtn=null;
-    try{previous=localStorage.getItem('seimyaku2.beforeSkills.v1');}catch{}
+    try{if(vault.book.original)previous=localStorage.getItem('seimyaku2.beforeSkills.v1');}catch{}
     if(previous){
       oldBtn=textNode('button','移行前の本編記録を書き出す（.sav）','jr-row-button');
       oldBtn.type='button';oldBtn.onclick=()=>protectedDownload(oldBtn,()=>({
@@ -3382,7 +3495,7 @@
         if(expired())return;
         let committing=false;
         const apply=async()=>{
-          if(committing || saveAction || !modal.open || modal.dataset.panel!=='confirmImport' || expired())return;
+          if(committing || saveAction || !modal.open || !['confirmImport','replaceBook'].includes(modal.dataset.panel) || expired())return;
           committing=true;
           try {
             if(!samePair(displayed.pair,{head,manual:protectedManual}))throw Error(CampaignVault.stale);
@@ -3410,8 +3523,15 @@
           }
         };
         const confirm=()=>sheet('confirmImport',legacyFile?'旧JSONを引き継ぐ？':'この記録を取り込む？','SAVE',[textNode('p',file.name,'import-name'),...lines,
-          textNode('p','表示した枠をこのファイルで上書きします。','kbd-note')],[
-          {id:'acceptImport',label:'取り込む',primary:true,stay:true,run:apply},
+          textNode('p',labelOf(vault.book)+(vault.book.uid?' の表示した記録を上書きします。':' に取り込みます。'),'kbd-note')],[
+          {id:'acceptImport',label:'取り込む',primary:true,stay:true,run:()=>{
+            if(!vault.book.uid)return apply();
+            sheet('replaceBook','上書きの最終確認','SAVE',[
+              textNode('p',labelOf(vault.book),'import-name'),
+              textNode('p',[uploaded.campaign?'オート':'',uploaded.manualCampaign?'手動':''].filter(Boolean).join('・')+'セーブを置き換えます。')
+            ],[{id:'stopImport',label:'キャンセル',stay:true,run:backTransfer},{id:'overwriteBook',label:'上書きする',stay:true,run:apply}],backTransfer);
+            el('stopImport').focus();
+          }},
           {id:'cancelImport',label:'戻る',stay:true,run:backTransfer}],backTransfer);
         const show=()=>{if(expired())return;confirm();el('cancelImport').focus({preventScroll:true});};
         if(reports.some(r=>r.check.result==='review')){
@@ -3447,8 +3567,8 @@
       if(currentPage()){note.classList.add('caution');note.textContent=readFailure;}
     }
   }
-  el('titleSaveTransfer').onclick=openSaveTransfer;
-  function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話・看板','相手や看板の隣でそちらを向き、中央の操作ボタン、Enter、Space。看板の前では「読む」と表示されます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。「現在の目的」の下に、次に通る出口が表示されます。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「つづきから」を選ぶと再開できます。']];
+
+  function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話・看板','相手や看板の隣でそちらを向き、中央の操作ボタン、Enter、Space。看板の前では「読む」と表示されます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。「現在の目的」の下に、次に通る出口が表示されます。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「冒険の書」→「ひらく」を選ぶと再開できます。']];
     const nodes=rows.map(([name,value])=>{const r=document.createElement('div');r.className='help-line';r.append(textNode('b',name),textNode('span',value));return r;});
     const back=fromSettings?settingsPage:null;
     sheet('help','操作方法','FIELD GUIDE',nodes,[diagnosticsButton(),back?backButton(back):{label:'閉じる',primary:true}],back);}
@@ -3463,12 +3583,16 @@
       if(!e.repeat){modalConfirm=null;modalBack();}
       return;
     }
+    if(modal.dataset.panel==='libraryShelf' && ['ArrowUp','ArrowDown'].includes(e.key)){
+      const items=[...modal.querySelectorAll('.libraryList button')];
+      e.preventDefault();items[(items.indexOf(document.activeElement)+(e.key==='ArrowUp'?-1:1)+items.length)%items.length].focus();return;
+    }
     MenuCards.navigate(e);
   });
   el('modalX').onclick=()=>{
     if(stopped || saveAction)return;
     modalConfirm=null;
-    if(modal.dataset.panel==='breed-training' && modalBack)modalBack();
+    if((modal.dataset.panel==='breed-training'||modal.dataset.panel?.startsWith('library')) && modalBack)modalBack();
     else modal.close();
   };
   modal.addEventListener('cancel',e=>{
@@ -3497,7 +3621,7 @@
       el('gameCanvas').focus({preventScroll:true});
     else if(previous==='starter' && current()?.choices)all('.starter-choice')[choiceIndex]?.focus({preventScroll:true});
   });
-  el('resume').onclick=async()=>{
+  async function resumeBook(){
     if(!saveReady || saveBlocked || saveAction)return;
     await flushSave();
     if(saveBlocked || saveAction || screen!=='startScreen')return;
@@ -3537,34 +3661,158 @@
       sheet('new-save-error','冒険を開始できませんでした','SAVE',[textNode('p',saveMessage(error))],[{label:'閉じる',primary:true}]);
     }
   }
-  el('begin').onclick=()=>{if(!difficulty || !saveReady || saveBlocked || saveAction)return;if(!campaign){startNewCampaign();return;}
-    sheet('overwrite','新しい冒険を始める？','NEW GAME',[textNode('p','今の本編記録を別枠に退避し、灯台街から出発します。')],[{id:'overwrite',label:'新しく出発',primary:true,stay:true,run:startNewCampaign},{id:'cancelNew',label:'戻る'}]);el('cancelNew').focus();};
-  async function loadProtectedCampaign() {
-    try {legacy=CampaignVault.fromLegacy(localStorage);} catch {
-      legacy={campaign:null,manualCampaign:null,migrated:true,error:'旧版の保存領域または取込前の記録を確認できません。'};
-      try {legacy.campaign=localStorage.getItem(SaveTransfer.keys.campaign);legacy.manualCampaign=localStorage.getItem(SaveTransfer.keys.manualCampaign);} catch { /* storage unavailable */ }
-    }
-    try {
-      vault=await CampaignVault.open(validateCampaign,describeSave);
-      let result;
-      try {result=await vault.start(legacy);}
-      catch(error){
-        // The failed transaction is unusable. Rescue only from a new readonly one.
-        readOnly=true;
-        const pair=await vault.current();
-        result={...pair,data:vault.decode(pair.head),error:error.message===CampaignVault.incompatible?CampaignVault.incompatible:rescueNotice};
+let library,originalLegacy,selected=1,working=false;
+  const titleOf=b=>b.title||'冒険の書 '+b.id;
+  const labelOf=b=>'第'+b.id+'番　'+titleOf(b);
+  const shelfDialog=document.createElement('dialog');
+  shelfDialog.id='bookShelf';
+  shelfDialog.setAttribute('aria-label','冒険の書');
+  document.body.append(shelfDialog);
+  shelfDialog.oncancel=e=>{if(working)e.preventDefault();};
+  function attach(row){
+    vault=library.bind(row.book);
+    legacy=row.book.original?originalLegacy:null;
+    head=row.head;protectedManual=row.manual;campaign=row.data;
+    playMs=head?.playMs??0;playTick=null;legacyTime=head?.legacyTime??false;
+    autoTimes.clear();if(head)autoTimes.set('town',head.time);
+    saveBlocked=row.error;goodStorage=!row.error;
+    el('saveWarning').hidden=!row.error;el('saveWarning').textContent=row.error;
+    el('saveStatus').textContent=row.error?'保存停止':'オートセーブ';
+  }
+  async function guard(run){
+    if(working || saveAction)return;
+    working=true;shelfDialog.inert=true;
+    try{await run();}
+    catch(error){
+      if(!shelfDialog.open)shelfDialog.showModal();
+      page('記録を確認してください',textNode('p',saveMessage(error)),button('閉じる',()=>shelfDialog.close()));
+    }finally{shelfDialog.inert=false;working=false;}
+  }
+  function button(label,run,cls=''){
+    const b=textNode('button',label,cls);
+    b.type='button';b.onclick=()=>{if(!working)run();};return b;
+  }
+  function page(title,...nodes){
+    shelfDialog.replaceChildren(textNode('h2',title),...nodes);
+    shelfDialog.scrollTop=0;
+  }
+  function confirmBook(title,lines,accept,run,cancel){
+    const back=button('キャンセル',cancel);
+    page(title,...lines.map(s=>textNode('p',s)),back,button(accept,run,'bookDanger'));
+    back.focus();
+  }
+  function summaryOf(row){
+    const data=row.data||row.checkpoint;
+    if(!data)return row.book.uid?'記録の確認が必要です':'空き';
+    const hero=data.story.heroName||data.world.player?.name;
+    return [hero,describeSave(data).place||'灯台街ルノ',data.battle?'戦闘中':'',!row.data?'手動':'',
+      elapsedLabel(row.data?row.head:row.manual)].filter(Boolean).join(' · ');
+  }
+  function openBooks(mode='all'){
+    if(!library || !saveReady || screen!=='startScreen'||saveAction||working)return;
+    if(!shelfDialog.open)shelfDialog.showModal();
+    page('冒険の書',textNode('p','記録を確認中…'));
+    guard(async()=>{
+      if(saveTask||pendingSave){
+        await flushSave();
+        if(pendingSave||saveBlocked||!goodStorage)throw Error(saveBlocked||CampaignVault.storageError);
       }
-      head=result.head;campaign=result.data;protectedManual=result.manual;
-      playMs=head?.playMs??0;legacyTime=head?.legacyTime??false;
-      if(head)autoTimes.set('town',head.time);
-      if(result.error)saveWarning(result.error,true);
-      else if(protectedManual&&!manualSlot())saveWarning('手動セーブを検証できません。引き継ぎと復元で確認してください。');
-      if(!readOnly && typeof BroadcastChannel==='function')try{
+      const list=await library.shelf();
+      if(mode==='new'||mode==='transfer')selected=list.find(r=>!r.book.uid)?.book.id??selected;
+      if(mode==='recovery'||mode==='resume')selected=(list[selected-1].book.uid?selected:list.find(r=>r.book.uid)?.book.id)??selected;
+      render(list,mode);
+    });
+  }
+  function render(list,mode='all',message=''){
+    const row=list[selected-1],b=row.book;
+    const cards=textNode('div','','bookCards'),actions=textNode('div','','bookActions');
+    const cancel=()=>render(list,mode);
+    const edit=(op,value)=>guard(async()=>{
+      await library.edit(b,op,value);
+      render(await library.shelf(),'all',op==='copy'?value.id+'番に写しました。':op==='delete'?'消しました。':'');
+    });
+    const use=run=>guard(async()=>{
+      const target=library.bind(b);
+      await target.current();
+      attach(row);
+      if(run===resumeBook && campaign)await vault.startup();
+      shelfDialog.close();
+      setScreen('startScreen');
+      await run();
+    });
+    for(const r of list){
+      const book=r.book;
+      const card=button('',()=>{selected=book.id;render(list,mode);shelfDialog.querySelector('[aria-pressed=true]').focus({preventScroll:true});});
+      card.setAttribute('aria-pressed',book.id===selected);
+      const info=textNode('span',''),faces=textNode('span','','bookFaces');
+      info.append(textNode('strong',titleOf(book)),textNode('small',summaryOf(r)));
+      const data=r.data||r.checkpoint;
+      if(data)for(const mon of Companions.activeParty(data.story)){
+        const img=MonsterArt.image(mon.species,mon.uid,data.story);
+        if(!img)continue;
+        img.alt=mon.nickname||BattleData.SPECIES[mon.species].name;faces.append(img);
+      }
+      card.append(textNode('b',String(book.id)),info,faces,textNode('span',book.locked?'🔒':''));
+      cards.append(card);
+    }
+    const add=(label,fn,cls)=>actions.append(button(label,fn,cls));
+    if(!b.uid)add('つくる',()=>use(chooseMode),'bookMain');
+    else{
+      if(!row.error)add('ひらく',()=>use(resumeBook),'bookMain');
+      add('名前を変える',()=>{
+        const input=document.createElement('input');input.value=b.title;input.placeholder='冒険の書 '+b.id;
+        input.maxLength=Math.max(32,b.title.length);input.setAttribute('aria-label','書名');
+        let composing=false;
+        input.oncompositionstart=()=>composing=true;input.oncompositionend=()=>composing=false;
+        input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)e.preventDefault();};
+        page('第'+b.id+'番の書名',input,button('キャンセル',cancel),button('決定',()=>{if(!composing)edit('rename',input.value);},'bookMain'));
+        input.focus();
+      });
+      if(!row.error)add('写す',()=>{
+        const free=list.filter(x=>!x.book.uid);
+        if(!free.length){render(list,mode,'空いている冒険の書がありません');return;}
+        page('写し先を選ぶ',textNode('p',labelOf(b)),...free.map(({book:d})=>button(labelOf(d)+'（空き）',()=>{
+          confirmBook('この書を写す？',['元　'+labelOf(b),'先　第'+d.id+'番　'+titleOf(b)+'の写し'],'写す',()=>edit('copy',d),cancel);
+        })),button('キャンセル',cancel));
+      });
+      add(b.locked?'保護を解除する':'保護する',()=>b.locked?
+        confirmBook('保護を解除する？',[labelOf(b),'削除とファイルからの上書きが可能になります。'],'解除する',()=>edit('lock'),cancel):edit('lock'));
+      if(!b.locked)add('消す',()=>{
+        const detail=[labelOf(b),summaryOf(row),row.data?describeSave(row.data).progress:'', '手動記録と復旧点も消えます。'].filter(Boolean);
+        confirmBook('この書を消す？',detail,'確認へ',()=>confirmBook('本当に消す？',detail,'完全に消す',()=>edit('delete'),cancel),cancel);
+      },'bookDanger');
+      add('セーブ復元',()=>use(()=>recoveryPage()));
+    }
+    add(b.locked?'書き出す':'引き継ぎ',()=>use(openSaveTransfer));
+    const header=textNode('div','','bookHeading');
+    header.append(textNode('span','全五冊'),button('閉じる',()=>shelfDialog.close()));
+    const note=message||row.error||(b.locked?'保護中もオート・手動セーブは更新されます。':mode==='transfer'?'取り込む書、または書き出す書を選んでください。':'第'+selected+'番を選択中');
+    page('冒険の書',header,cards,textNode('small',note,'bookNote'),actions);
+  }
+  el('begin').onclick=()=>{if(difficulty&&saveReady&&!saveBlocked&&!saveAction&&!vault.book.uid)startNewCampaign();};
+  el('resume').onclick=()=>openBooks('resume');
+  el('newGame').onclick=()=>openBooks('new');
+  el('titleSaveRecovery').onclick=()=>openBooks('recovery');
+  el('titleSaveTransfer').onclick=()=>openBooks('transfer');
+  async function loadProtectedCampaign(){
+    try{
+      originalLegacy=CampaignVault.fromLegacy(localStorage);
+    }catch{
+      originalLegacy={campaign:null,manualCampaign:null,migrated:true,error:'旧版の保存領域を確認できません。'};
+      try{originalLegacy.campaign=localStorage.getItem(SaveTransfer.keys.campaign);originalLegacy.manualCampaign=localStorage.getItem(SaveTransfer.keys.manualCampaign);}catch{}
+    }
+    try{
+      library=await CampaignVault.open(validateCampaign,describeSave);
+      await library.initialize(originalLegacy);
+      const list=await library.shelf();
+      const row=list.find(r=>r.book.uid)||list[0];selected=row.book.id;attach(row);
+      if(typeof BroadcastChannel==='function')try{
         saveChannel=new BroadcastChannel(campaignKey);
-        saveChannel.onmessage=({data})=>{if(data>(head?.rev??0))saveWarning(CampaignVault.stale,true);};
-      }catch{ /* Snapshot checks work without notifications. */ }
-    } catch(error){readOnly=true;vault=null;saveWarning(error.name==='VersionError'?CampaignVault.incompatible:readFailure,true);}
-    finally{saveReady=true;setScreen('startScreen');}
+        saveChannel.onmessage=({data})=>{if(story && data.uid===vault.book.uid && data.gen>vault.book.gen)saveWarning(CampaignVault.stale,true);};
+      }catch{}
+    }catch(error){
+      readOnly=true;library=vault=null;saveWarning(error.name==='VersionError'?CampaignVault.incompatible:saveMessage(error),true);
+    }finally{saveReady=true;setScreen('startScreen');}
   }
   setScreen('startScreen');
   loadProtectedCampaign();

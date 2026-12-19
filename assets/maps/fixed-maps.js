@@ -267,7 +267,7 @@
       applyFootprints(room);
     }
     const floor={fixed:true, kind:'town',rooms,byKey,startId:0,spawn:{x:9,y:9,dir:'up'},floorNumber:1,seed:183823};
-    TavernFacility.attach(floor);return floor;
+    TavernFacility.attach(floor);RoyalLibrary.attach(floor);return floor;
   }
   function nextExit(floor, current, destination) {
     const target=floor.byKey[destination];
@@ -286,6 +286,8 @@
     return null;
   }
   function restorePosition(room,position,actors=room?.npcs) {
+    if(RoyalLibrary.inside(room) && (!isWalkable(room,position?.x,position?.y)||position.y===12||actors.some(n=>n.x===position.x&&n.y===position.y)))return {x:9,y:11,dir:'up'};
+    if(room?.key==='hall'&&position?.x===5&&position.y===10)return {x:5,y:11,dir:'up'};
     if(room?.key==='trail' && position?.x===7 && (position.y===6 || position.y===7)){
       for(const [x,y,dir] of [[7,8,'up'],[8,7,'left'],[6,7,'right']]){
         if(isWalkable(room,x,y) && !actors.some(p=>p.x===x && p.y===y) &&

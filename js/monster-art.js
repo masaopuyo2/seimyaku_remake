@@ -16,15 +16,15 @@ window.MonsterArt=(()=>{
     if(pin==='classic'||pin==='remaster')return pin;
     return story?.monsterArt==='classic'?'classic':'remaster';
   }
-  function sprite(id,uid){
-    return banks[mode(uid)][Number(id)]??null;
+  function sprite(id,uid,story){
+    return banks[mode(uid,story)][Number(id)]??null;
   }
-  function image(id,uid){
-    const src=sprite(id,uid);
+  function image(id,uid,story){
+    const src=sprite(id,uid,story);
     if(!src)return null;
     const img=new Image();
     img.alt='';img.draggable=false;img.dataset.species=String(id);
-    img.dataset.art=mode(uid);
+    img.dataset.art=mode(uid,story);
     img.src=src;
     return img;
   }

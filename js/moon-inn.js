@@ -4331,7 +4331,9 @@ window.MoonInn=(()=>{
    return {i,x:t%2?6:12};
  }
  function drawRoom(c,r,n){
+   if(RoyalLibrary.inside(r))return RoyalLibrary.paint(c,r);
    renderer().drawRoom(c,r,n);
+   if(r.key==='hall')RoyalLibrary.door(c);
    const guest=r.key==='tavern'&&visitor(owner());
    if(!guest)return;
    const {palette,seat}=cast[guest.i];
@@ -4383,5 +4385,5 @@ window.MoonInn=(()=>{
      }
    }
  }
- return Object.freeze({drawRoom,drawForeground:(...a)=>renderer().drawForeground(...a),talk,visitor});
+ return Object.freeze({drawRoom,drawForeground:(...a)=>RoyalLibrary.inside(a[1])?RoyalLibrary.foreground(...a):renderer().drawForeground(...a),talk,visitor});
 })();

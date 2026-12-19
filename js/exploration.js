@@ -223,7 +223,7 @@
       const npc = this.npcs(this.room).find(n => n.x === tx && n.y === ty);
       if (npc) return { ...npc, id: npc.eventId ?? npc.id, mode: 'face' };
       const points = this.room.interactions || [];
-      const facing = points.find(p => p.mode === 'face' && p.x === tx && p.y === ty &&
+      const facing = points.find(p => p.mode === 'face' && (!p.north||dir==='up') && p.x === tx && p.y === ty &&
         !this.room.npcs?.some(n => n.id === p.id && n.x === tx && n.y === ty));
       if (facing) return facing;
       // The register spans several blocked tiles. Only extend its original
@@ -597,7 +597,7 @@
             if (!kind) continue;
             const prop=layer.room.props?.find(item=>item.x===point.x && item.y===point.y);
             const anchorRadius=prop ? prop.w*TILE/2 : 0;
-            const anchorHeight=prop?.kind==='sign' ? 14 : prop?.variant==='register' ? TILE : 30;
+            const anchorHeight=point.id==='libraryDoor'?14:prop?.kind==='sign' ? 14 : prop?.variant==='register' ? TILE : 30;
             markers.draw(ctx,layer.x+(point.x+.5)*TILE,layer.y+(point.y+1)*TILE-1,kind,{anchorHeight,anchorRadius});
           }
         }

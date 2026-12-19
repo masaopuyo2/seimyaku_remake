@@ -38,3 +38,51 @@
 .orb-table td span{display:block;color:#9ce7dc;font-size:.71rem}
 .town-ranch .orb-tile:after{top:1px;right:1px;width:9px;height:9px}
 .town-ranch .orb-tile .ind-name{padding-right:8px}
+
+#bookShelf{box-sizing:border-box;width:min(94vw,540px);max-width:96vw;max-height:94dvh;height:auto;position:fixed;inset:0;margin:auto;overflow:auto;overscroll-behavior:contain;background:linear-gradient(145deg,#153748,#081720 68%);color:#f6ecd2;border:1px solid #c4a570;border-radius:15px;padding:16px;box-shadow:0 15px 55px #000a;font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+#bookShelf::backdrop{background:#030b14cc}
+#bookShelf[open]{height:fit-content;min-height:0}
+#bookShelf .bookCards button span{min-width:0}
+#bookShelf .bookCards small{white-space:normal;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
+#bookShelf h2{color:#ffe4a4;font:700 22px/34px serif;letter-spacing:.14em;margin:0 0 12px}
+#bookShelf button,#bookShelf input{font:inherit;min-width:0;min-height:42px;height:auto;color:inherit;border:1px solid #496777;background:#183444;border-radius:8px;padding:7px 10px;touch-action:manipulation;white-space:normal}
+#bookShelf input{box-sizing:border-box;width:100%;margin-bottom:14px;font-size:16px;user-select:text}
+#bookShelf>button{margin:3px}
+#bookShelf .bookHeading{position:absolute;right:14px;top:12px;font-size:13px;color:#c4d5d6}
+#bookShelf .bookHeading button{margin-left:12px}
+.bookCards,.bookActions{display:grid;gap:6px}
+#bookShelf .bookCards button{display:grid;grid-template-columns:24px minmax(0,1fr) auto 19px;align-items:center;gap:5px;text-align:left;padding:7px;min-height:62px;background:#0b202c;border-left:4px solid #547686}
+#bookShelf .bookCards b{font:700 21px Georgia;color:#ebca8e;text-align:center}
+.bookCards strong,.bookCards small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.bookCards small,.bookNote{font-size:12px;color:#c0d5de}
+#bookShelf .bookCards [aria-pressed=true],#bookShelf .bookMain{border-color:#efca7f;background:linear-gradient(105deg,#315360,#19313d);color:#ffdf99}
+.bookFaces{display:flex}
+#bookShelf .bookFaces img{width:clamp(22px,7vw,42px);height:clamp(26px,8vw,46px);object-fit:contain}
+#bookShelf .bookNote{display:block;margin:10px 0}
+#bookShelf .bookActions{grid-template-columns:repeat(2,minmax(0,1fr));font-size:14px}
+#bookShelf .bookDanger{color:#ffb49f}
+#bookShelf button:focus-visible{outline:2px solid #ffda80}
+@media(max-width:440px){#bookShelf{padding:12px}#bookShelf .bookCards small{white-space:normal;font-size:11px}#bookShelf .bookHeading{top:8px}.bookCards strong{font-size:14px}}
+
+.libraryShade{position:fixed;inset:0;background:#080f16;z-index:9999;animation:darkenLibrary .15s both}
+.libraryShade.lift{animation:darkenLibrary .16s reverse both}
+@keyframes darkenLibrary{from{opacity:0}to{opacity:1}}
+#modal[open][data-panel^=library]{display:flex;flex-direction:column;gap:8px;width:min(94vw,590px);max-width:95vw;max-height:92dvh;overflow:hidden;padding:16px;background:linear-gradient(135deg,#17323c,#0c1b26);border:1px solid #c4a570;color:#fff1cc}
+#modal[data-panel^=library] #dialogTitle{font:700 clamp(17px,4.8vw,23px)/1.4 serif;margin:0;white-space:normal;overflow-wrap:anywhere}
+#modal[data-panel^=library] #dialogBody{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:0;gap:4px}
+#modal[data-panel^=library] #modalBtns{flex:none;margin:0;padding-top:6px}
+#modal[data-panel^=library] #modalBtns button{min-height:43px}
+.libraryScroll{overflow-y:auto;max-height:58dvh;overscroll-behavior:contain;touch-action:pan-y}
+.libraryList{display:grid;gap:6px;padding:3px}
+#modal .libraryList button{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:10px;white-space:normal;height:auto;min-height:49px;padding:11px 12px;color:#f4ecd9;background:#203e49;border:1px solid #4d6870;border-left:4px solid #73949a;border-radius:6px;font:15px/1.55 system-ui}
+#modal .libraryList button.fresh{border-left-color:#efbc62}
+#modal .libraryList button.sealed{background:#122732;color:#a3b3b8;border-color:#374951}
+.libraryList small{flex:none;font-size:12px}
+.libraryList .fresh small,.libraryStamp{color:#ffd683}
+.libraryStamp{text-align:right}
+#modal .libraryText{background:#f1e3c6;color:#352414;border:3px double #a7844e;border-radius:4px;padding:clamp(14px,4vw,30px);font:16px/1.95 'Yu Mincho',serif;outline-offset:-2px}
+#modal .libraryText p,#modal .libraryNote p,#modal p.libraryNote{margin:0 0 1em;font:inherit;color:inherit}
+#modal .libraryText h3{color:#764222;border-bottom:1px solid #b69a67;padding:0 0 .4em;margin:1em 0;font:bold 19px/1.6 serif}
+#modal .libraryText h3:first-child{margin-top:0}
+.libraryNote{line-height:1.9;padding:14px 0}
+.unbinding{animation:darkenLibrary 1.4s both}

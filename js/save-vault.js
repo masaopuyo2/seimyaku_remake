@@ -55,8 +55,11 @@ window.CampaignVault = (() => {
       .every(key=>a[key]===b[key]) && SaveHistory.same(a,b);
   }
   async function open(validate, describe) {
-    const opening=indexedDB.open(name,format);
-    opening.onupgradeneeded=()=>opening.result.createObjectStore('records',{keyPath:'id'});
+    const opening=indexedDB.open(name,2);
+    opening.onupgradeneeded=()=>{
+      for(const key of ['records','records2','records3','records4','records5','books'])
+        if(!opening.result.objectStoreNames.contains(key))opening.result.createObjectStore(key,{keyPath:'id'});
+    };
     const db=await new Promise((resolve,reject)=>{
       opening.onsuccess=()=>resolve(opening.result);
       opening.onerror=()=>reject(opening.error);
@@ -64,15 +67,15 @@ window.CampaignVault = (() => {
     });
     db.onversionchange=()=>db.close();
 
-    async function transaction(mode, run) {
-      const tx = mode==='readwrite' ? db.transaction('records',mode,{durability:'strict'}) : db.transaction('records',mode);
+    async function atomic(mode, run) {
+      const tx = mode==='readwrite' ? db.transaction(stores,mode,{durability:'strict'}) : db.transaction(stores,mode);
       const done=new Promise((resolve,reject)=>{
         tx.oncomplete=resolve;
         tx.onabort=()=>reject(tx.error || Error(storageError));
       });
       done.catch(()=>{});
       try {
-        const result=await run(tx.objectStore('records'));
+        const result=await run(tx);
         await done;
         return result;
       } catch(error) {
@@ -98,9 +101,8 @@ window.CampaignVault = (() => {
     }
 
     function wrap(id, raw, data, playMs, detail={}, time=Date.now(), version=release) {
-      // Keep the IndexedDB version at 1. Older readers already refuse a newer record format.
       const level=RecipeDiscovery.saveFormat(data);
-      return {id,format:level,raw,checksum:checksum(raw),time,release:level>=16?'R43-20':level===15?'R42-8':level===14?'R42-2':level===13?'R41-1':level===12?'R41':level===11?'R40-9':level===10?'R40-7':level===9?'R40-6':level===8?'R40-4':level===7?'R39-8':level===6?'R39-7':level===5?'R39-6':level===4?'R39-2c':level===3?'R39-2b':level===2?'R39-2':version,saveVersion:data?.version??null,
+      return {id,format:level,raw,checksum:checksum(raw),time,release:level>=16?'R44-1':level===15?'R42-8':level===14?'R42-2':level===13?'R41-1':level===12?'R41':level===11?'R40-9':level===10?'R40-7':level===9?'R40-6':level===8?'R40-4':level===7?'R39-8':level===6?'R39-7':level===5?'R39-6':level===4?'R39-2c':level===3?'R39-2b':level===2?'R39-2':version,saveVersion:data?.version??null,
         playMs,info:data?describe(data):null,...detail};
     }
 
@@ -124,13 +126,127 @@ window.CampaignVault = (() => {
       } catch {return null;}
     }
 
-    const put = (store,entry)=>request(store.put(entry));
-    const get = (store,id)=>request(store.get(id));
+    const put = (store,entry)=>request((entry.id===jsonReceipt?store.transaction.objectStore('records'):store).put(entry));
+    const get = (store,id)=>request((id===jsonReceipt?store.transaction.objectStore('records'):store).get(id));
     function protectPrevious(old,expected) {
       if (!samePoint(old,expected)) throw Error(stale);
       if (isFuture(old)) throw Error(incompatible);
     }
     function migrated() {try {localStorage.setItem(marker,'1');} catch { /* IndexedDB is authoritative. */ }}
+
+// R43 used records. Retain it in place, including the device-wide receipt.
+    const numbers=[1,2,3,4,5], table=n=>n===1?'records':'records'+n;
+    const stores=['books',...numbers.map(table)];
+    const identity=()=>Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+    const empty=n=>({id:n,uid:null,gen:0,title:'',locked:false});
+    function check(actual,expected){
+      if(!actual || actual.id!==expected.id || actual.uid!==expected.uid || actual.gen!==expected.gen)throw Error(stale);
+    }
+    const meta=tx=>tx.objectStore('books');
+    const rows=(tx,n)=>tx.objectStore(table(n));
+    async function contents(store){
+      return (await request(store.getAll())).filter(e=>e.id!==jsonReceipt);
+    }
+    async function initialize(legacy){
+      await atomic('readwrite',async tx=>{
+        if(await get(meta(tx),1))return;
+        const store=rows(tx,1);
+        const book=empty(1);
+        const old=await contents(store);
+        if(old.length || legacy.campaign!=null || legacy.manualCampaign!=null || legacy.migrated || legacy.error){
+          Object.assign(book,{uid:identity(),locked:true,original:true});
+          if(!legacy.migrated && !legacy.error){
+            if(!await get(store,'head') && legacy.campaign!=null){
+              const data=fromRaw(legacy.campaign);
+              await put(store,wrap('head',legacy.campaign,data,0,{rev:1,lastPeriod:0,legacyTime:true,quarantined:!data,history:SaveHistory.local('legacyAuto')},Date.now(),'旧版'));
+            }
+            if(!await get(store,'manual') && legacy.manualCampaign!=null){
+              const slot=parseManual(legacy.manualCampaign);
+              await put(store,wrap('manual',slot?JSON.stringify(slot.data):'',slot?.data,0,{slot:legacy.manualCampaign,legacyTime:true,quarantined:!slot,history:SaveHistory.local('legacyManual')},slot?.time??Date.now(),'旧版'));
+            }
+          }
+          if(legacy.error && !old.length)book.problem=legacy.error;
+        }
+        for(const n of numbers)await put(meta(tx),n===1?book:empty(n));
+      });
+    }
+    async function shelf(){
+      return atomic('readonly',tx=>Promise.all(numbers.map(async n=>{
+        const book=await get(meta(tx),n),store=rows(tx,n);
+        if(!book || (!book.uid && (await request(store.getAllKeys())).some(id=>id!==jsonReceipt)))throw Error(corrupt);
+        const head=await get(store,'head'),manual=await get(store,'manual');
+        const data=decode(head),checkpoint=decode(manual);
+        const error=isFuture(head)||isFuture(manual)?incompatible:book.problem ||
+          (head&&!data || manual&&!checkpoint || book.uid&&!head&&!manual?corrupt:'');
+        return {book,head,manual,data,checkpoint,error};
+      })));
+    }
+    async function edit(book,op,value){
+      await atomic('readwrite',async tx=>{
+        const b=await get(meta(tx),book.id);
+        check(b,book);
+        if(!b.uid)throw Error(stale);
+        const store=rows(tx,b.id);
+        if(op==='copy'){
+          const dest=await get(meta(tx),value.id);
+          check(dest,value);
+          if(dest.uid || (await contents(rows(tx,dest.id))).length)throw Error(stale);
+          const list=await contents(store);
+          if(list.some(isFuture) || !list.some(r=>['head','manual'].includes(r.id)&&decode(r)))throw Error(corrupt);
+          for(const row of list)await put(rows(tx,dest.id),row);
+          await put(meta(tx),{...dest,uid:identity(),gen:dest.gen+1,title:(b.title||'冒険の書 '+b.id)+'の写し',source:b.uid});
+          return;
+        }
+        if(op==='delete'){
+          if(b.locked)throw Error(stale);
+          for(const row of await contents(store))await request(store.delete(row.id));
+          Object.assign(b,empty(b.id),{gen:book.gen,original:false,problem:'',source:null});
+        }else if(op==='lock')b.locked=!b.locked;
+        else if(op==='rename')b.title=value.trim();
+        else throw Error(stale);
+        b.gen++;
+        await put(meta(tx),b);
+      });
+    }
+    function bind(book){
+      let token={...book};
+      // Capture the session before queuing. Advance it only after durable commit.
+      async function transaction(mode,run,kind='save'){
+        const expected=token;
+        let next;
+        const result=await atomic(mode,async tx=>{
+          const b=await get(meta(tx),expected.id);
+          check(b,expected);
+          const store=rows(tx,b.id);
+          if(mode==='readwrite'){
+            const importing=['json','transfer','recovery','legacy'].includes(kind);
+            if(importing && b.locked)throw Error('保護中の冒険の書には取り込めません。');
+            if(kind==='new' && b.uid)throw Error(stale);
+            if(!b.uid){
+              if(!(importing || kind==='new') || (await contents(store)).length)throw Error(stale);
+              b.uid=identity();
+            }
+            const h=await get(store,'head'),m=await get(store,'manual');
+            if(isFuture(h)||isFuture(m))throw Error(incompatible);
+            b.gen++;
+            next=b;
+            await put(meta(tx),b);
+          }
+          return run(store);
+        });
+        if(next)token=next;
+        return result;
+      }
+      async function startup(){
+        await transaction('readwrite',async store=>{
+          const head=await get(store,'head');
+          if(!decode(head))throw Error(corrupt);
+          const previous=await get(store,'startup');
+          if(isFuture(previous))throw Error(incompatible);
+          if(previous?.raw!==head.raw || !SaveHistory.same(previous,head) || !decode(previous))await put(store,{...head,id:'startup',time:Date.now()});
+          for(const id of ['anchor','lastGood'])if(!await get(store,id))await put(store,{...head,id});
+        });
+      }
 
     // One consistent snapshot even if another tab commits between UI events.
     async function current(){
@@ -147,41 +263,6 @@ window.CampaignVault = (() => {
       const value=row.id==='manual'?{...JSON.parse(row.slot),data}:data;
       return {state:'ok',value,row};
     }
-    async function start(legacy) {
-      const result=await transaction('readwrite',async store=>{
-        let head=await get(store,'head');
-        let manual=await get(store,'manual');
-        let data=decode(head), error=legacy.error||'';
-        if (!head && legacy.campaign!==null && !legacy.migrated && !error) {
-          data=fromRaw(legacy.campaign);
-          if(data){
-            head=wrap('head',legacy.campaign,data,0,{rev:1,lastPeriod:0,legacyTime:true,history:SaveHistory.local('legacyAuto')},Date.now(),'旧版（版番号なし）');
-            await put(store,head);
-          }
-        }
-        if (!manual && !legacy.migrated && !error) {
-          const slot=parseManual(legacy.manualCampaign);
-          if(slot){
-            const raw=JSON.stringify(slot.data);
-            manual=wrap('manual',raw,fromRaw(raw),0,{slot:legacy.manualCampaign,legacyTime:true,history:SaveHistory.local('legacyManual')},slot.time,'旧版（版番号なし）');
-            await put(store,manual);
-          }
-        }
-        if(data){
-          const previous=await get(store,'startup');
-          if(isFuture(previous))throw Error(incompatible);
-          if(previous?.raw!==head.raw || !SaveHistory.same(previous,head) || !decode(previous))await put(store,{...head,id:'startup',time:Date.now()});
-          if(!await get(store,'anchor'))await put(store,{...head,id:'anchor'});
-          if(!await get(store,'lastGood'))await put(store,{...head,id:'lastGood'});
-        } else if (head || legacy.campaign!==null || legacy.migrated) {
-          error=isFuture(head) || isFuture({raw:legacy.campaign}) ? incompatible : (error || corrupt);
-        }
-        return {head,data,manual,error:data?'':error};
-      });
-      if(result.head && result.data)migrated();
-      return result;
-    }
-
     async function save(raw, data, expected, playMs, legacyTime) {
       const lastPeriod=expected?.lastPeriod??0;
       const distinct=expected?.raw!==raw;
@@ -276,15 +357,17 @@ window.CampaignVault = (() => {
         // expired JSON rolls back all slots, recovery points and the receipt.
         if(kind==='json' && jsonReason(false))throw Error(jsonExpired);
         return result;
-      });
+      },kind);
       if(output.head && data)migrated();
       return output;
     }
 
     const list=()=>transaction('readonly',async store=>(await request(store.getAll())).filter(row=>row.id!==jsonReceipt));
     // The title notice only needs the receipt, never either campaign payload.
-    const hasJsonReceipt=()=>transaction('readonly',async store=>!!(await get(store,jsonReceipt)));
-    return Object.freeze({start,save,replace,list,current,inspect,decode,parseManual,hasJsonReceipt});
+    const hasJsonReceipt=()=>atomic('readonly',async tx=>!!(await get(rows(tx,1),jsonReceipt)));
+    return Object.freeze({get book(){return {...token}},startup,save,replace,list,current,inspect,decode,parseManual,hasJsonReceipt});
+    }
+    return Object.freeze({initialize,shelf,edit,bind});
   }
 
   return Object.freeze({name,release,interval,open,fromLegacy,samePoint,checksum,corrupt,incompatible,stale,storageError,jsonReason,jsonCutoff,jsonExpired,jsonUsed});
