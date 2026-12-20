@@ -73,3 +73,16 @@
 #modal .br-mirror{display:grid;grid-template-columns:minmax(0,1fr)}
 #modal .br-page .r-note>.r-btn{margin-top:4px;width:100%}
 #modal:has(.r-page) .r-filters:has(.r-fold[open])>.r-fold[open]{grid-column:1/-1}
+ 
+.fr-stone.fr-crystal,.r-choices .fr-stone.fr-crystal{display:inline-grid;place-items:center;transform:none;background:none;flex:none}
+.fr-gem{display:inline-block;vertical-align:middle;object-fit:contain;image-rendering:pixelated;flex:none}
+.fr-gem[width="32"]{margin-right:5px}
+.r-types.r45-types{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.r45-types .r-btn{display:grid;grid-template-columns:27px 1fr auto;align-items:center;padding:7px 5px;gap:3px;min-height:53px;line-height:1.25;background:linear-gradient(#173753,#10243a);border:1px solid #577d92;color:#f8f2d5}
+.r45-types .r-btn>span:last-of-type{color:#99e8e5;font-variant-numeric:tabular-nums}
+.r45-types .r-btn>small{grid-column:1/-1;color:#f5cd8d}
+.r45-types .r-btn:disabled{opacity:.42;filter:saturate(.5)}
+.r45-types .r-btn:active:not(:disabled){border-color:#ffd584}
+.r45-types .r-btn:focus-visible{outline:2px solid #ffd584}
+.r-choices .fr-crystal{width:22px;height:22px}
+@media(min-width:720px){.r-types.r45-types{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -132,7 +132,7 @@ window.DungeonDetailData = (() => {
       ...(chart?{identifier:Fragments.chartNumber(chart),rank:RANKS[chart.rank],
         materials:chart.types.map((type,i)=>Fragments.TYPES.find(row=>row.id===type).name+
           (chart.materials ? ' '+FragmentPoints.display(chart.materials[i].points)+' pt' : '')),
-        points:(chart.generation===2?'':'換算 ')+FragmentPoints.display(Retune.value(story,chart))}:{}),
+        points:(chart.generation>=2?'':'換算 ')+FragmentPoints.display(Retune.value(story,chart))}:{}),
       ...(route.observation?{rank:route.rankRange,hint:route.hint}:{}),
       ...(!chart && !route.campaign && !route.observation?
         {encounterNote:'通常出現とヌシ戦の候補です。探索中の特別な遭遇は現地で確認できます。'}:{}),

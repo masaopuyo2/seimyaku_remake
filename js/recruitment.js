@@ -34,6 +34,11 @@
     }
     if (!def || def.rank>=star || def.size===xSize) return false;
     const fragment=window.FragmentDungeon?.forBattleId(story,battle.dungeonId);
+    if(fragment&&['master','giant'].includes(eventKind)){
+      return !def.boss&&!def.rewardOnly&&!def.trainingOnly&&!def.specialOnly&&
+        (def.scout||eventKind==='master'&&DungeonEventCombat.specialScout(species))&&
+        DungeonEventCombat.validBattle(battle.dungeonEvent,battle,undefined,story);
+    }
     if(fragment)return battle.kind==='wild' && (!battle.dungeonEvent || battle.dungeonEvent.kind==='nest') &&
       window.FragmentDungeon.isWildSpecies(fragment,species);
     if(!inHabitat(battle,species))return false;
@@ -187,7 +192,7 @@
     if (success) {
       const baseCap = window.Companions.levelCap({plus: 0});
       const level = Math.min(target.lv, ['master','elite'].includes(scoutKind(battle)) ? baseCap : 99);
-      const mon = window.Companions.newRecruit(story.nextUid, target.species, level);
+      const mon = window.Companions.newRecruit(story.nextUid,target.species,level,target.nestPlus||0);
       if (level > baseCap) mon.caughtLevel = level;
       mon.origin = 'scout';
       story.roster.push(mon);
@@ -195,7 +200,7 @@
       story.nextUid++;
       battle.caught = mon.species;
       (battle.pendingRecruitUids ??= []).push(mon.uid);
-      text = target.name + 'が仲間になった！ Lv.' + mon.lv + '・控えに加入。';
+      text = target.name + (mon.plus?'＋'+mon.plus:'') + 'が仲間になった！ Lv.' + mon.lv + '・控えに加入。';
       battle.reward.push(text);
     } else {
       // Even the victory log must not disclose a percentage for an unfed enemy.

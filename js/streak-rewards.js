@@ -121,7 +121,7 @@ window.StreakRewards=(()=>{
     if(id==='weapon' || id==='fragment'){
       const random=FragmentPoints.random(SessionRandom.fresh());
       if(id==='fragment'){
-        const type=pick(Fragments.TYPES,random),points=pick(quality,random);
+        const type=pick(Fragments.NORMAL,random),points=pick(quality,random);
         const piece=Fragments.gain(story,type.id,8,1,{band:[points,points],
           origin:['streak',story.streak.transactions,type.id,points]});
         if(!piece)return reject('断片を受け取れませんでした。');

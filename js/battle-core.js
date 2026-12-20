@@ -166,7 +166,15 @@
       name:encounter.name || (kind === 'boss'?'坑道の主':'野生の魔物'),
       floorNumber:encounter.floorNumber ?? 1, firstClear:encounter.firstClear !== false, rng:seed>>>0,
       turn:1, itemTurn:0, allies, enemies, log:[], reward:[], outcome:null};
-    if (kind==='arena' && encounter.streak) {
+    if(['nest','den'].includes(dungeonEvent?.kind)){
+      const c=fragmentForBattle(story,dungeonId);
+      if(c)enemies.forEach((unit,i)=>{
+        if(!Fragments.wildEligible(SPECIES[unit.species])&&!(dungeonEvent.kind==='den'&&Retune.support.includes(unit.species)))return;
+        const plus=Fragments.nestPlus(Retune.value(story,c),dungeonEvent.kind,FragmentPoints.random(FragmentPoints.hash(['nest+',dungeonEvent.seed,i])));
+        if(plus)unit.nestPlus=plus;
+      });
+    }
+    if (kind === 'arena' && encounter.streak) {
       battle.streak={...encounter.streak};
       battle.observationHidden=true;
     } else if (window.Observation) {
@@ -1258,11 +1266,12 @@
     }
   }
 
+  const fragmentBonus=(s,b,id)=>b.shadowChart?0:Fragments.effects(fragmentForBattle(s,b.dungeonId))[id]||0;
   function applyExperience(story, battle) {
     const enemyLevel = Math.max(...battle.enemies.map(unit => unit.lv));
     const training=battle.kind==='training';
     const xp = training ? TrainingGround.experience(battle.enemies,battle.training) : Math.floor(battle.enemies.reduce((sum,enemy) =>
-      sum+11+enemy.lv*2.8+SPECIES[enemy.species].rank*4,0) * (battle.kind==='boss'?2.15:1));
+      sum+11+enemy.lv*2.8+SPECIES[enemy.species].rank*4,0) * (battle.kind==='boss'?2.15:1)*(1+.20*fragmentBonus(story,battle,'ember')));
     const adjust = (amount,lv) => training ? amount : Math.floor(amount*Math.max(.60,1-Math.max(0,enemyLevel-lv-8)*.016));
     const survivors = alive(battle.allies);
     const slots = survivors.reduce((sum,unit)=>sum+speciesSlots(unit.species),0);
@@ -1327,7 +1336,7 @@
       applyExperience(story,battle);
       if (battle.kind === 'training') return;
       const gold=Math.floor(battle.enemies.reduce((sum,enemy)=>sum+13+enemy.lv*2.8,0)*
-        (battle.kind==='boss'?3.9:.5));
+        (battle.kind==='boss'?3.9:.5)*(1+.25*fragmentBonus(story,battle,'rock')));
       const received=Math.min(gold,Number.MAX_SAFE_INTEGER-story.gold);
       story.gold+=received;
       battle.reward.push(received+' G'+(received<gold?'（所持上限）':''));
@@ -1610,6 +1619,12 @@
     if (raw.dungeonEvent !== undefined && (!dungeonEvent || !(story?.arenaWins>=1) ||
         !window.DungeonEventCombat.validBattle(dungeonEvent,raw,undefined,story) ||
         fitFormation(raw.enemies).length!==raw.enemies.length)) return null;
+    if(raw.enemies.some((u,i)=>{
+      if(u.nestPlus===undefined)return false;
+      const c=fragmentForBattle(story,raw.dungeonId);
+      return !c||!['nest','den'].includes(dungeonEvent?.kind)||!Number.isInteger(u.nestPlus)||u.nestPlus<1||
+        u.nestPlus!==Fragments.nestPlus(Retune.value(story,c),dungeonEvent.kind,FragmentPoints.random(FragmentPoints.hash(['nest+',dungeonEvent.seed,i])));
+    }))return null;
     const units=[...raw.allies,...raw.enemies];
     if (new Set(units.map(u=>u.key)).size!==units.length) return null;
     const liveAllies=alive(raw.allies).length, liveEnemies=alive(raw.enemies).length;

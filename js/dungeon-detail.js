@@ -210,6 +210,7 @@ window.DungeonDetail = (() => {
       ['探索回数（R36以降）',Number.isSafeInteger(reward.visits) ? reward.visits+'回' :
         data.identifier?'記録なし':null]
     ]));
+    if(data.identifier)body.append(note('初回も再挑戦も、ヌシに勝つと断片が手に入ることがあります。'));
     if (reward.repeat) {
       body.append(node('h3','再踏破報酬'),note('2回目以降も、踏破するたびに抽選報酬を1枠獲得できます。'));
     }

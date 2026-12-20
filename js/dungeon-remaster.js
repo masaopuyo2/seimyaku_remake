@@ -824,6 +824,18 @@ function drawRoom(ctx,source,level=2,def=0){
  if(kind==='giant')room.tiles[ev.y][ev.x]='.';
  if(kind==='spring')for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)room.tiles[ev.y+j][ev.x+i]='.';
  const w=16*room.w,h=16*room.h,N=w*h,depth=new Uint16Array(N);let z=0;
+ if(def?.fragmentArt && kind!=='treasure' && kind!=='ancient' &&
+    window.R45SpecialArt?.paint(ctx,room,level,def.fragmentArt,'remaster')){
+  for(let ty=0;ty<room.h;ty++)for(let tx=0;tx<room.w;tx++){
+   const t=room.tiles[ty][tx],x=tx*16,y=ty*16;
+   if(t==='>')RMMine.stairs(ctx,x,y);
+   else if(t==='+')RMMine.exit(ctx,x,y,x===0?-1:x===w-16?1:0,y===0?-1:y===h-16?1:0);
+  }
+  markExit(ctx,room);
+  // All art stays inside its cell. A zero-depth mask enables the existing items.
+  maskOf(ctx,source,depth);
+  return true;
+ }
  if(!id){RMMine.draw(ctx,room,depth);markExit(ctx,room);maskOf(ctx,source,depth);return true}
  const falls=[];
  const seed=room.seed^Math.imul(id,123143)^Math.imul(level,471077);

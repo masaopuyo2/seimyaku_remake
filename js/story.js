@@ -759,7 +759,11 @@ window.CampaignStory = (() => {
     if (row.scene.startsWith(frontPrefix)) {
       const id = row.scene.slice(frontPrefix.length);
       const read = state.frontStoryRead ??= [];
-      if (!read.includes(id)) read.push(id);
+      if (!read.includes(id)){
+        if(id==='c-dragon' && (!FrontStory.available(state,FrontStory.get(id)) ||
+          !Fragments.gain(state,'dragon',3,1,{gift:true,band:[18,18]})))return row;
+        read.push(id);
+      }
     }
     state.dialogue = null;
     return null;
@@ -932,7 +936,9 @@ window.CampaignStory = (() => {
         : null;
       const interruptedMilestone=event?.id==='observatory-report' &&
         frontEvent(restored,'lord')?.id===event.id;
-      if (!event || interruptedMilestone || FrontStory.pending(restored,event.person)?.id===event.id) {
+      if (!event || interruptedMilestone ||
+          (['water-return','g-departure'].includes(event.id)&&FrontStory.available(restored,event)&&!restored.frontStoryRead?.includes(event.id)) ||
+          FrontStory.pending(restored,event.person)?.id===event.id) {
         restored.dialogue = { scene: dlg.scene, page: dlg.page };
       }
     }

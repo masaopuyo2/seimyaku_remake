@@ -807,7 +807,8 @@ window.DungeonRoutes = (() => {
     if(route.fragment) {
       if(event){
         const state=window.DungeonEvents?.get(run,world.floorNumber);
-        if(state?.status!=='active' || state.kind!==event.kind || !['nest','elite','den'].includes(event.kind) ||
+        if(state?.status!=='active' || state.kind!==event.kind || !['nest','elite','den','master','giant','ancient'].includes(event.kind) ||
+          (event.kind==='ancient'&&(state.set!==event.set||state.wave!==event.wave)) ||
           event.seed!==state.seed || battle.shadowChart!==undefined ||
           !window.DungeonEventCombat?.validBattle(event,battle,layout,story))return false;
       }
@@ -818,7 +819,7 @@ window.DungeonRoutes = (() => {
         return finalFloor && battle.shadowChart===route.id && RecipeDiscovery.validShadow(story,battle);
       return battle.kind==='boss' ? finalFloor && validGuardianTeam(route,battle.enemies,story) :
         battle.kind==='wild' && !finalFloor &&
-        (Retune.special(event?.kind)||battle.enemies.every(unit=>FragmentDungeon.isWildSpecies(route.record,unit?.species)));
+        (event&&event.kind!=="nest"||battle.enemies.every(unit=>FragmentDungeon.isWildSpecies(route.record,unit?.species)));
     }
     if (event) {
       const state=window.DungeonEvents?.get(run,world.floorNumber);

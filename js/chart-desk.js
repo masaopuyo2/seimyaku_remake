@@ -32,7 +32,7 @@ window.ChartDesk=(()=>{
  function compare(s,a,b){
   const body=box();
   for(const t of tunings(s))body.append(el('small',(t?.name||'調律なし')+'　'+estimate(a,b,t?.id||null)));
-  return fold('調律ごとの見込み',body,true)
+  return fold('調律ごとの見込み',body,false)
  }
  function nav(st,total,draw){
   const bar=line(),pages=Math.max(1,Math.ceil(total/10));
@@ -132,9 +132,9 @@ window.ChartDesk=(()=>{
    const group=x=>x.kind==='egg'?'卵':x.kind==='fragment'?'断片':x.kind==='weapon'?'装備':
       x.id.startsWith('fragmentTuning')?'調律':x.id.startsWith('recipeClue')?'手がかり':x.id.startsWith('statSeed')?'種':'そのほか';
    const types=el('div',null,'r-choices');
-   for(const t of F.TYPES){
+   for(const t of F.TYPES.filter(t=>F.available(s,t.id))){
     const btn=button(t.name,()=>{query.value=(query.value.trim()+' '+t.name).trim();change('q')(query.value)});
-    btn.prepend(stone(t.id));types.append(btn)
+    btn.prepend(stone(t.id,22));types.append(btn)
    }
    more.append(el('small','初回報酬のいずれか'),outcomes,el('small','検索に素材を追加'),types);
    const detail=box();detail.append(form,fold('初回報酬・素材',more,!!active.length),monster,choice([['','両方'],['actual','遭遇実績'],['regular','通常候補']],st.mode||'',change('mode')));
@@ -170,7 +170,7 @@ window.ChartDesk=(()=>{
      });star.disabled=batch.has(id);
      head.append(el('strong',title(r)),star);
      const count=F.entryCount(s,id);
-     card.append(head,el('div',r.types.map(type).join('＋')+'　元 '+rank(r.rank)+'　'+(r.generation!==2?'換算 ':'')+fmt(T.value(s,r))+'・全'+r.floors+'階'),
+     card.append(head,el('div',r.types.map(type).join('＋')+'　元 '+rank(r.rank)+'　'+(r.generation==null?'換算 ':'')+fmt(T.value(s,r))+'・全'+r.floors+'階'),
       el('small',(r.claimed?'踏破済み':'未踏破')+'　'+(count==null?'探索記録なし':'探索 '+count+'回')+(T.recent(s,id)===0?'　前回':'')),
       el('small','初回　'+r.rewards.map(F.rewardName).join('／')+(extras(r)?' ＋ '+extras(r)+' ×'+T.config.fixed[T.tier(T.value(s,r))]:'')));
      if(T.high(T.value(s,r)))card.append(el('small','再踏破報酬あり　毎回抽選 1枠','r-note'));
@@ -196,19 +196,35 @@ window.ChartDesk=(()=>{
    scroll().addEventListener('scroll',function remember(){if(page.isConnected)st.y=this.scrollTop;else this.removeEventListener('scroll',remember)})
   }
   function pieces(index){
-   const cleaning=index===2,filter=filters[index],page=box(),typeList=el('div',null,'r-types'),list=box();
+   const cleaning=index===2,filter=filters[index],page=box(),typeList=el('div',null,'r-types r45-types'),list=box();
    const stock=F.stock(s),other=stock.find(p=>p.id===picked[1-index]),locked=p=>!!s.fragments.management?.locked?.[p.id];
    const usable=p=>!locked(p)&&!picked.includes(p.id);
-   const free=stock.filter(usable),back=cleaning?()=>{trash.clear();home()}:createPage;
+   const back=cleaning?()=>{trash.clear();home()}:createPage;
    function change(k){return val=>{filter[k]=val;filter.page=filter.y=0;draw()}}
    const ranges=line(),lo=search('最低pt',filter.lo,change('lo'),'number'),hi=search('最高pt',filter.hi,change('hi'),'number');
-   lo.step=hi.step='.001';lo.min=hi.min=0;lo.max=hi.max=52;
-   ranges.append(lo,el('small','〜'),hi,button('解除',()=>{filters[index]={};pieces(index)}));
-   const panel=fold('種類ごとの残り・最低〜最高pt',typeList,filter.expanded??true);
-   panel.ontoggle=()=>filter.expanded=panel.open;
-   page.append(panel,choice([['desc','高い順'],['asc','低い順']],filter.order||'desc',change('order')),ranges,el('small','検索は小数分を含む実値で判定します。'));
+   lo.step=hi.step='1';lo.min=hi.min=0;lo.max=hi.max=80;
+   ranges.append(lo,el('small','〜'),hi,button('解除',()=>{filter.lo=filter.hi=lo.value=hi.value='';filter.page=0;draw()}));
+   const groups=[F.NORMAL,F.FAMILY,F.SPECIAL],group=filter.group||0;
+   const selected=groups[group].find(t=>t.id===filter.type&&F.available(s,t.id));
+   const resetType=()=>{delete filter.type;filter.page=filter.y=0;pieces(index)};
+   if(other)page.append(el('small','選択中　'+type(other.type)+' #'+other.id+'　'+fmt(other.points),'r-note'));
+   if(!selected){
+     page.append(choice(groups.map((items,i)=>{const ok=F.available(s,items[0].id);return [i,ok?['通常','種族','特殊'][i]:'？？？',!ok]}),group,v=>{filter.group=v;resetType()}),typeList);
+     for(const {id,name} of groups[group]){
+       const rows=stock.filter(p=>p.type===id),n=rows.filter(usable).length,held=rows.filter(locked).length;
+       const b=button('',()=>{filter.type=id;filter.lo=filter.hi='';filter.goal='';filter.page=filter.y=0;pieces(index)});
+       b.append(stone(id),el('strong',name),el('span','×'+rows.length));
+       if(n!==rows.length)b.append(el('small','選択可 '+n+(held?'　保護 '+held:'')+(rows.length-n-held?'　調律中 '+(rows.length-n-held):'')));
+       b.disabled=!rows.length;typeList.append(b);
+     }
+     if(!cleaning&&picked[index])page.append(button('この枠を空ける',()=>{picked[index]=null;createPage()}));
+     if(cleaning&&trash.size)page.append(button('選択を解除（'+trash.size+'）',()=>{trash.clear();pieces(index)}));
+     go('fragment-types',cleaning?'断片を整理':(index+1)+'個目の断片',page,back);scroll().scrollTop=0;return;
+   }
+   const header=line();header.append(stone(selected.id),el('strong',selected.name+'の断片'),button('種類を変える',resetType));
+   const panel=fold('範囲検索',ranges,filter.expanded||false);panel.ontoggle=()=>filter.expanded=panel.open;
+   page.append(header,el('small',F.desc(selected.id),'r-note'),choice([['desc','高い順'],['asc','低い順']],filter.order||'desc',change('order')),panel);
    if(!cleaning&&other)page.append(options('目標級',[['','すべて'],...BattleData.RANKS.map((name,i)=>[String(i),name+'級'])],filter.goal||'',change('goal')));
-   if(!cleaning&&other)page.append(el('small','選択中　'+type(other.type)+' '+fmt(other.points)+'　組み合わせの見込みを表示','r-note'));
    if(!cleaning&&picked[index])page.append(button('この枠を空ける',()=>{picked[index]=null;createPage()}));
    if(cleaning)page.append(el('small','保護中・調律中は対象外。最高ptだけ入れると、指定値以下を選べます。'));
    const toolbar=line();toolbar.classList.add('r-batch');page.append(toolbar,list);
@@ -219,15 +235,8 @@ window.ChartDesk=(()=>{
     confirm('破棄',check,()=>pieces(index),()=>write(d=>T.discard(d,ids,picked),()=>{trash.clear();pieces(index)},ids.length+'個を破棄した。'))
    }
    function draw(){
-    typeList.replaceChildren();
-    for(const {id,name} of [{id:'',name:'全種類'},...F.TYPES]){
-     const rows=free.filter(p=>!id||p.type===id),pts=rows.map(x=>x.points);
-     const b=button(name+' '+rows.length,()=>change('type')(id));
-     if(rows.length)b.append(el('small',rangeText(Math.min(...pts),Math.max(...pts))));
-     b.setAttribute('aria-pressed',String((filter.type||'')===id));typeList.append(b)
-    }
-    const rows=stock.filter(p=>(!filter.type||p.type===filter.type)&&(!filter.lo||p.points>=Math.round(+filter.lo*1000))&&(!filter.hi||p.points<=Math.round(+filter.hi*1000))&&
-     (cleaning||!locked(p)&&p!==other)&&(!other||!filter.goal||(
+    const rows=stock.filter(p=>(!filter.type||p.type===filter.type)&&(!filter.lo||P.display(p.points)>=+filter.lo)&&(!filter.hi||P.display(p.points)<=+filter.hi)&&
+     (!other||!filter.goal||(
        P.rank(P.estimate(p,other,tuning()).min)<=+filter.goal&&P.rank(P.estimate(p,other,tuning()).max)>=+filter.goal)) );
     rows.sort((a,b)=>(filter.order==='asc'?1:-1)*(a.points-b.points)||a.id-b.id);
     if(cleaning){
@@ -251,6 +260,7 @@ window.ChartDesk=(()=>{
       protect.disabled=trash.has(p.id)||picked.includes(p.id);row.append(label,protect)
      }else{
       label.dataset.fragmentPick=p.id;
+       if(locked(p)||p===other){label.disabled=true;label.append(el('small',locked(p)?'保護中':'選択済み'))}
       if(other)label.append(el('small',estimate(p,other,tuning())));
       row.append(label)
      }
@@ -258,7 +268,7 @@ window.ChartDesk=(()=>{
     }
     if(!rows.length)list.append(el('p','選べる断片がありません。整理画面の保護や検索条件を確認してください。','r-note'));
    }
-   draw();go('fragment-pick',cleaning?'未使用の断片を整理':(index+1)+'個目の断片',page,back);scroll().scrollTop=filter.y||0
+   draw();go('fragment-pick',cleaning?'未使用の断片を整理':(index+1)+'個目の断片',page,resetType);scroll().scrollTop=filter.y||0
   }
   return {saved,departures,pieces}
  }

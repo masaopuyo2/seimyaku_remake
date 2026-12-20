@@ -103,6 +103,7 @@ window.FieldLoot = (() => {
       const roll=rng(['chest-count',profile.key,String(seed),floor.floorNumber])();
       chestCount=layout===2 ? 1+Number(roll<.5) : Number(roll>=.5)+Number(roll>=.9);
     }
+    if(profile.fx?.spark&&rng(['spark',seed,floor.floorNumber])()<.35*profile.fx.spark)chestCount=Math.min(3,chestCount+1);
     if(ancient)chestCount=0;
     const groundRate=vault || ancient ? 0 : lucky ? GROUND_RATE*2 : EARLIER_GROUND_RATES[layout] ?? GROUND_RATE;
     // Keep all legacy floor draws and receipt coordinates. Among tiles left
@@ -250,7 +251,7 @@ window.FieldLoot = (() => {
     return rank>=ranks.indexOf('D') ? .01 : 0;
   }
 
-  function fragmentBonus(story,profile,seed,site) {
+  function fragmentBonus(story,profile,seed,site,current=true) {
     const system=window.Fragments;
     if(profile.fragmentTutorial || !system?.unlocked(story))return null;
     const family=Number.isInteger(profile.fragmentRank)?'fragment':'ordinary';
@@ -261,15 +262,15 @@ window.FieldLoot = (() => {
     // Both upper slots keep the route's grade. Regular finds can be one or
     // two ranks lower, with no roll exceeding the original progression ceiling.
     const rank=site.upper ? availableRank : Math.max(0,availableRank-pick([0,0,1,2],random));
-    return {rank,type:system.dropType(profile.theme ?? 'moss',random),
-      band:FragmentPoints.dropBand(system.dropGrade(profile),site.upper)};
+    return {rank,type:system.dropType(profile.theme ?? 'moss',random,current?story:null,profile.fragmentPoints,!current),
+      band:current&&source==="upperChest"?system.qualityBand(profile,true):FragmentPoints.dropBand(system.dropGrade(profile),site.upper)};
   }
 
-  function extraDrops(story,profile,seed,site) {
+  function extraDrops(story,profile,seed,site,current) {
     if(profile.fragmentTutorial || !window.Fragments?.unlocked(story))return [];
     const family=Number.isInteger(profile.fragmentRank)?'fragment':'ordinary';
     const awards=[];
-    const material=fragmentBonus(story,profile,seed,site);
+    const material=fragmentBonus(story,profile,seed,site,current);
     const piece=material && Fragments.gain(story,material.type,material.rank,1,
       {band:material.band,origin:['drop',profile.key,seed,site.id]});
     if(piece){
@@ -325,7 +326,7 @@ window.FieldLoot = (() => {
     [['fragment',25],['egg',20],['tuning',20],['seed',15],['prime',5],['royalMeat',10],['supply',5]]
   ];
   function ancientRewards(story,route,profile,floor,seed,stage,random){
-    if(![1,2,3].includes(stage) || route.fragment || route.observation ||
+    if(![1,2,3].includes(stage) || (route.fragment&&!profile.fx?.senya) || route.observation ||
        route.id==='star-vein-end' || profile.unlock<BattleData.RANKS.indexOf('D'))return [];
     const cave=route.starCave===true;
     const reverse=Boolean(route.campaign && profile.deep);
@@ -345,7 +346,7 @@ window.FieldLoot = (() => {
     const receipts=Array.from({length:3},(_,slot)=>{
       const category=weighted(ancientRates[band],random);
       if(category==='fragment' && Fragments.unlocked(story)){
-        const type=Fragments.dropType(profile.theme??'moss',random);
+        const type=Fragments.dropType(profile.theme??'moss',random,profile.fx&&profile.currentLoot?story:null,profile.fragmentPoints,!profile.currentLoot);
         const piece=Fragments.gain(story,type,grade,1,{
           band:FragmentPoints.dropBand(grade,random()<better),
           origin:['ancient',profile.key,floor,seed,stage,slot]
@@ -395,7 +396,7 @@ window.FieldLoot = (() => {
       return store('weapon',pick(available.length?available:best,random),'weapon');
     }
     if(roll<65){
-      const type=Fragments.dropType(profile.theme??'moss',random);
+      const type=Fragments.dropType(profile.theme??'moss',random,profile.fx&&profile.currentLoot?story:null,profile.fragmentPoints,!profile.currentLoot);
       const origin=['master',profile.key,seed,floor];
       const band=FragmentPoints.dropBand(grade,false);
       const piece=Fragments.gain(story,type,grade,1,{band,origin});
@@ -415,13 +416,13 @@ window.FieldLoot = (() => {
     Eggs.grant(story,type,random);
     return {category:'egg',kind:'egg',type,text:Eggs.types[type].name+' ×1'};
   }
-  function eventRewards(story,route,floor,kind,seed,stage=0,layout=window.Mine?.LEGACY_LAYOUT ?? 4) {
-    const profile=route?.sourceId===0 ? mossMine : route?.definition ? {...route.definition,key:route.id} : null;
+  function eventRewards(story,route,floor,kind,seed,stage=0,layout=window.Mine?.LEGACY_LAYOUT ?? 4,currentLoot=true) {
+    const profile=route?.sourceId===0 ? mossMine : route?.definition ? {...route.definition,key:route.id,currentLoot} : null;
     if(!story?.bag || !story.weapons || !profile || !Number.isInteger(floor) ||
       floor<1 || floor>profile.floors || !['master','ancient','nest'].includes(kind))return [];
     const random=rng(['event-payout',profile.key,String(seed),floor,kind,stage]);
     if(kind==='nest'){
-      if(random()>=.25)return [];
+      if(random()>=.25+.10*(profile.fx?.tide||0))return [];
       const rank=profile.unlock;
       const type=rank<BattleData.RANKS.indexOf('C')?'monster':
         rank<BattleData.RANKS.indexOf('A')?(random()<.30?'giant':'monster'):
@@ -447,7 +448,7 @@ window.FieldLoot = (() => {
     const text=reward.kind==='gold' ? label+'から '+reward.amount.toLocaleString('ja-JP')+' G を手に入れた！'
       : reward.capped ? '「'+reward.name+'」は所持上限で入手できなかった。'
         : label+'から「'+reward.name+'」を手に入れた！';
-    const extras=extraDrops(story,profile,seed,site);
+    const extras=extraDrops(story,profile,seed,site,!!run.loot45);
     const manual=RecipeDiscovery.chest(story,profile,!!site.upper);
     return {...reward,site,text:withExtras(text,extras)+(manual?'　'+manual:''),...(extras.length?{extras}:{})};
   }
@@ -468,7 +469,7 @@ window.FieldLoot = (() => {
     if(!reward)return null;
     if(!reward.amount)return {...reward,site,text:'「'+reward.name+'」は所持上限。その場に残した。'};
     state(run).picked.push(site.id);
-    const extras=extraDrops(story,profile,lootSeed(run,profile),site);
+    const extras=extraDrops(story,profile,lootSeed(run,profile),site,!!run.loot45);
     return {...reward,site,text:withExtras('落とし物「'+reward.name+'」を拾った！',extras),...(extras.length?{extras}:{})};
   }
 
@@ -659,7 +660,7 @@ window.FieldLoot = (() => {
         }
         continue;
       }
-      const fragment=run && profile && fragmentBonus(story,profile,lootSeed(run,profile),site);
+      const fragment=run && profile && fragmentBonus(story,profile,lootSeed(run,profile),site,!!run.loot45);
       if(window.DungeonRemaster?.item(ctx,room,fragment?'fragment':'ground',offsetX+site.x*TILE,offsetY+site.y*TILE,time,false))continue;
       paintStar(ctx,stars[starFrame(time)],offsetX+site.x*TILE+8,offsetY+site.y*TILE+9,fragment ? blue : gold);
     }

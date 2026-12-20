@@ -17,9 +17,9 @@ window.Retune=(()=>{
  const pool=Object.values(M).filter(available).map(m=>m.id);
  const stars=pool.filter(id=>M[id].rank===9);
  const support=pool.filter(id=>M[id].rank===8);
- const base=r=>r.generation===2?r.points:[5,15,25,35,45,55,65,75,90][r.rank]*1000;
+ const base=r=>r.generation>=2?r.points:[5,15,25,35,45,55,65,75,90][r.rank]*1000;
  const value=(s,r)=>base(r)+(s?.fragments?.management?.boost?.[r.id]||0);
- const format=p=>String(p/1000);
+ const format=p=>String(Math.floor(p/1000));
  const tier=p=>config.levels.findLastIndex(n=>p>=n*1000);
  const high=p=>tier(p)>=0;
  const gone=(s,id)=>s?.fragments?.management?.removed?.[id]===true;
@@ -132,12 +132,14 @@ window.Retune=(()=>{
  function denPrize(p,r){
    // Keep the original drop draw so the type and contents keep their seed positions.
    if(!high(p)||r()>=config.drop)return null;
-   return egg(r()<config.chaos[tier(p)]?'chaos':'mystic',r);
+   const prize=egg(r()<config.chaos[tier(p)]?'chaos':'mystic',r);
+    prize.result.denPlus=Fragments.nestPlus(p,'egg',r);
+    return prize;
  }
  function prize(random){
    let x=random()*100;
    const k=Object.keys(config.loot).find(k=>(x-=config.loot[k])<0)??'seed';
-   if(k==='piece')return {kind:'fragment',type:pick(Fragments.TYPES,random).id,points:44000+Math.floor(random()*8001),rank:8,count:1};
+   if(k==='piece')return {kind:'fragment',type:pick(Fragments.NORMAL,random).id,points:44000+Math.floor(random()*8001),rank:8,count:1};
    if(k==='mystic'||k==='chaos')return egg(k,random);
    return {kind:'item',id:k==='seed'?'statSeed'+Math.floor(random()*6):k,count:1};
  }

@@ -763,7 +763,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(!profile || owner.enemies[0]?.species!==profile.boss)return;
     const random=()=>BattleCore.randomDraw(owner);
     if(random()>=.20)return;
-    const piece=Fragments.gain(story,Fragments.dropType(profile.theme,random),Fragments.rewardRank(profile),1,{
+    const piece=Fragments.gain(story,Fragments.dropType(profile.theme,random,mine.loot45?story:null,0,!mine.loot45),Fragments.rewardRank(profile),1,{
       band:FragmentPoints.dropBand(Fragments.dropGrade(profile),false),
       origin:['guardian',route.id,mine.seed,owner.rng]
     });
@@ -786,7 +786,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     }
     const orb=StarOrb.extra(story,owner,state);if(orb)owner.reward.push(orb);
     if (event.kind!=='master' && event.kind!=='nest' && !ancientSet) return;
-    const rewards=FieldLoot.eventRewards(story,activeDungeon(),game.floorNumber,event.kind,state.seed,state.set ?? 0,game.lootLayout);
+    const rewards=FieldLoot.eventRewards(story,activeDungeon(),game.floorNumber,event.kind,state.seed,state.set ?? 0,game.lootLayout,!!mine.loot45);
     if (ancientSet) state.rewarded=state.set;
     for (const entry of rewards) owner.reward.push(entry.text);
   }
@@ -860,7 +860,9 @@ function libraryMove(key,x=9,y=11,dir='up'){
       site?.kind==='elite'&&eventState()?.status==='ready'?'エリートマスターに話しかけて挑戦できる':
       site?.kind==='ancient'?'古戦場に挑戦するか、奥の出口から次の階へ':
       atFinalFloor(game,route)?'最奥の守護獣に近づこう':canDescend?'「降りる」で次のフロアへ':'下り階段を探して、次のフロアへ';
-    const lead=town && !CampaignStory.objective(story)?FrontStory.next(story):null;
+    const mira=town&&FrontStory.pending(story,'gateGuard');
+    const report=town&&story.arenaWins>=5&&FrontStory.pending(story,'sailor');
+    const lead=mira?.id==='c-dragon'?mira:report?.id==='c-tide'?report:town && !CampaignStory.objective(story)?FrontStory.next(story):null;
     const direction=town ? Story.guidance(story,game.floor,r,objective) : '';
     const leadText=[town&&r.key==='hall'?'← 王立図書館':'',direction,lead ? eventContact(lead)+'に話す' : ''].filter(Boolean).join(' ／ ');
     el('storyLead').hidden=!leadText;
@@ -905,7 +907,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     clearTimeout(toastTimer);
     const b=el('floorToast'),discovery=/特殊配合レシピを発見|配合の(?:手引き|手がかり|古文書|秘伝書)/.test(txt);
     b.classList.toggle('has-recipe',discovery);
-    b.textContent=txt;b.classList.add('show');
+    b.textContent=txt;FragmentUI.decorate(b,txt);b.classList.add('show');
     toastTimer=setTimeout(()=>b.classList.remove('show'),discovery?4500:1350);
   }
   let observationNoticeTimer;
@@ -1409,6 +1411,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       return;
     }
     const route=activeDungeon();
+    if(mine)mine.loot45=true;
     if(route?.fragment)Fragments.recordEntry(owner,route.id);
     else if(route && !route.observation)owner.lastTrip=route.id;
     finaleChallengeRun=null;
@@ -1690,6 +1693,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
             const first=!chart?.claimed;
             if(chart?.claimed)discoveryNotice=RecipeDiscovery.repeat(story,owner,chart);
             owner.reward.push(...Fragments.claim(story,route.id));
+            owner.reward.push(...Fragments.settleBoss(story,route,owner));
             owner.reward.push(...Retune.extras(story,route,owner,first));
           }
           if(route?.observation && owner.kind==='boss' && owner.outcome==='win'){
@@ -2054,6 +2058,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const view=current();el('dialogue').hidden=!view||cinematic; syncPause();hud();
     if(!view || cinematic){paintField();return;}
     el('floorToast').classList.remove('show');el('speaker').textContent=view.speaker;el('pageNumber').textContent=`${view.page+1} / ${view.count}`;el('dialogText').textContent=view.text;
+    if(view.scene.endsWith('c-dragon'))FragmentUI.decorate(el('dialogText'),view.text);
     el('starterChoices').hidden=!view.choices;el('nextGlyph').hidden=Boolean(view.choices);
     const list=el('starterChoices');list.replaceChildren();
     if(view.choices) view.choices.forEach((s,i)=>{
@@ -3370,7 +3375,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R44-5.sav');
+        exportFile(blob,'Seimyaku2_Save_R45.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

@@ -80,6 +80,13 @@ window.FrontStory = (() => {
       '月映しの沼で、水が急に引いたってさ。赤熱の鉱床じゃ熱が上がって、岩肌が赤くなった。',
       '船乗りは鐘と潮時を外したら帰れない。別々に聞き書きした時刻を、トアが並べてみたらぴたりと合った。',
       '倉の綱を引けば端まで揺れるだろ。あの倉の光も、ずっと向こうの何かの揺れが届いたのかもしれんな。',
+      'そうそう、城門のミラから伝言だ。「妙なものを拾ったから、帰りに寄って」だとさ。あいつ、ずいぶん嬉しそうだったぞ。',
+    ],{main:true}),
+    scene('c-dragon','gateGuard',5,'鱗のような断片',[
+      'おかえり、Ｃ級の優勝者さん。ほら、これ。朝、門の下で見つけたんだ。初めは竜の鱗だと思ったよ。',
+      'でもね、手の上で鳴るんだ。遠くで竜がひと声鳴くと、こいつも小さく、きゅうってね。',
+      '調律師に見せたら、竜の仲間を呼ぶ断片なんだって。私には門番の仕事があるから、あんたに託すよ。',
+      '竜の断片（D級）を１個、受け取った！　これからは、種族の断片が見つかるようになる。',
     ],{main:true}),
     scene('kiln-return','throneMira',5,'鉱床の外で',[
       '赤熱の鉱床の報告、受け取ったよ。熱風が止んだときも、岩肌の光は一拍遅れて続いたんだね。',
@@ -206,6 +213,7 @@ window.FrontStory = (() => {
   const location = person => places[person] ?? null;
   const available = (story,event) => Boolean(event && story?.flags?.audienceComplete &&
     (story.arenaWins ?? 0) >= event.rank &&
+    (event.id!=='c-dragon'||Array.isArray(story.frontStoryRead)&&story.frontStoryRead.includes('c-tide')) &&
     (event.requires === undefined || cleared(story,event.requires)) &&
     (event.until === undefined || !cleared(story,event.until)));
   const unread = (story,event) => available(story,event) &&
@@ -213,6 +221,8 @@ window.FrontStory = (() => {
   const get = id => byId.get(id) ?? null;
 
   function pending(story,person) {
+    if(person==='gateGuard'&&unread(story,get('c-dragon')))return get('c-dragon');
+    if(person==='sailor'&&unread(story,get('c-tide')))return get('c-tide');
     return events.find(event => event.person === person && unread(story,event)) ?? null;
   }
 

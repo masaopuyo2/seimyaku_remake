@@ -79,7 +79,16 @@ window.DungeonEventCombat = (() => {
     }
     const chart=window.FragmentDungeon?.forBattleId(story,battle.dungeonId);
     if(chart){
-      const route=FragmentDungeon.forRecord(chart);
+      const route=FragmentDungeon.forRecord(chart,story);
+      if(meta.kind!=='nest'){
+        if(!fragmentAllowed(route,battle.floorNumber,meta,story))return false;
+        const rows=battle.enemies;
+        if(!rows?.length||!rows.every(u=>eventSpecies.some(m=>m.id===u.species)))return false;
+        const size=rows.reduce((n,u)=>n+SPECIES[u.species].size,0);
+        if(size>4)return false;
+        if(meta.kind==='giant')return rows.length===1&&[2,3].includes(size)&&SPECIES[rows[0].species].scout;
+        return meta.kind==='ancient'||size===4;
+      }
       if(meta.kind!=='nest' || !DungeonEvents.eligible(route,battle.floorNumber,story,route.engine.LOOT_LAYOUT))return false;
       const expected=route.engine.nestEncounter(battle.floorNumber,meta)?.enemies;
       return !!expected && expected.length===battle.enemies?.length &&
@@ -227,7 +236,8 @@ window.DungeonEventCombat = (() => {
     const {forms,viable,level,hpScale}=habitat;
     const rank=Math.min(ssRank,tier(def)+Math.floor(random()*3));
     const size=random()<.5?2:3;
-    const pool=viable.filter(row=>row.rank===rank&&row.scout&&[2,3].includes(row.size));
+    let pool=viable.filter(row=>row.rank===rank&&row.scout&&[2,3].includes(row.size));
+    if(!pool.length&&def.fx)pool=viable.filter(row=>row.scout&&[2,3].includes(row.size)&&row.rank<=rank);
     const matching=pool.filter(row=>row.size===size);
     const row=chooseSpecies(matching.length?matching:pool,def,forms,new Set(),random);
     return row?[{species:row.id,lv:clamp(level+2,1,99),scale:1,statMultipliers:{hp:hpScale*(row.size===2?3:5)}}]:[];
@@ -268,6 +278,12 @@ window.DungeonEventCombat = (() => {
       statMultipliers:{hp}}));
   }
 
+  function fragmentAllowed(route,n,meta,s){
+    if(!route||route.record.generation!==3||!DungeonEvents.eligible(route,n,s,route.engine.LOOT_LAYOUT))return false;
+    const {fx,unlock}=route.definition;
+    return meta.kind==='master'?!!(fx.senya||fx.ruins):!!fx.senya&&
+      (meta.kind==='giant'&&unlock>=eRank||meta.kind==='ancient'&&unlock>=dRank);
+  }
   function encounter(story,route,floor,event,layout=window.Mine?.LEGACY_LAYOUT ?? 4) {
     const meta=readMeta(event);
     if(Retune.special(meta?.kind)){
@@ -275,6 +291,15 @@ window.DungeonEventCombat = (() => {
       return Retune.encounter(route,floor,meta);
     }
     if(route?.fragment){
+      if(meta&&fragmentAllowed(route,floor,meta,story)){
+        const rank=Math.min(ssRank,route.rank),def={...route.definition,unlock:rank,id:Math.max(0,(rank-1)*4)};
+        const habitat={forms:[],viable:eventSpecies,level:Math.min(99,def.level+floor-1),favored:rank,hpScale:OriginalRoutesData.enemyHpScale[rank]||1};
+        const random=FragmentPoints.random(meta.seed^Math.imul(meta.wave||0,0x9e3779b9));
+        const enemies=meta.kind==='ancient'?ancient(def,habitat,story,meta,random):meta.kind==='giant'?giant(def,habitat,random):nestOrMaster(def,habitat,meta,story,random);
+        const result={kind:'wild',name:DungeonEvents.label(meta.kind)+(meta.wave?'　'+meta.set+'組目・'+meta.wave+'戦目':''),observationHidden:true,
+          dungeonId:route.sourceId,floorNumber:floor,enemies,seed:Math.floor(random()*4294967296),dungeonEvent:meta};
+        return validBattle(meta,result,layout,story)?result:null;
+      }
       if(meta?.kind!=='nest' || !DungeonEvents.eligible(route,floor,story,route.engine.LOOT_LAYOUT))return null;
       return route.engine.nestEncounter(floor,meta);
     }

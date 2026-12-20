@@ -128,6 +128,11 @@ window.BattleUI = (() => {
         art.classList.add('bf-creature');art.setAttribute('aria-hidden','true');fig.dataset.bfSide=side;
         const fx=node('span','bf-values');fig.append(shadow,art,fx);card.append(fig);row.append(card);
         const title=node('span','bf-unit-title'),name=node('strong','bf-name',formationName(battle,u));
+        if(u.nestPlus){
+          const plus=node('strong','nest-plus','＋'+u.nestPlus);
+          plus.style.cssText='color:#ffe789;flex:none;font-size:11px;white-space:nowrap';
+          title.append(plus);
+        }
         title.append(name);if(u.orbTrait){
           StarOrb.mark(title);
           const dust=node('i','orb-dust','✧ · ✦ · ✧');dust.setAttribute('aria-hidden','true');
@@ -819,7 +824,7 @@ window.BattleUI = (() => {
         const shown=new Set(growth?.rows.map(row=>row.name+'がLv.'+row.to+'に上がった。'));
         for(const r of Array.isArray(battle.reward)?battle.reward:[]){
           const text=r.text??r;
-          if(!shown.has(text))reward.append(node('p','',text));
+          if(!shown.has(text)){const row=node('p','',text);window.FragmentUI?.decorate(row,text);reward.append(row);}
         }
         if(reward.childNodes.length)panel.append(reward);
         if(battle.streak){streakResult();return;}

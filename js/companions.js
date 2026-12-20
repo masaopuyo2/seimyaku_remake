@@ -105,8 +105,8 @@
 
   // Only a successful recruitment opts into the new schools. Enemies,
   // gifts, eggs, starters and existing individuals retain their own rules.
-  function newRecruit(uid, id, lv=1) {
-    const mon = newMonster(uid,id,lv);
+  function newRecruit(uid,id,lv=1,plus=0) {
+    const mon = newMonster(uid,id,lv,plus);
     if (!mon) return null;
     mon.skills = BattleData.Signatures.startingSchools(id).map((id, i) => ({id, points:i===0 ? 3 : 0}));
     mon.sp = cumulativeSP(mon);

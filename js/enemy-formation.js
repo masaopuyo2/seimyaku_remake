@@ -68,7 +68,7 @@ window.EnemyFormation = (() => {
 
   // Symmetric species have equal inclusion probabilities. Accumulate expected
   // distinct draws in each class, branching on repeats rather than enumerating IDs.
-  const affinity=(id,element)=>element===SPECIES[id].element?2.25:1;
+  const affinity=(id,element)=>typeof element==='function'?element(id):element===SPECIES[id].element?2.25:1;
   const repeat=seen=>seen?.24:1;
   const add=(map,id,p)=>{if(p>0)map.set(id,(map.get(id)||0)+p)};
   function mix(branches){

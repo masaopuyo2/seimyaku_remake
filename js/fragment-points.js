@@ -1,7 +1,7 @@
 // All persisted point values are thousandths of one point.
 window.FragmentPoints = (() => {
   'use strict';
-  const unit=1000, maxPiece=52000, jitter=3000;
+  const unit=1000, maxPiece=80000, jitter=3000;
   const legacyBands=[[1,5],[6,10],[11,15],[16,20],[21,25],[26,30],[31,35],[36,40],[42,48]];
   const dropBands=[[1,7],[5,12],[10,20],[15,24],[20,28],[25,33],[30,38],[35,44],[42,49],[44,52]];
   const ceilings=[10,20,30,40,50,60,70,80,99];

@@ -174,7 +174,7 @@ window.RecipeDiscovery=(()=>{
     const x=r();
     if(x>=.95)return;
     if(x>=.70&&x<.85){
-      const type=pick(Fragments.TYPES,r);
+      const type=pick(Fragments.NORMAL,r);
       const piece=Fragments.gain(s,type.id,7);
       const reward={kind:'fragment',type:type.id,rank:7,count:1};
       if(!piece)Fragments.state(s).pending.push(reward);
@@ -198,11 +198,16 @@ window.RecipeDiscovery=(()=>{
     if(wave&&wave<3){b.recipeRounds=rounds;return '';}
     delete b.recipeRounds;
     if(hidden&&rounds[0].length)loot(s,b,r);
+    const boost=hidden?0:Fragments.effects(FragmentDungeon.forBattleId(s,b.dungeonId)).seiki||0;
+    if(boost&&rounds.some(group=>group.length)&&r()<.06*boost){
+      const rank=Math.max(...rounds.flat().map(i=>SPECIES[i].rank));
+      b.reward.push(Fragments.deliver(s,{kind:'item',id:rank<3?'recipeClueLow':rank<6?'recipeClueMid':'recipeClueHigh',count:1}));
+    }
     let count=0;
     for(const group of rounds){
       const ids=new Set(group);
       const list=pool(s,'battle',9,ids);
-      const won=[...ids].filter(i=>list.some(k=>book.get(k)[2]===i)&&r()<(hidden ? .20 : rates[SPECIES[i].rank]));
+      const won=[...ids].filter(i=>list.some(k=>book.get(k)[2]===i)&&r()<(hidden ? .20 : rates[SPECIES[i].rank]*(1+boost)));
       if(won.length){
         const id=pick(won,r);
         if(award(s,list.filter(k=>book.get(k)[2]===id),r))count++;

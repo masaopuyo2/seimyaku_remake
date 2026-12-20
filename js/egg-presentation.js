@@ -110,14 +110,14 @@ window.EggPresentation = (() => {
     }
     return [...rows.values()];
   };
-  const hatchKey=({type,species,skill,phase})=>[type,species,skill,phase].join(':');
+  const hatchKey=({type,species,skill,phase,denPlus})=>[type,species,skill,phase,denPlus].join(':');
   function resultRow(result,image,showcase=false) {
     const {type,species,skill,phase,count}=result;
     const row=element('li','ep-result');
     row.dataset.eggResult=type;
     const caption=phase==='waiting'?'受け取り待ち':'控えに加入';
     const text=element('div','ep-result-text');
-    text.append(element('strong','',speciesName(species)+(count>1?' ×'+count:'')));
+    text.append(element('strong','',speciesName(species)+(result.denPlus?' ＋'+result.denPlus+'（巣窟産）':'')+(count>1?' ×'+count:'')));
     if(skill)text.append(element('span','',skillName(skill)));
     if(showcase){
       // Egg admission uses Companions.newMonster without a level argument (Lv.1).
@@ -181,12 +181,12 @@ window.EggPresentation = (() => {
       body.append(element('p','ep-note','ダンジョンを歩くと、すべての卵がいっしょに育つ。'));
       const list=element('ul','ep-record-list');
       RUI.filterList(list,body,'.ep-egg-record','卵の名前で検索');
-      for(const row of group(walking,egg=>egg.type+':'+egg.steps).sort((a,b)=>Eggs.types[a.type].steps-a.steps-Eggs.types[b.type].steps+b.steps)){
+      for(const row of group(walking,egg=>egg.type+':'+egg.steps+':'+!!egg.denPlus).sort((a,b)=>Eggs.types[a.type].steps-a.steps-Eggs.types[b.type].steps+b.steps)){
         const def=Eggs.types[row.type], card=element('li','ep-egg-record'), text=element('div','ep-result-text');
         const progress=element('progress','ep-progress');
         progress.max=def.steps;progress.value=row.steps;
         progress.setAttribute('aria-label',def.name+'の孵化までの進み具合');
-        text.append(element('strong','',def.name+(row.count>1?' ×'+row.count:'')),
+        text.append(element('strong','',(row.denPlus?'巣窟産・':'')+def.name+(row.count>1?' ×'+row.count:'')),
           progress,element('small','','あと '+steps(def.steps-row.steps)));
         card.append(icon(row.type),text);list.append(card);
       }

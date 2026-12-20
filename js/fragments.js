@@ -25,13 +25,30 @@ window.Fragments = (() => {
   const TYPES = Object.freeze([
     {id:'spark',name:'煌めく',element:'dawn',theme:'sky',artId:9,label:'星灯'},
     {id:'forest',name:'森',element:'leaf',theme:'moss',artId:10,label:'樹林'},
-    {id:'tide',name:'水',element:'tide',theme:'water',artId:8,label:'水洞'},
+    {id:'tide',name:'水',element:'tide',theme:'water',artId:1,label:'水洞'},
     {id:'ember',name:'炎',element:'ember',theme:'ember',artId:13,label:'火床'},
     {id:'rock',name:'岩',element:'stone',theme:'quartz',artId:11,label:'岩窟'},
     {id:'mist',name:'霧',element:'shade',theme:'night',artId:12,label:'霧洞'},
     {id:'ruins',name:'遺跡',element:'dawn',theme:'quartz',artId:19,label:'遺跡'},
     {id:'storm',name:'雷',element:'volt',theme:'sky',artId:17,label:'雷廊'},
+    ...[
+      ['beast','獣','狐獣 煤猫 砂獣',14,'night','爪痕の洞'],
+      ['dragon','竜','角竜 硝鱗',2,'ember','竜鱗の谷'],
+      ['tundra','雪原','綿羊 雪毛',8,'water','白雪の原'],
+      ['sky','天空','雫鳥 音翼',5,'sky','浮雲の径'],
+      ['insect','蟲','殻虫 綴糸',4,'quartz','甲殻の巣'],
+      ['abyss','深海','潮獣 潮甲',15,'water','深海の淵'],
+      ['wildwood','樹海','芽球 灯茸 灯草',0,'moss','芽吹きの樹海'],
+      ['mineral','鉱石','層岩 走晶',7,'quartz','鉱晶の脈'],
+      ['darkness','暗闇','帆蝠 星眼',6,'night','夜眼の洞'],
+      ['phantom','幽玄','貝霊 流霊',3,'water','幽明の浜'],
+      ['sacred','神秘','天使族 炎霊族',16,'sky','天火の庭'],
+      ['infernal','魔界','星魔',18,'night','魔星の門'],
+    ].map(([id,name,list,artId,theme,label])=>({id,name,families:list.split(' '),artId,theme,label,element:'dawn'})),
+    ...[['mugen','無窮','果てなき螺旋回廊',9,'sky'],['senya','波乱','時忘れの戦野',13,'ember'],['seiki','系譜','始祖の聖域',10,'moss']]
+      .map(([id,name,label,artId,theme])=>({id,name,label,artId,theme,special:true,element:'dawn'}))
   ].map(Object.freeze));
+  const NORMAL=TYPES.slice(0,8), FAMILY=TYPES.slice(8,20), SPECIAL=TYPES.slice(20);
   const TUNING = Object.freeze([
     {id:'fragmentTuning1',name:'調律Ⅰ',unlock:2,cost:850,upOne:15,upTwo:3},
     {id:'fragmentTuning2',name:'調律Ⅱ',unlock:5,cost:2600,upOne:23,upTwo:7},
@@ -99,6 +116,106 @@ window.Fragments = (() => {
     });
   }
 
+  const gifts=s=>s?.arenaWins>=5 && s.frontStoryRead?.includes('c-tide') && s.frontStoryRead.includes('c-dragon');
+  const available=(s,id)=>NORMAL.includes(byType.get(id))||!!(FAMILY.includes(byType.get(id))?gifts(s):byType.get(id)?.special&&Retune.canRetune(s));
+  const descriptions={
+    spark:'光属性・宝箱が増える',forest:'葉属性・回復の泉が増える',tide:'水属性・卵が手に入りやすい',
+    ember:'火属性・獲得経験値が増える',rock:'岩属性・獲得金が増える',mist:'影属性・魔物の巣が増える',
+    storm:'雷属性・希少な魔物に出会いやすい',ruins:'全属性・マスターが訪れる',
+    mugen:'階数が倍になる',senya:'出来事が増え、古戦場や巨大な魔物に遭遇することもある',
+    seiki:'特殊配合で生まれる魔物、配合の発見と手がかりを優遇'
+  };
+  const desc=id=>descriptions[id]??('道中と巣の対象　'+byType.get(id).families.join('・'));
+  const count=(types,id)=>types.filter(t=>t===id).length;
+  function effects(r){
+    if(r?.generation!==3)return {};
+    const ids=r.types, fx={};
+    for(const t of ids)fx[t]=(fx[t]||0)+1;
+    fx.rare=(fx.storm||0)+Number(ids[0]===ids[1]&&!!byType.get(ids[0]).families);
+    return fx;
+  }
+  function paletteFor(chart){
+    const list=chart.ordered.map(row=>byType.get(row.type)),special=list.filter(t=>t.special);
+    if(special.length===1)return special[0];
+    return list[chart.ordered[0].points===chart.ordered[1].points?Math.floor(seeded(chart.seed)()*2):0];
+  }
+  window.R45FragmentArtKey=r=>{
+    if(r?.generation!==3)return null;
+    const t=paletteFor({ordered:r.materials,seed:r.seed});
+    return t.special?t.id:null;
+  };
+  function depth(types,p){
+    const base=p<120000?floorCounts[points.rank(p)]:10+Math.floor((p-120000)/10000);
+    return base*2**count(types,'mugen');
+  }
+  const summary=types=>[...new Set(types)].map(id=>desc(id)+(types[0]!==types[1]?'':byType.get(id).families?'・希少個体を優遇':id==='mugen'?'（計４倍）':'（重ねて強化）'));
+  const specialChildren=new Set(BattleData.RECIPES.map(row=>row[2]));
+  function affinity(types,mon){
+    const n=types.filter(id=>NORMAL.includes(byType.get(id))&&id!=='ruins'&&byType.get(id).element===mon.element).length;
+    return (1+1.25*n)*(specialChildren.has(mon.id)?1+2*count(types,'seiki'):1);
+  }
+  function permitted(types,rank,mon){
+    const families=types.flatMap(t=>byType.get(t).families||[]);
+    return families.length?families.includes(mon.family)&&mon.rank<=rank:!!points.weights(rank)[mon.rank];
+  }
+  function population(types,rank,boss,random){
+    const pool=wildlife.filter(m=>m.id!==boss&&permitted(types,rank,m));
+    const result=[];
+    const family=types.some(id=>byType.get(id).families);
+    const ranks=Object.keys(points.weights(rank)).map(Number).filter(r=>!family||r<=rank);
+    if(family&&!pool.some(m=>ranks.includes(m.rank)))ranks.push(Math.max(...pool.map(m=>m.rank)));
+    for(const r of ranks)for(const size of [1,2,3]){
+      const rows=pool.filter(m=>m.rank===r&&m.size===size);
+      const limit=size===1?6:3;
+      for(let n=0;n<limit&&rows.length;n++){
+        const weights=rows.map(m=>affinity(types,m));
+        let roll=random()*weights.reduce((a,b)=>a+b,0);
+        const index=weights.findIndex(w=>(roll-=w)<0);
+        result.push(rows.splice(index,1)[0].id);
+      }
+    }
+    return result;
+  }
+  const bandIndex=(p,values)=>values.filter(k=>p>=k*1000).length;
+  const richBands=[[44,52],[46,55],[48,60],[50,65],[55,70],[60,75],[65,80]];
+  function qualityBand(profile,upper){
+    const p=profile.fragmentPoints;
+    if(p>=100000)return richBands[bandIndex(p,[110,120,140,160,180,200])];
+    return points.dropBand(dropGrade(profile),upper);
+  }
+  function dropType(theme,random=Math.random,story=null,p=0,legacy=false){
+    if(story){
+      const special=Retune.canRetune(story)?[0,2,4,6,8,10,12,16,20][bandIndex(p,[50,80,100,110,130,150,170,190])]:0;
+      const roll=random()*100;
+      if(roll<special)return pick(SPECIAL,random).id;
+      if(roll<50&&gifts(story))return pick(FAMILY,random).id;
+    }
+    const favored=NORMAL.filter(type=>type.theme===theme);
+    if(favored.length&&random()<(legacy?.72:.30))return pick(favored,random).id;
+    return pick(NORMAL,random).id;
+  }
+  function settleBoss(s,route,b,random=()=>BattleCore.randomDraw(b)){
+    if(!route?.fragment||b.kind!=='boss'||b.outcome!=='win'||b.dungeonEvent||b.shadowChart||b.fragmentPaid||
+      b.dungeonId!==route.sourceId||b.floorNumber!==route.record.floors||b.enemies[0]?.species!==route.record.boss)return [];
+    b.fragmentPaid=true;
+    if(random()>=.10)return [];
+    const profile={...route.definition,fragmentPoints:route.power};
+    const type=dropType(profile.theme,random,s,route.power),[a,z]=qualityBand(profile,false);
+    const reward={kind:'fragment',type,rank:rewardRank(profile),count:1,points:a*1000+Math.floor(random()*((z-a)*1000+1))};
+    return [deliver(s,reward)];
+  }
+  const nestTable=[[0,0,0],[10,1,5],[20,3,8],[30,5,10],[40,8,15],[50,10,20],[60,15,25],[75,20,30]];
+  function nestPlus(p,kind,random){
+    if(kind==='nest'){
+      const [rate,a,b]=nestTable[bandIndex(p,[80,100,110,130,150,170,190])];
+      return rate&&random()*100<rate?a+Math.floor(random()*(b-a+1)):0;
+    }
+    const k=Retune.tier(p);
+    if(k<0)return 0;
+    const [a,b]=(kind==='den'?[[5,10],[8,15],[10,20],[15,25],[20,30],[25,40]]:[[3,8],[5,10],[8,15],[10,20],[15,25],[20,30]])[k];
+    return a+Math.floor(random()*(b-a+1));
+  }
+
   function readKey(value) {
     const match=typeof value==='string' && /^([a-z]+):([0-8])$/.exec(value);
     if(!match || !byType.has(match[1]))return null;
@@ -112,6 +229,7 @@ window.Fragments = (() => {
 
   function gain(story,type,rank,count=1,options={}) {
     if(!unlocked(story) || !byType.has(type) || !rankOk(rank) || !range(count,1))return false;
+    if(!available(story,type)&&!(options.gift&&type==='dragon'&&story.arenaWins>=5&&story.frontStoryRead?.includes('c-tide')))return false;
     const data=state(story);
     if(!range(data.nextPieceId+count,2))return false;
     const first=data.pieces.length;
@@ -133,12 +251,6 @@ window.Fragments = (() => {
     return Math.min(MAX_RANK,Math.max(0,rank));
   }
   const dropGrade=profile=>profile.fragmentPoints>=100000 ? 9 : rewardRank(profile);
-
-  function dropType(theme,random=Math.random) {
-    const favored=TYPES.filter(type=>type.theme===theme);
-    if(favored.length && random()<.72)return pick(favored,random).id;
-    return pick(TYPES,random).id;
-  }
 
   function seeded(seed) {
     let state=seed>>>0;
@@ -209,11 +321,11 @@ window.Fragments = (() => {
     return {kind:'item',id:pick(items,random),count:1};
   }
 
-  function drawReward(rank,theme,total,random) {
+  function drawReward(rank,theme,total,random,water) {
     const position=Math.max(0,Math.min(8,(points.display(total)-5)/10));
     const lower=Math.floor(position), next=Math.min(8,lower+1);
     const interpolate=table=>table[lower]+(table[next]-table[lower])*(position-lower);
-    const egg=interpolate(eggRates), rare=interpolate(rareRates);
+    const egg=interpolate(eggRates)+5*water, rare=interpolate(rareRates);
     const roll=random();
     if(roll<egg/100){
       return {kind:'egg',result:Eggs.roll(Eggs.drawType(rank,random),random)};
@@ -222,9 +334,9 @@ window.Fragments = (() => {
     return commonReward(rank,random);
   }
 
-  function chartRewards(rank,theme,total,random) {
+  function chartRewards(rank,theme,total,random,water) {
     const grade=Math.min(rank,MAX_RANK);
-    const main=drawReward(grade,theme,total,random);
+    const main=drawReward(grade,theme,total,random,water);
     let other;
     if(rank===9){
       const roll=random();
@@ -233,7 +345,7 @@ window.Fragments = (() => {
         roll<.68 ? {kind:'egg',result:Eggs.roll(Eggs.drawType(8,random),random)} :
         roll<.84 ? {kind:'item',id:'recipeClueHigh',count:1} :
         {kind:'item',id:pick(['royalMeat','groupElixir','panacea','mirror'],random),count:2};
-    }else other=drawReward(grade,theme,total,random);
+    }else other=drawReward(grade,theme,total,random,water);
     return [main,other].map(reward=>{
       if(reward.kind!=='fragment')return reward;
       const [min,max]=rank===9 ? [48,52] : points.dropBand(grade,true);
@@ -247,26 +359,34 @@ window.Fragments = (() => {
     // type order and seed so swapping their positions has no effect.
     const order=chart?.ordered ?? [...parts].sort((a,b)=>b.rank-a.rank ||
       TYPES.indexOf(byType.get(a.type))-TYPES.indexOf(byType.get(b.type)));
-    const palette=byType.get((tutorial ? order.find(row=>row.type==='forest') :
+    const palette=chart ? paletteFor(chart) : byType.get((tutorial ? order.find(row=>row.type==='forest') :
       (chart ? order[0].points===order[1].points : order[0].rank===order[1].rank) ?
         order[Math.floor(random()*2)] : order[0]).type);
     const elements=[...new Set(order.map(row=>byType.get(row.type).element))];
     // The tutorial keeps its original residents and egg while new charts use
     // the expanded species and hatching tables.
-    const {pool,boss}=tutorial ? {pool:[173,681,154,144,238,201,81,675,588],boss:182} :
+    let {pool,boss}=tutorial ? {pool:[173,681,154,144,238,201,81,675,588],boss:182} :
       habitat(rank,elements,random);
     const types=order.map(row=>row.type);
     const sources=order.map(row=>row.rank);
-    const name=tutorial ? 'きらめきの森' : FragmentNames.choose(types,seed,id);
+    const escorts=pool;
+    if(chart){
+      pool=population(types,rank,boss,random);
+      if(!pool.length&&rank<9){
+        const other=candidates.find(m=>m.rank===rank&&m.id!==boss&&!permitted(types,rank,m)&&!escorts.includes(m.id));
+        if(other){boss=other.id;pool=population(types,rank,boss,random)}
+      }
+    }
+    const name=tutorial ? 'きらめきの森' : palette.special?palette.label:types.some(t=>byType.get(t).families)?(types[0]===types[1]?palette.label:byType.get(types.find(t=>t!==palette.id)).name+'の'+palette.label):FragmentNames.choose(types,seed,id);
     const rewards=tutorial ?
       [{kind:'fragment',type:'forest',rank:2,count:2},
         {kind:'egg',result:{type:'monster',species:299,skill:'hatchShade'}}] :
-      chartRewards(rank,palette.theme,chart.points,random);
+      chartRewards(rank,palette.theme,chart.points,random,count(types,"tide"));
     return {
       id,name,types,sources,baseRank:baseRank(...sources),rank,tuning:tuningId,
       theme:palette.theme,element:palette.element,artId:palette.artId,seed,
-      floors:tutorial?3:floorCounts[rank],level:chart?Math.floor(points.strength(chart.points).level):levels[rank],pool:pool.filter(id=>id!==boss),
-      ...(chart ? {generation:2,points:chart.points,materials:order.map(row=>({...row})),bonus:chart.bonus,spread:chart.spread} : {}),
+      floors:tutorial?3:depth(types,chart.points),level:chart?Math.floor(points.strength(chart.points).level):levels[rank],pool:pool.filter(id=>id!==boss),
+      ...(chart ? {generation:3,escorts,points:chart.points,materials:order.map(row=>({...row})),bonus:chart.bonus,spread:chart.spread} : {}),
       boss,rewards,claimed:false,tutorial
     };
   }
@@ -289,7 +409,7 @@ window.Fragments = (() => {
     const first=data.pieces.find(row=>row.id===firstId), second=data.pieces.find(row=>row.id===secondId);
     if(!first || !second || first===second || !range(data.nextId+1,2,Number.MAX_SAFE_INTEGER-1000) ||
       (tuningId!==null && (!byTuning.has(tuningId) || !(story.bag[tuningId]>0))))return null;
-    if(![first,second].every(row=>points.validPiece(row) && byType.has(row.type) && row.id<data.nextPieceId))return null;
+    if(![first,second].every(row=>available(story,row.type) && points.validPiece(row) && byType.has(row.type) && row.id<data.nextPieceId))return null;
     const id='fragment-'+data.nextId;
     if(find(story,id))return null;
     const chart=points.combine(first,second,tuningId);
@@ -305,7 +425,7 @@ window.Fragments = (() => {
   }
 
   function rewardName(reward) {
-    if(reward.kind==='egg')return Eggs.types[reward.result.type].name;
+    if(reward.kind==='egg')return (reward.result.denPlus?'巣窟産・':'')+Eggs.types[reward.result.type].name;
     const count=reward.count>1?' ×'+reward.count:'';
     if(reward.kind==='fragment')return byType.get(reward.type).name+'の断片（'+
       (reward.points===undefined ? RANKS[reward.rank]+'級' : points.display(reward.points)+' pt')+'）'+count;
@@ -401,17 +521,17 @@ window.Fragments = (() => {
   function validRecord(record,nextId) {
     if(!record || typeof record!=='object' || Array.isArray(record))return false;
     const {id,name,types,sources,baseRank,rank,tuning,seed,theme,element,artId,floors,level,pool,boss,rewards,claimed,tutorial}=record;
-    const modern=record.generation===2;
+    const freshChart=record.generation===3,modern=freshChart||record.generation===2;
     const numbered=typeof id==='string' && /^fragment-([1-9][0-9]*)$/.exec(id);
     if(typeof tutorial!=='boolean' || (tutorial?id!==TUTORIAL_ID:!numbered || !range(Number(numbered[1]),1,nextId-1)))return false;
     if(typeof name!=='string' || !name || name.length>64 ||
-      !Array.isArray(types) || types.length!==2 || !types.every(type=>byType.has(type)) ||
+      !Array.isArray(types) || types.length!==2 || !types.every(type=>byType.has(type)&&(freshChart||NORMAL.includes(byType.get(type)))) ||
       !Array.isArray(sources) || sources.length!==2 || !sources.every(rankOk) ||
       baseRank!==Math.max(...sources) || !range(rank,0,modern?9:MAX_RANK) ||
       (!modern && (record.generation!==undefined || rank<baseRank || rank>baseRank+2)) ||
       (tuning!==null && !byTuning.has(tuning)) ||
-      !range(seed,0,UINT-1) || !range(floors,2,24) || !range(level,1,99) ||
-      !types.some(id=>{const type=byType.get(id);return theme===type.theme && element===type.element && artId===type.artId;}) ||
+      !range(seed,0,UINT-1) || !range(floors,2,freshChart?68:24) || !range(level,1,99) ||
+      !types.some(id=>{const type=byType.get(id);return theme===type.theme && element===type.element && (artId===type.artId||!freshChart&&id==='tide'&&artId===8);}) ||
       typeof claimed!=='boolean' || !Array.isArray(rewards) || rewards.length!==2 || !rewards.every(validReward) ||
       !Array.isArray(pool) || !range(pool.length,1,modern?36:12) || new Set(pool).size!==pool.length || pool.includes(boss))return false;
     if(modern){
@@ -420,11 +540,17 @@ window.Fragments = (() => {
         !pieces.every((row,i)=>points.validPiece(row) && row.type===types[i] && row.rank===sources[i]))return false;
       const expected=points.combine(pieces[0],pieces[1],tuning);
       const weights=points.weights(rank);
+      if(freshChart){
+        if(!Array.isArray(record.escorts)||!range(record.escorts.length,1,36)||
+           new Set(record.escorts).size!==record.escorts.length||
+           record.escorts.some(id=>id===boss||!wildEligible(SPECIES[id])||!weights[SPECIES[id].rank]))return false;
+      }
       return expected.points===record.points && expected.rank===rank && expected.seed===seed &&
         expected.bonus===record.bonus && expected.spread===record.spread &&
-        floors===floorCounts[rank] && level===Math.floor(points.strength(record.points).level) &&
-        (rank===9 ? starBosses.includes(boss) && pool.some(id=>SPECIES[id]?.rank===8) : playable(boss,rank,rank)) &&
-        pool.every(id=>wildEligible(SPECIES[id]) && weights[SPECIES[id].rank]>0);
+        (!freshChart||paletteFor(expected).artId===artId&&expected.ordered.every((row,i)=>row===pieces[i])) &&
+        floors===(freshChart?depth(types,record.points):floorCounts[rank]) && level===Math.floor(points.strength(record.points).level) &&
+        (rank===9 ? starBosses.includes(boss) && (freshChart||pool.some(id=>SPECIES[id]?.rank===8)) : playable(boss,rank,rank)) &&
+        pool.every(id=>wildEligible(SPECIES[id]) && (freshChart?permitted(types,rank,SPECIES[id]):weights[SPECIES[id].rank]>0));
     }
     if(!pool.every(id=>playable(id,Math.max(0,rank-1),rank)) || !playable(boss,rank,rank))return false;
     return !tutorial || (rank===2 && baseRank===2 && seed===0x2257e022 && floors===3 && boss===182 &&
@@ -448,7 +574,7 @@ window.Fragments = (() => {
     }else if(!range(data.nextPieceId,1) || !Array.isArray(data.pieces) ||
       !data.pieces.every(row=>points.validPiece(row) && byType.has(row.type) && row.id<data.nextPieceId) ||
       new Set(data.pieces.map(row=>row.id)).size!==data.pieces.length ||
-      data.routes.some(row=>row.generation===2 && row.materials.some(material=>material.id>=data.nextPieceId)))return null;
+      data.routes.some(row=>[2,3].includes(row.generation) && row.materials.some(material=>material.id>=data.nextPieceId)))return null;
     if(!unlocked(rawStory)){
       if((legacy ? stacks.length : data.pieces.length) || data.routes.length)return null;
       // Only single master prizes can wait here between G clear and E clear.
@@ -489,7 +615,7 @@ window.Fragments = (() => {
     return {fragments};
   }
 
-  return Object.freeze({TYPES,TUNING,TUTORIAL_ID,eggRates:Object.freeze(eggRates),rareRates:Object.freeze(rareRates),
+  return Object.freeze({TYPES,NORMAL,FAMILY,SPECIAL,available,desc,summary,depth,effects,affinity,qualityBand,settleBoss,nestPlus,TUNING,TUTORIAL_ID,eggRates:Object.freeze(eggRates),rareRates:Object.freeze(rareRates),
     unlocked,state,find,tutorialDone,stock,gain,key,rewardRank,dropGrade,dropType,
     eligibleSpecies,wildEligible,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,deliver,claim,collect,restore,normalizeChart,
     chartIndex,chartNumber,displayName,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});

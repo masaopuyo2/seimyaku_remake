@@ -68,6 +68,24 @@ window.DungeonEvents = (() => {
       // Same eligible floors and event budget. Only the 12.5:10 pair is available.
       if(policy!==(route.observation?EXTENDED_POLICY:CURRENT_POLICY))return 'none';
       const spot=random();
+      if(route.record?.generation===3){
+        const f=route.definition.fx;
+        const draw=rows=>{
+          let v=random()*rows.reduce((a,[,w])=>a+w,0);
+          return rows.find(([,w])=>(v-=w)<0)?.[0]??rows[0][0];
+        };
+        const base=[['nest',5+5*(f.mist||0)],['spring',4+4*(f.forest||0)],['master',3*(f.ruins||0)]];
+        if(spot<rate)return draw(base);
+        const extra=Retune.extraKind(route.power,spot-rate);
+        if(extra!=='none')return extra;
+        if(f.senya&&random()<.2*f.senya){
+          const w=f.senya===2?8:3;
+          return draw([...base,['master',3],['ancient',routeRank(route)>=rankOf('D')?w:0],['giant',routeRank(route)>=rankOf('E')?w:0]]);
+        }
+        const add=[['nest',.04*(f.mist||0)],['spring',.04*(f.forest||0)],['master',.04*(f.ruins||0)]];
+        if(Retune.high(route.power))add.push(['den',.035*(f.mist||0)],['elite',.035*(f.ruins||0)]);
+        return random()<add.reduce((a,[,w])=>a+w,0)?draw(add):'none';
+      }
       if(spot>=rate)return route.fragment?Retune.extraKind(route.power,spot-rate):'none';
       return random()<5/9?'nest':'spring';
     }
@@ -245,9 +263,9 @@ window.DungeonEvents = (() => {
     if (!kind || kind==='none') return floor;
     const random=rng(['exploration-event-site',route.id,eventKey(run,route),floor.floorNumber]);
     if (kind==='treasure' || kind==='ancient') return specialFloor(floor,kind,random);
-    const useFallback=run.eventPolicy===EXTENDED_POLICY || (!route.fragment && policies.includes(run.eventPolicy) && floor.floorNumber%2===0);
+    const useFallback=route.record?.generation===3||run.eventPolicy===EXTENDED_POLICY || (!route.fragment && policies.includes(run.eventPolicy) && floor.floorNumber%2===0);
     let event=kind==='lucky'?{kind}:prepareSite(floor,kind,random,layout,useFallback,route.fragment);
-    if(!event&&Retune.special(kind)){
+    if(!event&&(Retune.special(kind)||route.record?.generation===3)){
       // A compact chart can lack a clear 5x5. Place a stationary actor on existing ground only.
       for(const room of floor.rooms){
         const loot=FieldLoot.contents(room),points=[...protectedTiles(floor,room),...loot.ground,...loot.chests,floor.spawn];

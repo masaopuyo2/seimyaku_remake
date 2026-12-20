@@ -48,13 +48,13 @@ window.FragmentDungeon = (() => {
 
   function isWildSpecies(record,id) {
     const species=SPECIES[id];
-    return (record.generation===2?Fragments.wildEligible(species):Fragments.eligibleSpecies(species)) &&
+    return (record.generation>=2?Fragments.wildEligible(species):Fragments.eligibleSpecies(species)) &&
       record.pool.includes(id);
   }
 
   function guardianPool(record,pool) {
     const residents=pool.filter(species=>species!==record.boss);
-    if(record.generation===2)return residents;
+    if(record.generation>=2)return residents;
     const options={anchors:[record.boss]};
     if(EnemyFormation.build(residents,()=>0,options).length>1)return residents;
 
@@ -94,17 +94,31 @@ window.FragmentDungeon = (() => {
     const name=Fragments.displayName(record);
     const [environment,fallbackArtId]=scenery[record.theme] ?? scenery[record.element] ?? scenery.moss;
     const artId=record.artId ?? fallbackArtId;
-    const art='route-'+String(artId).padStart(2,'0');
-    const modern=record.generation===2;
+    // Resolve only the visual variant. Never change record.artId or definition.id.
+    const selected=window.R45FragmentArtKey?.(record);
+    const fragmentArt=["mugen","senya","seiki"].includes(selected)?selected:null;
+    const art=fragmentArt?'r45-'+fragmentArt:'route-'+String(artId).padStart(2,'0');
+    const modern=record.generation>=2;
     const pointValue=effective,scaled=modern||effective!==Retune.base(record);
     const strength=legacy?FragmentPoints.strength(pointValue):Retune.strength(pointValue);
     const level=scaled?Math.floor(strength.level):record.level;
     const points=pointValue/FragmentPoints.unit;
     const minimum=record.tutorial ? 0 : guardianMinimum(pointValue);
     const rankWeights=modern ? FragmentPoints.weights(record.rank) : null;
-    const definition={
+    const fx=Fragments.effects(record);
+    const bias=record.generation===3?id=>Fragments.affinity(record.types,SPECIES[id]):record.element;
+    if(record.generation===3)for(const id of record.pool){
+      const k=SPECIES[id].rank;
+      rankWeights[k]??=5;
+      if(fx.rare&&record.rank<7){
+        if(k>record.rank)rankWeights[k]=5+5*fx.rare;
+        if(k===record.rank&&record.types.some(id=>Fragments.FAMILY.some(t=>t.id===id)))rankWeights[k]=70+25*fx.rare;
+      }
+    }
+    const definition={fx,
       id:artId,routeId:id,key:id,name,theme:record.theme,element:record.element,
       fragmentRank:record.rank,fragmentTutorial:record.tutorial,
+      ...(fragmentArt?{fragmentArt}:{}),
       ...(scaled?{fragmentPoints:pointValue}:{}),
       level,levelSpan:record.floors-1,boss:record.boss,floors:record.floors,
       unlock:record.rank,deep:record.rank>=RANKS.indexOf('B')
@@ -114,11 +128,11 @@ window.FragmentDungeon = (() => {
     // continue to use the original residents and eligibility rules.
     const rare=record.rank>=7 ? pool.filter(id=>SPECIES[id].rank===8) : [];
     const common=rare.length ? pool.filter(id=>SPECIES[id].rank<8) : pool;
-    const rareChance=record.rank===9 ? .20 : record.rank===8 ?
-      .10+.05*Math.min(1,Math.max(0,(Retune.base(record)/1000-81)/18)) : .05;
-    const rareWeight=id=>!modern||record.rank===9?1:EnemyFormation.affinity(id,record.element);
+    const rareChance=(fx.rare||0)*.05+(record.rank===9 ? .20 : record.rank===8 ?
+      .10+.05*Math.min(1,Math.max(0,(Retune.base(record)/1000-81)/18)) : .05);
+    const rareWeight=id=>!modern||record.rank===9&&record.generation!==3?1:EnemyFormation.affinity(id,bias);
     function pickRare(random) {
-      if(!modern || record.rank===9)return rare[Math.floor(random()*rare.length)];
+      if(!modern || record.rank===9&&record.generation!==3)return rare[Math.floor(random()*rare.length)];
       const weight=rareWeight;
       let roll=random()*rare.reduce((total,id)=>total+weight(id),0);
       return rare.find(id=>(roll-=weight(id))<0) ?? rare.at(-1);
@@ -131,7 +145,7 @@ window.FragmentDungeon = (() => {
       }
       return pool.filter(id=>ids.has(id));
     }
-    const escortPool=guardianPool(record,pool);
+    const escortPool=record.generation===3?record.escorts:guardianPool(record,pool);
     const guardianEscort=species=>escortPool.includes(species);
     const cleared=story=>Boolean(Fragments.find(story,id)?.claimed);
     const unlocked=story=>(story?.arenaWins ?? 0)>=3 && Boolean(Fragments.find(story,id));
@@ -161,7 +175,10 @@ window.FragmentDungeon = (() => {
       const run=context?.run,events=window.DungeonEvents;
       if(!run || !events || (run.eventPolicy===undefined && (number!==1 || context.resume)))return floor;
       events.enterFloor(run,route,number,context.story,{layout,resume:context.resume});
-      return events.apply(floor,run,route,layout);
+      const decorated=events.apply(floor,run,route,layout);
+      if(decorated!==floor&&decorated.event?.kind==='ancient')
+        FieldLoot.decorate(decorated,lootSeed,definition,layout,{upper:true,variant:'ancient'});
+      return decorated;
     }
 
     function prepareArt(onReady) {
@@ -186,7 +203,7 @@ window.FragmentDungeon = (() => {
         expeditionSeed=SessionRandom.fresh();
       }
       const seed=record.seed;
-      const run={version:1,dungeonId:id,seed,fragmentPower:effective,expeditionSeed,rng:seedState(id+'/encounters',expeditionSeed),
+      const run={version:1,loot45:true,dungeonId:id,seed,fragmentPower:effective,expeditionSeed,rng:seedState(id+'/encounters',expeditionSeed),
         steps:0,fights:0,lastStep:null,
         returnWorld:game.snapshot()};
       heal(story);
@@ -212,7 +229,7 @@ window.FragmentDungeon = (() => {
 
     function frequencies(run,game){
       if(game.floorNumber===record.floors)return new Map();
-      const options={rankWeights,element:modern?record.element:null};
+      const options={rankWeights,element:modern?bias:null};
       if(!rare.length)return EnemyFormation.chances(pool,options);
       const chance=common.length?rareChance:1;
       const sum=rare.reduce((n,id)=>n+rareWeight(id),0);
@@ -227,9 +244,9 @@ window.FragmentDungeon = (() => {
         // Some imported charts have no alternative residents. Keep one valid
         // encounter rather than silently failing or introducing a new species.
         const anchors=(!common.length || random()<rareChance) ? [pickRare(random)] : [];
-        formation=EnemyFormation.build(common,random,{anchors,rankWeights,element:modern?record.element:null});
+        formation=EnemyFormation.build(common,random,{anchors,rankWeights,element:modern?bias:null});
       }else{
-        formation=EnemyFormation.build(pool,random,modern?{rankWeights,element:record.element}:undefined);
+        formation=EnemyFormation.build(pool,random,modern?{rankWeights,element:bias}:undefined);
       }
       const enemies=formation.map(species=>({species,lv,scale}));
       if(!enemies.length)return null;
@@ -297,7 +314,7 @@ window.FragmentDungeon = (() => {
     });
     const route=Object.freeze({
       id,sourceId:numericId,fragment:true,power:legacy?null:effective,record,rank:record.rank,definition,engine,canEnter,
-      name,description:'二つの断片を調律して開いた星路。最奥にヌシが待つ。',
+      name,description:record.generation===3?Fragments.summary(record.types).join('。')+'。最奥にヌシが待つ。':'二つの断片を調律して開いた星路。最奥にヌシが待つ。',
       hint:'最奥　星路のヌシ',introArt:art,backgroundId:art,wildMusic:'blade-and-whistle',
       wildEncounter:'野生の魔物',unlocked,cleared,unlockHint:'E級格闘場で優勝して解放。'
     });

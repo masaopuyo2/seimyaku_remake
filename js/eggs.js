@@ -50,11 +50,12 @@ window.Eggs = (() => {
   }
   function validResult(row) {
     if(!row || !hasType(row.type) || !membership[row.type].has(row.species) || typeof row.skill!=='string')return false;
+    if(row.denPlus!==undefined&&(!['chaos','mystic'].includes(row.type)||!Number.isInteger(row.denPlus)||row.denPlus<3||row.denPlus>30))return false;
     const tier=SKILLS[row.skill]?.eggTier;
     return Number.isSafeInteger(tier) && types[row.type].tiers[tier]>0 &&
       BattleData.EGG_SKILLS?.[tier]?.includes(row.skill)===true;
   }
-  const resultFields=({type,species,skill})=>({type,species,skill});
+  const resultFields=({type,species,skill,denPlus})=>({type,species,skill,...(denPlus?{denPlus}:{})});
 
   function roll(type,random=Math.random) {
     if(!hasType(type) || !pools[type].length)return null;
@@ -85,7 +86,7 @@ window.Eggs = (() => {
   }
   function admit(story,result) {
     if(!freeSpace(story))return false;
-    const mon=Companions.newMonster(story.nextUid,result.species);
+    const mon=Companions.newMonster(story.nextUid,result.species,1,result.denPlus||0);
     if(!mon)return false;
     mon.origin='egg';
     // Keep the species' native tree first. A full set moves the last school
