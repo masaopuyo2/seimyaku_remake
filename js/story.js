@@ -552,11 +552,16 @@ window.CampaignStory = (() => {
     gateGuard: '門衛ミラ', throneMira: '門衛ミラ', lord: '城主リーヴェ', nagi: '飼育係ナギ',
     harborKeeper: '灯台守', resident: '広場の住人', sailor: '船乗り', child: '広場の子ども',
     shop: '道具屋', armory: '武器屋', ranch: '預かり所の係員', synthesis: '工房の職人',
-    scribe: '書記官トア', guard: '城の衛兵',
+    scribe: '書記官トア', guard: '城の衛兵', librarian: '王立図書館の司書',
   };
   const line = (actor, text, speaker = actors[actor]) => ({ actor, speaker, text });
   const note = (speaker, text) => ({ actor: null, speaker, text });
   const scenes = {
+    librarian: [line('librarian', state => state.library?.vaultOpened
+      ? 'あら……あの天球儀が動いたのですか？　先代の司書から話には聞いていましたが、まさか本当に……'
+      : state.library?.readIds.length
+        ? '気になる本は何度でもお読みください。旅を続けるうちに、今は難しい本も読めるようになりますよ。'
+        : '初めてでしたら、南側の灯りのついた棚からどうぞ。')],
     opening: [
       note('灯台街ルノ', arrivalText),
       line('gateGuard', state=>state.mira?.stage==='intro'?'星灯城は初めてかい？　ちょうど私も戻るところだよ。城主のところまで一緒に行こう！':'冒険者なら、丘の星灯城へ。城主が星脈を調べる者を探しているよ。私は城門で待ってるからね。'),
@@ -729,7 +734,7 @@ window.CampaignStory = (() => {
       case 'harborKeeper': return begin(state, 'harborKeeper');
       case 'resident': case 'child': case 'sailor': case 'townSign': case 'harborSign':
       case 'castleSign': case 'shop': case 'armory': case 'ranch': case 'synthesis': case 'arena': case 'arenaSign':
-      case 'record': case 'guard': return begin(state, id);
+      case 'librarian': case 'record': case 'guard': return begin(state, id);
       default: return null;
     }
   }
@@ -788,7 +793,7 @@ window.CampaignStory = (() => {
   const objective=state=>objectiveStep(state).text;
   const compass={up:'北',right:'東',down:'南',left:'西'};
   function guidance(state, floor, room, step=objectiveStep(state)) {
-    if(room.key==='library')return '本棚の正面で「読む」・南口から正面広間へ';
+    if(room.key==='library')return '本棚の正面で「読む」・東口は正面広間';
     if(room.key==='vault')return '南口から王立図書館へ';
     if(room.key==='tavern')return '南の扉から波止場へ';
     if (!step.room || state.dialogue) return '';

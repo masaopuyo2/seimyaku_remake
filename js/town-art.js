@@ -85,13 +85,14 @@ window.TownArt = (() => {
       const n=hash(tx*5+j,ty,12);
       rect(c,'#80475b',x+2+(n%7),y+j,2+(n>>>9)%5);
     }
-    const tile=(dx,dy)=>room.tiles[ty+dy]?.[tx+dx];
+    const tile=(dx,dy)=>dx && tx===room.passageEdge && (tx+dx<0||tx+dx>=room.w)
+      ? 'r' : room.tiles[ty+dy]?.[tx+dx];
     for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
       if(tile(dx,dy)==='r'||tile(dx,dy)==='+')continue;
       if(dx){const sx=x+(dx>0?13:0);rect(c,'#593c4f',sx,y,3,16);rect(c,gold,sx+1,y,1,16);for(let j=2;j<16;j+=4)rect(c,'#f0c882',sx+1,y+j,1,2);}
       else{const sy=y+(dy>0?13:0);rect(c,'#593c4f',x,sy,16,3);rect(c,gold,x,sy+1,16);}
     }
-    if((tx===9 && ty%2===1)||(ty===6&&tx%3===0)){
+    if((tx===9 && ty%2===1)||(ty===6&&tx%3===0&&tx!==room.passageEdge)){
       const cx=x+8,cy=y+8;
       for(const [ax,ay,bx,by] of [[0,-5,4,0],[4,0,0,5],[0,5,-4,0],[-4,0,0,-5]])line(c,'#a26771',cx+ax,cy+ay,cx+bx,cy+by);
       star(c,cx,cy,2,'#cc9c82');

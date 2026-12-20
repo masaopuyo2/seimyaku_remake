@@ -86,3 +86,6 @@
 #modal .libraryText h3:first-child{margin-top:0}
 .libraryNote{line-height:1.9;padding:14px 0}
 .unbinding{animation:darkenLibrary 1.4s both}
+#storyLeadText[data-other]{display:grid;min-width:0}
+#storyLeadText[data-other]>span,#storyLeadText[data-other]::after{grid-area:1/1}
+#storyLeadText[data-other]::after{content:attr(data-other);visibility:hidden;pointer-events:none}

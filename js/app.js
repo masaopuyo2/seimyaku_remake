@@ -404,16 +404,9 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(!ok && modal.open && story===owner)failed();
       return ok;
     }
-    if(event.id==='libraryDoor' && room==='hall'){libraryMove('library');return true;}
     if(!L.inside(game.room))return false;
     if(event.id==='libraryOut'){
-      if(room==='vault')libraryMove('library',9,4,'down');
-      else libraryMove('hall',5,11,'down');
-      return true;
-    }
-    if(event.id==='librarian'){
-      note('王立図書館の司書',owner.library.vaultOpened?'あら……あの天球儀が動いたのですか？　先代の司書から話には聞いていましたが、まさか本当に……':
-        owner.library.readIds.length?'気になる本は何度でもお読みください。旅を続けるうちに、今は難しい本も読めるようになりますよ。':'初めてでしたら、手前の灯りのついた棚からどうぞ。');
+      libraryMove('library',9,4,'down');
       return true;
     }
     if(event.id==='celestial'){
@@ -869,16 +862,28 @@ function libraryMove(key,x=9,y=11,dir='up'){
       atFinalFloor(game,route)?'最奥の守護獣に近づこう':canDescend?'「降りる」で次のフロアへ':'下り階段を探して、次のフロアへ';
     const lead=town && !CampaignStory.objective(story)?FrontStory.next(story):null;
     const direction=town ? Story.guidance(story,game.floor,r,objective) : '';
-    const leadText=[direction,lead ? eventContact(lead)+'に話す' : ''].filter(Boolean).join(' ／ ');
+    const leadText=[town&&r.key==='hall'?'← 王立図書館':'',direction,lead ? eventContact(lead)+'に話す' : ''].filter(Boolean).join(' ／ ');
     el('storyLead').hidden=!leadText;
-    el('storyLeadText').textContent=leadText;
+    const hint=el('storyLeadText');
+    if(town && (r.key==='hall'||r.key==='library')){
+      // Size the HUD for the longer of both labels before crossing, even on narrow screens.
+      const other=game.floor.rooms[game.floor.byKey[r.key==='hall'?'library':'hall']];
+      const alternate=[other.key==='hall'?'← 王立図書館':'',Story.guidance(story,game.floor,other,objective),lead?eventContact(lead)+'に話す':''].filter(Boolean).join(' ／ ');
+      if(hint.dataset.other!==alternate||hint.textContent!==leadText){
+        hint.dataset.other=alternate;
+        hint.replaceChildren(textNode('span',leadText));
+      }
+    }else{
+      delete hint.dataset.other;
+      hint.textContent=leadText;
+    }
     el('mapName').textContent=town?'周辺地図':`${!route || route.id==='moss-mine'?'B':''}${game.floorNumber}F${mine?.purifySteps ? ' · 浄化 '+mine.purifySteps+'歩' : ''}`;
     const sig=[game.area,game.seed,game.floorNumber,game.roomId,game.visited.size].join('/');
     if(sig!==mapSignature){mapSignature=sig;el('miniMap').replaceChildren(Atlas.render(game,false,lootHints()));}
     el('actionLabel').textContent=view?(view.choices?'選ぶ':'決定'):interaction?.id==='mineExit'?'戻る':
       canDescend?'降りる':interaction?.id==='observationDoor'?'扉を選ぶ':
       interaction?.id==='dungeonGate'?'星路':interaction?.id==='fragmentAltar'?'調律台':
-      interaction?.id==='libraryDoor'?'図書館':interaction?.id==='bookshelf'?'読む':
+      interaction?.id==='bookshelf'?'読む':
       interaction?.id==='celestial'&&story.library.vaultOpened&&RoyalLibrary.rank(story)>=5?'降りる':
       interaction?.id==='trainingHall'?'修練場':
       interaction?.id==='dungeonChest'?'宝箱':interaction?.id==='record'&&observationRewardReady(game,r)?'観測報酬':
@@ -1790,7 +1795,6 @@ function libraryMove(key,x=9,y=11,dir='up'){
       Story.marker(story,npc.id) ?? (Story.objectiveStep(story).point===npc.id?'guide':null) : null,
     deskRewardReady:observationRewardReady,
     pointMarker:(g,point,room)=>{
-      if(point.id==='libraryDoor')return 'journal';
       if(point.id==='celestial'&&story)return RoyalLibrary.rank(story)<5?'bubble':story.library.vaultOpened?'descend':'unlock';
       if(point.kind==='sign')return 'sign';
       if(point.id==='record' && observationRewardReady(g,room))return 'journal';
@@ -3366,7 +3370,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R44-1.sav');
+        exportFile(blob,'Seimyaku2_Save_R44-3.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

@@ -1525,7 +1525,8 @@ window.RMCastle=(()=>{
    for(let x of [80,222]){b(x,28,3,52,B);b(x,28,1,52,gold[4])}
   }
   const t=(x,y)=>grid[y>>4]?.[x>>4];
-  const rug=(x,y)=>t(x,y)==='r'||t(x,y)==='+';
+  const rug=(x,y)=>t(x,y)==='r'||t(x,y)==='+'||
+    (y>=80&&y<128&&((room.passageEdge===0&&x<0)||(room.passageEdge===18&&x>=W)));
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(rug(x,y)){
    let c=[0x891d3c,0x941b39,0x9b1e3f,0xa4203a][r(4)];
    if((x+y)%8===0||(x-y)%8===0)c=0xa32842;
@@ -1555,6 +1556,7 @@ window.RMCastle=(()=>{
   if(royal){rosette(152,107,13,.65);for(let y=137;y<=184;y+=24)rosette(152,y,8,.37)}
   else {
    rosette(152,104,15,.64);
+   if(hall)for(let x=114;x>16;x-=28)rosette(x,104,8,.36);
    for(let x=hall?190:26;x<(hall?288:134);x+=28)rosette(x,104,8,.36);
    for(let y=hall?137:30;y<(hall?183:83);y+=24)rosette(152,y,8,.36)
   }
@@ -1647,6 +1649,7 @@ window.RMCastle=(()=>{
    if(royal){fascia(80,0,144,16);for(let x of [89,215])glass(x,-10,7,22)}
   }
   for(let y=17;y<192;y+=12)for(let x of [2,297]){
+   if((x>>4)===room.passageEdge && y>=69 && y<128)continue;
    if((east&&(y<65||y>129))||(royal&&y<47))continue;
    b(x,y,5,11,stone[1]);b(x,y,5,9,stone[2]);b(x,y,4,1,stone[5]);b(x+1,y+1,2,6,stone[3])
   }
@@ -4333,7 +4336,7 @@ window.MoonInn=(()=>{
  function drawRoom(c,r,n){
    if(RoyalLibrary.inside(r))return RoyalLibrary.paint(c,r);
    renderer().drawRoom(c,r,n);
-   if(r.key==='hall')RoyalLibrary.door(c);
+   if(r.key==='hall')RoyalLibrary.arch(c,r);
    const guest=r.key==='tavern'&&visitor(owner());
    if(!guest)return;
    const {palette,seat}=cast[guest.i];

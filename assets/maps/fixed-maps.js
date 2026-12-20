@@ -127,13 +127,13 @@
   }
 
   function hall(r) {
-    rect(r,'r',8,4,3,8); rect(r,'r',9,5,9,3);
+    rect(r,'r',8,4,3,8); rect(r,'r',1,5,17,3);
     prop(r,'statue',9,4,2,3);
     prop(r,'banner',3,3,1,2,'gold'); prop(r,'banner',15,3,1,2,'gold');
     for (const x of [5,13]) {
       prop(r,'pillar',x,4,1,2); prop(r,'pillar',x,9,1,2);
     }
-    prop(r,'bench',3,7,3,1); prop(r,'bench',15,9,3,1);
+    prop(r,'bench',3,4,3,1); prop(r,'bench',15,9,3,1);
     prop(r,'brazier',7,10,1,2); prop(r,'brazier',11,10,1,2);
     prop(r,'table',3,10,3,2,'register'); interact(r,'record',3,10);
     actor(r,'guard','guard',11,4,'left');
@@ -286,8 +286,17 @@
     return null;
   }
   function restorePosition(room,position,actors=room?.npcs) {
+    // R44-2's bench and reading furniture occupied other squares.
+    if(room?.key==='hall'&&position?.y===4&&position.x>=2&&position.x<=4)
+      return {...position,y:5};
+    if(room?.key==='library'&&position){
+      const {x,y}=position;
+      if(y===8&&x===18)return {x:17,y:6,dir:'left'};
+      if((x===7||x===11)&&(y===2||y===3))return {x,y:4,dir:'up'};
+      if(y>=3&&y<=4&&(x>=1&&x<=3||x>=15&&x<=17))return {x,y:5,dir:'up'};
+      if(y===7&&x>=1&&x<=3)return {x,y:8,dir:'up'};
+    }
     if(RoyalLibrary.inside(room) && (!isWalkable(room,position?.x,position?.y)||position.y===12||actors.some(n=>n.x===position.x&&n.y===position.y)))return {x:9,y:11,dir:'up'};
-    if(room?.key==='hall'&&position?.x===5&&position.y===10)return {x:5,y:11,dir:'up'};
     if(room?.key==='trail' && position?.x===7 && (position.y===6 || position.y===7)){
       for(const [x,y,dir] of [[7,8,'up'],[8,7,'left'],[6,7,'right']]){
         if(isWalkable(room,x,y) && !actors.some(p=>p.x===x && p.y===y) &&
