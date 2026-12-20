@@ -101,6 +101,68 @@ window.BattleUI = (() => {
     const integer=Math.floor(scale);
     return integer>0&&integer>=scale*.90 ? integer : scale;
   }
+  // Read R45 receipts, including resumed wins. Never roll or grant rewards here.
+  function victoryPanel(receipts,awards){
+    const result=node('section','bf-victory'),totals=node('div','bf-totals');
+    result.setAttribute('aria-label','戦闘結果');
+    result.append(node('h2','',resultNames.win));
+    const loot=[],messages=[],entries=Object.values(BattleData.ITEMS);
+    const gear=Object.values(BattleData.WEAPONS),eggs=Object.values(window.Eggs?.types||{});
+    const digits=value=>value.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+    for(const row of receipts.children){
+      const text=row.textContent;
+      const exp=/^(?:計)?([\d,]+) EXP(?:・(各|配分)([\d,]+)(?:〜([\d,]+))? EXP)?$/.exec(text);
+      const gold=/^([\d,]+) G(（所持上限）)?$/.exec(text);
+      if(exp){
+        totals.append(node('span','','獲得EXP '+digits(String(awards?.total??exp[1]))));
+        if(exp[2])totals.append(node('span','',exp[2]+digits(exp[3])+(exp[4]?'〜'+digits(exp[4]):'')+' EXP'));
+        continue;
+      }
+      if(gold){
+        totals.append(node('span','bf-coins',digits(gold[1])+' G'+(gold[2]||'')));
+        continue;
+      }
+      const match=/^(.+?)\s*×([\d,]+)(（.*）)?(?:を手に入れた！)?$/.exec(text);
+      const label=match?match[1]:text.replace(/（受取待ち）$/,'');
+      const item=entries.find(t=>t.name===label);
+      const piece=window.Fragments?.TYPES.find(t=>label===t.name+'の断片'||label.startsWith(t.name+'の断片（'));
+      const weapon=gear.find(t=>t.name===label);
+      const egg=eggs.find(t=>t.name===label.replace(/^巣窟産・/,''));
+      if(!match&&!piece&&!item&&!weapon&&!egg){
+        messages.push(row.cloneNode(true));continue;
+      }
+      const rare=piece?.special||item?.kind==='rare'||item?.desc?.includes('激レア')||weapon?.rewardOnly;
+      const line=node('div','bf-loot'+(rare?' bf-special':''));
+      const name=node('span','bf-loot-name',label);
+      const gem=row.querySelector('.fr-gem');
+      if(gem)line.append(gem.cloneNode());
+      else line.append(node('span','bf-loot-mark',rare?'✦':weapon?'⚔':item?.icon||'◆'));
+      const note=match?match[3]:text.slice(label.length);
+      if(note)name.append(node('small','',note));
+      line.append(name,node('b','','×'+(match?.[2]||1)));
+      loot.push(line);
+    }
+    if(totals.childElementCount)result.append(totals);
+    if(awards){
+      const shares=node('div','bf-shares');
+      for(const {name,amount} of awards.rows){
+        const line=node('div');
+        line.append(node('span','',name),node('b','',digits(String(amount))+' EXP'));
+        shares.append(line);
+      }
+      result.append(shares);
+    }
+    if(loot.length){
+      const heading=node('div','bf-loot-label');
+      heading.append(node('span','','獲得アイテム'),node('span','','数量'));
+      result.append(heading,...loot);
+    }
+    if(messages.length){
+      const notes=node('div','bf-result-notes');
+      notes.append(...messages);result.append(notes);
+    }
+    return result;
+  }
   function mountField(host,{battle,story,portrait,onUnit,background}){
     const arena=node('div','bf-arena'),field=node('div','bf-field');
     field.dataset.battleField='';field.dataset.formation='ranked';
@@ -807,6 +869,7 @@ window.BattleUI = (() => {
       box.classList.remove('bf-room-for-allies');
       if(panel.contains(document.activeElement))queueMicrotask(()=>{if(document.activeElement===document.body)focusCommand();});
       panel.scrollTop=0;
+      field.querySelector('.bf-victory')?.remove();
       panel.replaceChildren();setTargets();
       if(busy){
         deckHead('行動中',auto?'連続オート':'');
@@ -816,7 +879,7 @@ window.BattleUI = (() => {
       }
       if(battle.outcome){
         const outcome=battle.outcome;
-        if(battle.streak)streakHead();else deckHead(resultNames[outcome]||'戦闘終了');
+        if(battle.streak)streakHead();else deckHead(outcome==='win'?'戦闘終了':resultNames[outcome]||'戦闘終了');
         const reward=node('div','bf-rewards');
         const notice=options.discoveryNotice?.();
         options.guide?.reward(reward);
@@ -825,6 +888,16 @@ window.BattleUI = (() => {
         for(const r of Array.isArray(battle.reward)?battle.reward:[]){
           const text=r.text??r;
           if(!shown.has(text)){const row=node('p','',text);window.FragmentUI?.decorate(row,text);reward.append(row);}
+        }
+        if(outcome==='win'){
+          if(!recruitPanel&&!growthPanel)field.append(victoryPanel(reward,core.experienceReceipt(battle)));
+          // Keep the deck's original intrinsic height on rotation, including tall gem rows.
+          // Only the field presents the full list. The controls retain their old tap targets.
+          reward.classList.add('bf-recap');
+          const recap=battle.kind==='training'||battle.streak
+            ? battle.reward.find(text=>typeof text==='string'&&text.endsWith(' EXP'))||resultNames.win
+            : '所持金　'+(story.gold??0).toLocaleString('ja-JP')+' G';
+          if(reward.childElementCount)reward.append(node('span','bf-recap-line',recap));
         }
         if(reward.childNodes.length)panel.append(reward);
         if(battle.streak){streakResult();return;}

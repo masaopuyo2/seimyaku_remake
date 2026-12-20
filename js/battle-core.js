@@ -1267,6 +1267,8 @@
   }
 
   const fragmentBonus=(s,b,id)=>b.shadowChart?0:Fragments.effects(fragmentForBattle(s,b.dungeonId))[id]||0;
+  // Presentation only. Keep the actual per-unit awards out of the save and reward log.
+  const xpReceipts=new WeakMap();
   function applyExperience(story, battle) {
     const enemyLevel = Math.max(...battle.enemies.map(unit => unit.lv));
     const training=battle.kind==='training';
@@ -1278,6 +1280,9 @@
     const share = Math.floor(xp/Math.max(1,slots));
     const shares=survivors.map(unit=>adjust(share,unit.lv));
     const low=Math.min(...shares), high=Math.max(...shares);
+    if(low!==high || (slots<=1 && shares.length && low!==xp)){
+      xpReceipts.set(battle,{total:xp,rows:survivors.map((unit,i)=>({name:unit.name,amount:shares[i]}))});
+    }
     battle.reward.push(slots<=1 ? (shares[0] ?? xp)+' EXP' :
       '計'+xp+' EXP・'+(low===high?'各'+high:'配分'+low+'〜'+high)+' EXP');
     for (const [i,unit] of survivors.entries()) {
@@ -1792,5 +1797,5 @@
     }
     return Object.freeze({team,apply,reason,eligible});
   })();
-  window.BattleCore=Object.freeze({elementRates,baseAffinity,elementFactor,affinityLabel,create,step,restore,actions,targets,items,previewItem,prepareItem,randomDraw,acknowledgePhase,turnWarning});
+  window.BattleCore=Object.freeze({experienceReceipt:battle=>xpReceipts.get(battle),elementRates,baseAffinity,elementFactor,affinityLabel,create,step,restore,actions,targets,items,previewItem,prepareItem,randomDraw,acknowledgePhase,turnWarning});
 })();
