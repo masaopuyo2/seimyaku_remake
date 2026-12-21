@@ -266,3 +266,14 @@ dialog:has(.jr-page) #journalBack {
 #modal[data-panel="nickname"].nick-compact #dialogTitle{font-size:20px;margin:0}
 #modal[data-panel="nickname"].nick-compact .jr-nickname{gap:3px;font-size:14px}
 #modal[data-panel="nickname"].nick-compact #modalBtns{margin-top:4px}
+
+/* Only the party detail page has a fixed roster header. */
+#modal[data-panel="party"] #dialogBody:has(>.jr-party-scroll){
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.jr-party-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#617f72 #14292d}
+.jr-member-nav:has(+.jr-party-scroll){flex:none;margin-bottom:8px}
+@media (max-height:480px){
+ #dialogBody:has(>.jr-party-scroll) .jr-party-guide{display:none}
+ #dialogBody:has(>.jr-party-scroll) .jr-party-heading{margin-bottom:4px}
+}

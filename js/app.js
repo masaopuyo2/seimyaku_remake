@@ -2223,6 +2223,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(!wasOpen)modal.showModal();
     el('dialogBody').scrollTop=0;modal.scrollTop=0;
     if(wasOpen)el('modalX').focus({preventScroll:true});
+    if(id==='town-shop'||id==='town-armory')fitStore();
     redraw=true;
   }
   function closeThen(fn) { modalConfirm=fn;modal.close(); }
@@ -2447,11 +2448,32 @@ function libraryMove(key,x=9,y=11,dir='up'){
           Companions.activeParty(owner).includes(selected),save:persist
       }) : Journal.equipment(member,starterImage,!town,story?.weapons));
     }
+    const tacticsIndex=party ? body.findIndex(node=>node.id==='partyTactics') : -1;
+    if(tacticsIndex>=0){
+      const scroll=textNode('div','','jr-party-scroll');
+      scroll.append(...body.splice(tacticsIndex));
+      body.push(scroll);
+    }
     sheet(route,party?'仲間':'装備',party?'COMPANION':'EQUIPMENT',body,[backButton(back)],back);
     const first=el('dialogBody').querySelector('[data-member-uid="'+focusUid+'"]') ||
       el('dialogBody').querySelector('[data-member-uid]:not(:disabled)');
     if(first)first.focus({preventScroll:focusUid===null});
   }
+  // On Android the keyboard can shrink the visual viewport without changing dvh.
+  function fitStore(){
+    const v=window.visualViewport;
+    if(!v || !modal.open || !modal.querySelector('.town-store'))return;
+    const compact=v.height+8<innerHeight && v.scale===1;
+    modal.classList.toggle('store-compact',compact);
+    if(!compact)return;
+    modal.style.setProperty('--store-top',Math.round(v.offsetTop+4)+'px');
+    modal.style.setProperty('--store-room',Math.floor(v.height-8)+'px');
+    if(document.activeElement?.id==='townQuantity'){
+      document.activeElement.closest('.town-order')?.scrollIntoView({block:'nearest'});
+    }
+  }
+  window.visualViewport?.addEventListener('resize',fitStore);
+  window.visualViewport?.addEventListener('scroll',fitStore);
   function fitNickname(){
     if(!modal.open||modal.dataset.panel!=='nickname')return;
     const v=window.visualViewport,h=v?.height||innerHeight;
@@ -3375,7 +3397,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R45-1.sav');
+        exportFile(blob,'Seimyaku2_Save_R45-2.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

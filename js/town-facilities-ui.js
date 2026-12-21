@@ -120,76 +120,94 @@ window.TownFacilities = (() => {
       return group==='weapon' ? TownEconomy.weapons(story,mode) : TownEconomy.items(story,mode);
     }
 
-    function amountLimit(row) {
-      if(!row?.enabled)return 0;
-      const cap=group==='weapon' && mode==='sell' ? 1 : 99;
-      if(mode==='sell')return Math.min(cap,row.stock);
-      return Math.min(cap,9999-row.count,Math.floor(story.gold/row.price));
-    }
-
-    function showTrade(body,row,qty=1) {
+    function showTrade(cart,row,initial=1) {
+      const {maximum,price}=row,tradeMode=mode,selling=mode==='sell';
+      const unit=group==='weapon'?'本':'個',verb=selling?'売る':'買う';
+      const quote={price,stock:row.stock,count:row.count,gold:story.gold};
       const box=element('section',null,'town-order');
       const heading=element('h3',row.name);
+      heading.append(element('small','上限 '+format(maximum)+unit));
       const info=element('div',null,'town-order-details');
       const quantity=element('input');
       quantity.id='townQuantity';
       quantity.type='number';
       quantity.inputMode='numeric';
       quantity.min='1';
+      quantity.max=String(maximum);
       quantity.step='1';
+      quantity.value=maximum?String(initial):'0';
+      quantity.disabled=!maximum;
       quantity.setAttribute('aria-label','数量');
-      const count=element('output');
+      const count=element('output',null,'town-order-total');
       count.setAttribute('for','townQuantity');
-      count.className='town-order-total';
       count.setAttribute('aria-live','polite');
-      const review=button(mode==='sell'?'売却を確認':'購入を確認','primary',()=>{
-        const chosen=Number(quantity.value);
-        if(!Number.isSafeInteger(chosen)||chosen<1||chosen>maximum)return;
-        const tradeMode=mode;
-        const verb=tradeMode==='sell'?'売る':'買う';
+      const balance=n=>coins(quote.gold+(selling?1:-1)*n*price);
+      const valid=n=>Number.isSafeInteger(n)&&n>=1&&n<=maximum&&quantity.validity.valid;
+      const focusSelector='[data-town-product="'+row.id+'"]';
+      const review=button(selling?'売却を確認':'購入を確認','primary',()=>{
+        const chosen=quantity.valueAsNumber;
+        if(!box.isConnected || !valid(chosen) || mode!==tradeMode)return;
+        let completed=false;
         confirm(row.name+'を'+verb,[
-          row.name+'を'+format(chosen)+(group==='weapon'?'本':'個')+verb+'。', '合計 '+coins(row.price*chosen)
+          row.name+'を'+format(chosen)+unit+verb+'。','合計 '+coins(price*chosen),
+          '所持金 '+coins(quote.gold)+' → '+balance(chosen)
         ],()=>{
-          const latest=listing().find(entry=>entry.id===row.id);
-          if(mode!==tradeMode || latest?.price!==row.price || chosen>amountLimit(latest)){
-            return {ok:false,message:'商品の条件が変わりました。もう一度選んでください。'};
-          }
-          return TownEconomy.trade(story,{group,mode:tradeMode,id:row.id,quantity:chosen});
-        },store,'[data-town-product="'+row.id+'"]');
+          const result=TownEconomy.trade(story,{group,mode:tradeMode,id:row.id,quantity:chosen,quote});
+          completed=result.ok;
+          return result;
+        },(text,focus)=>store(text,focus,completed?1:chosen),focusSelector);
       });
       review.id='townReviewTrade';
-      const maximum=amountLimit(row);
-      const minus=button('−',null,()=>adjust(-1)),plus=button('＋',null,()=>adjust(1));
-      minus.dataset.townQty='minus';
-      plus.dataset.townQty='plus';
-      minus.setAttribute('aria-label','数量を1減らす');
-      plus.setAttribute('aria-label','数量を1増やす');
-      function adjust(delta) {
-        quantity.value=Math.min(maximum,Math.max(1,(Number(quantity.value)||1)+delta));
-        update();
+      const controls=[];
+      function step(delta,key) {
+        const value=Math.abs(delta);
+        const control=button((delta<0?'−':'+')+value,null,()=>{
+          const current=quantity.valueAsNumber;
+          const start=Number.isSafeInteger(current)?current:1;
+          quantity.value=String(Math.min(maximum,Math.max(1,start+delta)));
+          update();
+        });
+        control.dataset.townQty=key;
+        control.setAttribute('aria-label','数量を'+value+(delta<0?'減らす':'増やす'));
+        controls.push({control,delta});
+        return control;
       }
+      const max=button('最大',null,()=>{quantity.value=String(maximum);update();});
+      max.dataset.townQty='max';
+      max.disabled=!maximum;
       function update() {
-        const value=Number(quantity.value);
-        const available=Number.isSafeInteger(value)&&value>=1&&value<=maximum;
-        review.disabled=!available;
-        minus.disabled=!maximum||value<=1;
-        plus.disabled=!maximum||value>=maximum;
-        count.textContent=(available?'合計 '+coins(value*row.price):row.reason||'取引できる数量を選んでください。');
+        const n=quantity.valueAsNumber,ok=valid(n);
+        review.disabled=!ok;
+        for(const {control,delta} of controls)control.disabled=!maximum || (ok && (delta<0?n===1:n===maximum));
+        if(!ok){
+          count.textContent=row.reason||'1〜'+format(maximum)+unit+'の整数を入力してください。';
+          return;
+        }
+        count.replaceChildren(element('span','合計 '+coins(n*price)),element('span','取引後 '+balance(n)));
       }
-      quantity.max=String(Math.max(1,maximum));
-      quantity.value=Math.max(1,Math.min(qty,maximum));
-      quantity.disabled=!maximum;
       quantity.oninput=update;
-      info.append(minus,quantity,plus,count);
-      box.append(heading,info,review);
-      body.append(box);
+      quantity.onfocus=()=>quantity.select();
+      info.append(step(-1,'minus'),quantity,step(1,'plus'),max,
+        step(-100,'minus100'),step(-10,'minus10'),step(10,'plus10'),step(100,'plus100'));
+      const cancel=button('取消',null,()=>{
+        selected=null;
+        cart.replaceChildren();
+        const product=cart.parentElement.querySelector(focusSelector);
+        product?.setAttribute('aria-pressed','false');
+        product?.focus();
+      });
+      const actions=element('div',null,'town-order-actions');
+      actions.append(cancel,review);
+      box.append(heading,info,count,actions);
+      cart.append(box);
       update();
     }
 
-    function store(notice='',focusSelector) {
-      const body=page();
+    function store(notice='',focusSelector,initial=1) {
+      const view=page(),body=element('div',null,'town-store-scroll');
+      view.classList.add('town-store');
+      view.append(summary('所持金',coins(story.gold)),body);
       message(body,notice);
-      body.append(summary('所持金',coins(story.gold)));
       showMode(body);
       const rows=listing();
       const categories=kind==='shop'?MenuCards.itemCategories(rows):[];
@@ -204,9 +222,10 @@ window.TownFacilities = (() => {
       const order=rows.find(row=>row.id===selected);
       if(!order)selected=null;
       const cart=element('div');
-      if(order)showTrade(cart,order);
+      if(order)showTrade(cart,order,initial);
       const list=element('ul',null,'town-products');
-      RUI.filterList(list,body,'.town-product','商品名・効果を検索');
+      const search=RUI.filterList(list,body,'.town-product','商品名・効果を検索');
+      body.append(search);
       body.append(cart,list);
       if(!rows.length)list.append(element('li',mode==='sell'?'売却できる品はありません。':'入荷した商品はありません。','town-muted'));
       const controls=[];
@@ -244,8 +263,11 @@ window.TownFacilities = (() => {
           for(const control of controls)control.setAttribute('aria-pressed',String(control===choose));
           cart.replaceChildren();
           showTrade(cart,product);
-          cart.querySelector('section')?.scrollIntoView({block:'nearest'});
-          document.getElementById('townQuantity')?.focus({preventScroll:true});
+          cart.querySelector('section').scrollIntoView({block:'nearest'});
+          const target=window.matchMedia('(pointer:coarse)').matches?'h3':'#townQuantity';
+          const field=cart.querySelector(target);
+          if(target==='h3')field.tabIndex=-1;
+          field.focus({preventScroll:true});
         });
         choose.setAttribute('aria-label',product.name+'を選択 '+coins(product.price));
         choose.setAttribute('aria-pressed',String(product.id===selected));
@@ -255,7 +277,7 @@ window.TownFacilities = (() => {
         item.append(desc,choose);
         list.append(item);
       }
-      show(id,title,body,footer(),back);
+      show(id,title,view,footer(),back);
       body.querySelector(focusSelector || '[data-town-tab="'+mode+'"]')?.focus({preventScroll:true});
     }
 
@@ -351,7 +373,8 @@ window.TownFacilities = (() => {
     function weaponList(view,member,body) {
       body.append(element('h3','所持している武器','town-subheading'));
       const list=element('ul',null,'town-products');
-      RUI.filterList(list,body,'.town-product','商品名・効果を検索');
+      const search=RUI.filterList(list,body,'.town-product','商品名・効果を検索');
+      body.append(search);
       if(!view.rows.length)list.append(element('li','所持している武器がありません。','town-muted'));
       const rows=[...view.rows].sort((a,b)=>Number(b.equipped)-Number(a.equipped)||Number(b.enabled)-Number(a.enabled));
       for(const row of rows){

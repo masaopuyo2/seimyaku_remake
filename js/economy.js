@@ -62,8 +62,14 @@ window.TownEconomy = (() => {
     else if (selling && !stock) reason=count?'装備中の武器は外してから売ってください。':'所持品がありません。';
     else if (!selling && count>=MAX_ITEMS) reason='所持上限に達しています。';
     else if (!selling && story.gold<price) reason='所持金が足りません。';
+    else if (!number(story.gold) || !number(count,0,MAX_ITEMS) || !number(price,1)) reason='取引できません。';
+    else if (selling && Number.MAX_SAFE_INTEGER-story.gold<price) reason='所持金の上限に達します。';
+    // Both the picker and the final transaction use this live stock and wallet limit.
+    const maximum=reason ? 0 : selling
+      ? Math.min(stock,Math.floor((Number.MAX_SAFE_INTEGER-story.gold)/price))
+      : Math.min(MAX_ITEMS-count,Math.floor(story.gold/price));
     return {
-      id,name:def.name,description:weapon?weaponSummary(def):def.desc,icon:weapon?'⚔':def.icon,
+      maximum,id,name:def.name,description:weapon?weaponSummary(def):def.desc,icon:weapon?'⚔':def.icon,
       price,count,stock,enabled:!reason,reason,locked:Boolean(lock),
       ...(weapon?{stats:def.stats,effect:def.effect,tier:def.tier,grade:grades[def.tier],score:weaponScore(def),image:weaponImage(id)}:{kind:def.kind}),
     };
@@ -79,22 +85,28 @@ window.TownEconomy = (() => {
     return Object.keys(WEAPONS).map(id=>shopRow(story,'weapon',mode,id))
       .filter(row=>row && (mode==='buy'||row.count>0)).sort((a,b)=>a.tier-b.tier);
   }
-  function trade(story,{group,mode,id,quantity=1}={}) {
+  function trade(story,{group,mode,id,quantity=1,quote}={}) {
     if (!acquired(story) || !['item','weapon'].includes(group) || !['buy','sell'].includes(mode)) return reject('取引できません。');
-    if (!number(quantity,1,group==='weapon' && mode==='sell'?1:99) || !number(story.gold)) return reject('取引数量を確認してください。');
+    if (!number(quantity,1,MAX_ITEMS) || !number(story.gold)) return reject('取引数量を確認してください。');
     const row=shopRow(story,group,mode,id);
     if (!row || !row.enabled) return reject(row?.reason || 'この商品は取引できません。');
-    const selling=mode==='sell', space=MAX_ITEMS-row.count;
-    if (!selling && group==='weapon' && quantity>space) return reject('所持上限を超えます。');
-    if (selling && quantity>row.stock) return reject(group==='weapon'?'装備していない武器が足りません。':'売れる道具が足りません。');
-    const amount=selling?quantity:Math.min(quantity,space);
-    const total=amount*row.price;
+    if (quote && (quote.price!==row.price || quote.count!==row.count ||
+        quote.stock!==row.stock || quote.gold!==story.gold)) {
+      return reject('商品の条件が変わりました。もう一度選んでください。');
+    }
+    const selling=mode==='sell';
+    if (quantity>row.maximum) {
+      if (selling && quantity>row.stock) return reject(group==='weapon'?'装備していない武器が足りません。':'売れる道具が足りません。');
+      if (!selling && quantity>MAX_ITEMS-row.count) return reject('所持上限を超えます。');
+      return reject(selling?'所持金の上限に達します。':'所持金が足りません。');
+    }
+    const total=quantity*row.price;
     const gold=story.gold+(selling?total:-total);
-    if (!number(gold)) return reject(selling?'所持金の上限に達します。':'所持金が足りません。');
     const inventory=group==='item'?story.bag:story.weapons;
-    inventory[id]=row.count+(selling?-amount:amount);
+    if (!inventory || !number(total,1) || !number(gold)) return reject('取引できません。');
+    inventory[id]=row.count+(selling?-quantity:quantity);
     story.gold=gold;
-    return accept(row.name+' ×'+amount+(selling?'を売った。':'を買った。'),{quantity:amount,total});
+    return accept(row.name+' ×'+quantity+(selling?'を売った。':'を買った。'),{quantity,total});
   }
 
   function gear(story,uid) {
