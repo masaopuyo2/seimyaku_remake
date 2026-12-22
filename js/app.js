@@ -192,7 +192,9 @@
         try {
           const begun=performance.now();diag.note('save-start');
           const entry=await vault.save(job.raw,job.data,head,job.elapsed,legacyTime);
-          campaign=JSON.parse(job.raw);saved(entry);diag.note('save-end',performance.now()-begun);
+          campaign=JSON.parse(job.raw);saved(entry);
+          if(job.owner===story&&job.notices.length)announceObservationUnlocks(job.notices);
+          diag.note('save-end',performance.now()-begun);
         } catch(error){
           diag.fault('save-error',error,10);
           const message=saveMessage(error);
@@ -287,13 +289,13 @@
       if(MasterNotes.resolve(story))showToast('マスターのメモの謎が解けた！');
       Story.pruneArt(story);
       const value={version:2,world,story,mine,battle};
-      let raw=JSON.stringify(value);
+      const opened=isPlaying()&&!battle&&!cinematic?ObservationRoutes.notifyNew(story):[];
+      const raw=JSON.stringify(value);
       if(!pendingSave && !saveTask && head?.raw===raw && playMs-(head?.playMs??0)<60000 && goodStorage)return Promise.resolve('unchanged');
       const data=validateCampaign(raw);
       if(!nonRegressing(value) || !data){saveWarning(CampaignVault.corrupt,true);return;}
-      announceObservationUnlocks(ObservationRoutes.notifyNew(story));
-      raw=JSON.stringify(value);
-      pendingSave={raw,data,elapsed:playMs};
+      const notices=pendingSave?.owner===story?pendingSave.notices.concat(opened):opened;
+      pendingSave={raw,data,elapsed:playMs,owner:story,notices};
       return flushSave();
     } catch(error) {diag.fault('save-error',error,10);saveWarning(CampaignVault.corrupt,true);}
   }
@@ -850,12 +852,13 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const canDescend=interaction?.id==='dungeonStairs';
     const observationHall=inObservationHall();
     el('observationDoorMenu').hidden=!observationHall;
+    if(observationHall)el('observationDoorMenu').textContent=route.modern?'八星門':'9つの扉を見る';
     const campaignPhase=route?.campaign ? route.engine.phase(mine,game.floorNumber) : null;
     const objective=town ? Story.objectiveStep(story) : null;
     el('objective').textContent=town?objective.text:
       battle?.campaignInterlude && battle.campaignPhase==='end-astnok' ? '終星魔王アストノクとの決戦に挑む' :
       campaignPhase && !mine?.campaignWins?.includes(campaignPhase.phaseId) ?
-        campaignPhase.title+'へ進み、目印を調べよう':observationHall?'9つの扉から探したい種族を選ぼう':site?.kind==='treasure'?'宝箱を調べ、奥の出口から次の階へ':
+        campaignPhase.title+'へ進み、目印を調べよう':observationHall?(route.modern?(interaction?.id==='observationDoor'?route.gateList[interaction.gate].name+'　調べて行き先を確認':interaction?.id==='mineExit'?'南階段から観測碑へ戻る':'菱形を調べるか、八星門から選ぼう'):'9つの扉から探したい種族を選ぼう'):site?.kind==='treasure'?'宝箱を調べ、奥の出口から次の階へ':
       site?.kind==='den'&&eventState()?.status==='ready'?'危険！ 赤い巣に入ると魔窟の強敵が襲ってくる':
       site?.kind==='elite'&&eventState()?.status==='ready'?'エリートマスターに話しかけて挑戦できる':
       site?.kind==='ancient'?'古戦場に挑戦するか、奥の出口から次の階へ':
@@ -883,7 +886,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const sig=[game.area,game.seed,game.floorNumber,game.roomId,game.visited.size].join('/');
     if(sig!==mapSignature){mapSignature=sig;el('miniMap').replaceChildren(Atlas.render(game,false,lootHints()));}
     el('actionLabel').textContent=view?(view.choices?'選ぶ':'決定'):interaction?.id==='mineExit'?'戻る':
-      canDescend?'降りる':interaction?.id==='observationDoor'?'扉を選ぶ':
+      canDescend?'降りる':interaction?.id==='observationDoor'?(route?.modern?'調べる':'扉を選ぶ'):
       interaction?.id==='dungeonGate'?'星路':interaction?.id==='fragmentAltar'?'調律台':
       interaction?.id==='bookshelf'?'読む':
       interaction?.id==='celestial'&&story.library.vaultOpened&&RoyalLibrary.rank(story)>=5?'降りる':
@@ -1009,6 +1012,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(!modal.open||panel!==modal.dataset.panel||owner!==story||saveBlocked||pendingSave)return false;
       const draft=structuredClone(story),ok=change(draft);
       if(!ok)return false;
+      const opened=whole?ObservationRoutes.notifyNew(draft):[];
       if(whole)Story.pruneArt(draft);
       tickPlay();
       const value={version:2,world:game.snapshot(),story:draft,mine,battle:null};
@@ -1025,7 +1029,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!draft.artPins)delete story.artPins;
         MonsterArt.use(story);
       }else       for(const k of ['bag','weapons','gold','fragments','eggs','masterNotes','library'])if(Object.hasOwn(draft,k))story[k]=draft[k];
-      campaign=JSON.parse(raw);saved(entry);return true;
+      campaign=JSON.parse(raw);saved(entry);if(opened.length)announceObservationUnlocks(opened);return true;
     }catch(error){
       const locked=error.message===CampaignVault.stale || error.message===CampaignVault.incompatible;
       saveWarning(locked || error.message===CampaignVault.corrupt?error.message:CampaignVault.storageError,locked);return false;
@@ -1208,9 +1212,58 @@ function libraryMove(key,x=9,y=11,dir='up'){
     (list.querySelector('button:not(:disabled)') || el('observationRouteBack')).focus({preventScroll:true});
   }
 
+  function openGates(owner,run,near){
+    const route=activeDungeon(),slot=campaignKey,book=vault?.book?.uid;
+    const valid=()=>owner===story&&run===mine&&slot===campaignKey&&book===vault?.book?.uid&&activeDungeon()===route&&inObservationHall()&&isPlaying()&&!battle&&!cinematic;
+    const progress=(i,k)=>ObservationRoutes.progress(route,held,i,k);
+    let held;
+    function card(g,tag){
+      const item=textNode(tag,'','gate-card');
+      item.style.setProperty('--glow',g.light);
+      const icon=document.createElement('canvas');icon.className='gate-icon';ObservationRoutes.crest(icon,g);
+      icon.setAttribute('aria-hidden','true');
+      const title=textNode('strong',g.title);title.prepend(icon);
+      item.append(title,textNode('span',g.families.join('・'),'gate-family'),textNode('b',progress(g.index),'star-progress'));
+      return item;
+    }
+    function list(focus){
+      if(!valid())return;
+      held=Observation.ownedIds(owner);
+      const grid=textNode('div','','star-gates');
+      for(const g of route.gateList){
+        const b=card(g,'button');b.type='button';b.dataset.observationDoor=g.index;
+        b.onclick=()=>{if(valid()&&grid.isConnected)detail(g.index,true)};grid.append(b);
+      }
+      sheet('observationDoors','八星門',route.badge+'　'+route.rankRange+'　仲間 '+progress(),[grid],[{label:'広間に戻る'}]);
+      if(focus!=null)grid.children[focus]?.focus();
+    }
+    function detail(i,fromList){
+      if(!valid())return;
+      held=Observation.ownedIds(owner);
+      const g=route.gateList[i],box=card(g,'section'),back=fromList?()=>list(i):null;
+      for(let k=route.definition.rankMin;k<=route.definition.rankMax;k++){
+        const row=textNode('div','','gate-rank');
+        row.append(textNode('strong',BattleData.RANKS[k]),textNode('span',progress(i,k)));box.append(row);
+      }
+      const move=()=>{
+        if(!valid()||staleDisk(slot)){showToast(saveBlocked||'保存処理中です。');return}
+        loading=true;let ok;
+        try{ok=ObservationRoutes.chooseDoor(run,game,story,i)}finally{loading=false}
+        if(!ok)return;
+        say('floor');
+        const notice=DungeonEvents.label(eventSite()?.kind);
+        returnToField(g.name+'から地下2階へ'+(notice?'　'+notice+'を見つけた！':''));
+      };
+      sheet('observationGateDetail',g.name,route.badge+'　'+route.rankRange+'　仲間にした種',[box],
+        [{label:'星路へ進む',id:'gateConfirm',primary:true,run:move},{label:'戻る',stay:!!back,run:back}],back);
+    }
+    say('talk');if(near==null)list();else detail(near,false);
+  }
+
   function openObservationDoors(near=null) {
     if(!isPlaying() || cinematic || battle || modal.open || !inObservationHall())return;
     const owner=story, run=mine;
+    if(activeDungeon().modern)return openGates(owner,run,near);
     const grid=textNode('div','','observation-door-grid');
     grid.id='observationDoors';
     const info=textNode('p','扉を選ぶと地下2階へ進み、選んだ2種族が出現します。','kbd-note');
@@ -2564,6 +2617,12 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const show=(id,title,body,buttons,goBack)=>sheet(id,title,'OBSERVATION',[body],buttons,goBack);
     ObservationBook.open(owner,{
       show,image:starterImage,back,startAtRewards,startId,
+      receive:async count=>{
+        let receipt;
+        const ok=await commitTown(owner,draft=>canClaimObservation(owner)&&(receipt=ObservationRewards.claim(draft,count,true)).ok,true);
+        if(ok)hud();
+        return ok?receipt:{ok:false,message:receipt?.ok?'保存できなかった。報酬は未受領のままです。':receipt?.message||'受領条件を確認してください。'};
+      },
       save:()=>{
         const saved=persist();
         if(game.area==='town' && game.room?.key==='hall')hud();
@@ -2727,6 +2786,12 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const list=Journal.items(owner?Companions.inventory(owner):[],!owner,itemStatus,id=>{
       if(owner===story && list.isConnected && modal.open && modal.dataset.panel==='items')selectFieldItem(id,exit);
     },{category:inventoryCategory,selectCategory:id=>{inventoryCategory=id;}});
+    const books=owner?ObservationRewards.list(owner,false).filter(r=>r.book&&r.state==='claimed'):[];
+    if(books.length){
+      const panel=textNode('details','','book-case');panel.append(textNode('summary','重要品　解禁の書（'+books.length+'冊）'));
+      for(const b of books){const line=textNode('p',b.name),img=new Image();img.src=b.book.icon;img.alt='';line.prepend(img);panel.append(line)}
+      list.prepend(panel);
+    }
     sheet('items','道具','INVENTORY',[list],
       exit?[backButton(exit)]:[{id:'journalBack',label:'閉じる',primary:true}],exit);
     const buttons=[...list.querySelectorAll('[data-field-item]:not(:disabled)')].filter(button=>!button.closest('[hidden]'));
@@ -3397,7 +3462,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R45-3.sav');
+        exportFile(blob,'Seimyaku2_Save_R45-4.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
@@ -3675,7 +3740,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       raw=JSON.stringify(draft);
       // Validate the round trip before replace() can move the previous campaign.
       const checked=validateCampaign(raw)?.story;
-      if(RecipeDiscovery.saveFormat(draft)!==16 || checked?.mira?.stage!=='intro' ||
+      if(RecipeDiscovery.saveFormat(draft)!==18 || checked?.mira?.stage!=='intro' ||
          checked.mira.skip!==false || checked.dialogue?.scene!=='opening' || checked.dialogue.page!==0)
         throw Error('incomplete opening');
     } catch(error) {

@@ -267,7 +267,7 @@ window.CampaignDungeons = (() => {
   const forBattleId=id=>bySource.get(id) ?? null;
   const hasWon=(run,phase)=>run?.campaignWins?.includes(phase.phaseId) === true;
   const stageAt=(route,number)=>route.stages.get(number) ?? [];
-  const eligible=Object.values(SPECIES).filter(m=>!m.trainingOnly && m.id!==851 && m.id!==1101);
+  const eligible=Object.values(SPECIES).filter(m=>!m.finalBook && !m.trainingOnly && m.id!==851 && m.id!==1101);
   const heads=eligible.filter(m=>m.rank===RANKS.indexOf('★')).map(m=>m.id);
   const escorts=eligible.filter(m=>m.rank===maxWildRank && m.size===SIZES.indexOf('S')).map(m=>m.id);
   function rollCave(run,floor){
@@ -796,7 +796,7 @@ window.DungeonRoutes = (() => {
       const event=battle.dungeonEvent,state=window.DungeonEvents?.get(run,world.floorNumber);
       if(!state || state.status!=='active' || state.kind!==event.kind || state.seed!==event.seed ||
          (event.kind==='ancient' && (event.wave!==state.wave || event.set!==state.set)) ||
-         !DungeonEventCombat.validBattle(event,battle,world.lootLayout,story))return false;
+         !DungeonEventCombat.validBattle(event,battle,world.lootLayout,story,route))return false;
     }
     if(route.observation)return ObservationRoutes.validBattle(run,world,battle,story);
     if(route.campaign)return CampaignDungeons.validBattle(run,world,battle,story);

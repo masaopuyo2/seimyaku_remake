@@ -52,7 +52,7 @@ window.ObservationBook = (() => {
     return record.held?'加入済み・現在所持':record.owned?'加入済み・現在未所持':'遭遇済み・未加入';
   }
 
-  function open(story,{show,image,save,canCommit,canClaim,guide,back,startAtRewards=false,startId=null}={}) {
+  function open(story,{show,image,save,receive,canCommit,canClaim,guide,back,startAtRewards=false,startId=null}={}) {
     if(!story || typeof show!=='function')return;
     const state={query:'',rank:'',family:'',size:'',sort:'record',page:0,selected:null};
     const focus = target => target?.focus({preventScroll:true});
@@ -63,7 +63,7 @@ window.ObservationBook = (() => {
 
     function progressLabels() {
       const {seen,owned}=Observation.progress(story);
-      return ['発見 '+number.format(seen)+'種','仲間にした '+number.format(owned)+'種'];
+      return ['発見 '+number.format(seen)+'種','仲間にした '+number.format(owned)+'／'+number.format(Object.keys(BattleData.SPECIES).length)+'種'];
     }
 
     function portrait(record) {
@@ -302,7 +302,7 @@ window.ObservationBook = (() => {
       focus(document.getElementById('observationBack'));
     }
 
-    function showRewards(feedback='') {
+    function showRewards(feedback='',focusRow=null) {
       const body=page('observation-rewards');
       body.append(node('p','observation-count',progressLabels().join('　')));
       if(feedback){
@@ -317,10 +317,12 @@ window.ObservationBook = (() => {
         const copy=node('div','observation-reward-copy');
         copy.append(node('h3','',number.format(row.count)+'種'));
         if(row.name)copy.append(node('p','observation-reward-name',row.name));
+        panel.dataset.step=row.count;
+        if(row.book){const icon=new Image();icon.src=row.book.icon;icon.alt='';copy.firstChild.prepend(icon)}
         panel.append(copy);
         const status=row.state;
         if(status==='ready'){
-          const take=button('受け取る',null,()=>{
+          const take=button('受け取る',null,async()=>{
             if(!take.isConnected || take.disabled || body.closest('dialog')?.open===false)return;
             const inTown=Boolean(canClaim?.());
             if(!inTown){
@@ -332,9 +334,14 @@ window.ObservationBook = (() => {
               return;
             }
             take.disabled=true;
-            const receipt=ObservationRewards.claim(story,row.count,inTown);
-            if(receipt?.ok)save?.();
-            showRewards(receipt?.message || '報酬を受け取れなかった。');
+            const receipt=await receive?.(row.count);
+            if(!body.isConnected)return;
+            const back=()=>showRewards('',row.count);
+            if(receipt?.ok&&row.book&&guide){
+              show('bookReceived',row.book.name,node('p','observation-status',receipt.message),[
+                {label:'特殊配合の手引きを見る',primary:true,stay:true,run:()=>guide(back)},
+                {label:'閉じる',stay:true,run:back}],back);
+            }else showRewards(receipt?.message||'報酬を受け取れなかった。',receipt?.ok?row.count:null);
           },'observation-claim');
           take.dataset.observationClaim=String(row.count);
           take.setAttribute('aria-label',number.format(row.count)+'種の報酬を受け取る');
@@ -344,6 +351,7 @@ window.ObservationBook = (() => {
       }
       const previous=()=>roster('rewards');
       show('observation-rewards','観測報酬',body,footer(previous,'観測帖に戻る'),previous);
+      if(focusRow){const p=body.querySelector('[data-step="'+focusRow+'"]');if(p){p.tabIndex=-1;p.focus();p.scrollIntoView({block:'center'});return}}
       focus(body.querySelector('.observation-claim') || document.getElementById('observationBack'));
     }
 

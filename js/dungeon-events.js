@@ -104,7 +104,7 @@ window.DungeonEvents = (() => {
     }
     return pool.at(-1).kind;
   }
-  const eventKey=(run,route)=>route.fragment?[run.seed,run.expeditionSeed]:route.observation?[run.seed,run.observationGate]:run.seed;
+  const eventKey=(run,route)=>route.fragment?[run.seed,run.expeditionSeed]:route.observation?(route.modern?[run.seed,2,run.observationGate]:[run.seed,run.observationGate]):run.seed;
   function floorRoll(run,route,number,story,layout) {
     return roll(route,number,story,rng(['exploration-event',route.id,eventKey(run,route),number]),layout,run.eventPolicy);
   }

@@ -118,7 +118,7 @@
     const dungeonEvent = encounter.dungeonEvent === undefined ? null : window.DungeonEventCombat?.readMeta(encounter.dungeonEvent);
     if (encounter.dungeonEvent !== undefined && (!dungeonEvent || !(story.arenaWins>=1) ||
         !window.DungeonEventCombat.validBattle(dungeonEvent,encounter,undefined,story))) return null;
-    if (!encounter.enemies.every(entry => entry && speciesSlots(entry.species) !== null &&
+    if (!encounter.enemies.every(entry => entry && speciesSlots(entry.species) !== null && !SPECIES[entry.species]?.finalBook &&
         Number.isSafeInteger(entry.lv) && entry.lv >= 1 && entry.lv <= 99) ||
         fitFormation(encounter.enemies).length !== encounter.enemies.length) return null;
     const kind = ['boss','arena','training'].includes(encounter.kind) ? encounter.kind : 'wild';
@@ -227,7 +227,7 @@
 
   function actions(unit, battle, story) {
     return techniques(unit).map(id => {
-      const action = ACTIONS[id];
+      const action = BattleData.moveFor(unit,id);
       return {...action, id, all:Boolean(action.all), targetSide:canTargetAlly(action)?'ally':'enemy',
         usable:unit.hp > 0 && unit.mp >= action.mp && (!battle || targets(battle,unit,id,story).length > 0)};
     });
@@ -442,7 +442,7 @@
       incoming *= has(unit, 'star857') && !physical && action.el === 'shade' ? .84 : .68;
     }
     if (target.effects.guard && (!action.purge || action.keepGuard) && !action.breakGuard) incoming *= .5;
-    return incoming * .70;
+    return incoming * .70 * (unit.effects.damp?.75:1);
   }
 
   function healingEstimate(unit, action, target, power = powerFor(unit,target,action), wasAfflicted) {
@@ -456,7 +456,7 @@
     return Math.floor(amount);
   }
 
-  function chooseAction(unit, friends, foes, turn, usedAttacks, difficulty, randomAttack=null, astria=false) {
+  function chooseAction(unit, friends, foes, turn, usedAttacks, difficulty, randomAttack=null, astria=false,bonus=null) {
     const allies = alive(friends);
     const enemies = alive(foes);
     const attacks = [];
@@ -464,7 +464,7 @@
     let shortOnMp = unit.mp === 0;
     for (const id of techniques(unit)) {
       if (id === 'guard' || (astria && id==='signature782')) continue;
-      const action = astria && id==='dawn' ? astriaMoves.dawn : ACTIONS[id];
+      const action = astria && id==='dawn' ? astriaMoves.dawn : BattleData.moveFor(unit,id);
       if(action.limit && usedAttacks?.has('major-healing'))continue;
       // AI conservation only. A manual first action always remains legal.
       if(id==='signature1224' && enemies.length<2)continue;
@@ -528,7 +528,7 @@
         const affected = action.all ? enemies : [target];
         let score = affected.reduce((sum, enemy) => {
           const attacker = has(unit,'r6_star1100') ? {...unit,mp:unit.mp-action.mp} : unit;
-          const potential = damageEstimate(attacker, enemy, action, undefined, turn);
+          const potential = damageEstimate(attacker, enemy, action, bonus?powerFor(attacker,enemy,action,turn)*bonus(action):undefined, turn);
           const sure = !!action.sure || action === ACTIONS.hit && has(unit,'r6_aim');
           const knockoutValue = 7 + enemy.stats.hp * .16;
           if (sure || action.hits >= 2 || (compareLethalHits && potential * 1.7 >= enemy.hp)) {
@@ -805,6 +805,45 @@
       cue('mp',target,{amount:-lost});
       note(holder.name+'の'+window.BattleData.TRAITS[id].name+'！　'+target.name+'のMPが '+lost+' 減った。','note');
     }
+    // These counters live for one atomic round. No stack survives a checkpoint.
+    const charges=new Map(),protectedBy=new Map(),lances=new Set(),woven=new Set(),kills=new Map(),taken=new Map(),dawnFruit=new Set();
+    function powerBonus(u,a){
+      if(a.kind!=='physical')return 1;
+      if(has(u,'final1236'))return 1+.2*(charges.get(u)||0);
+      if(has(u,'final1240')&&!lances.has(u)&&!a.all&&(a.hits||1)===1)return 1.5;
+      return 1;
+    }
+    function recover(u,hp,mp,skill){
+      if(!u.hp)return;
+      const h=Math.min(u.stats.hp-u.hp,hp),m=Math.min(u.stats.mp-u.mp,mp);
+      if(h){u.hp+=h;cue('heal',u,{actor:u.key,amount:h,skill})}
+      if(m){u.mp+=m;cue('mp',u,{actor:u.key,amount:m,skill})}
+    }
+    function afterTheft(friend,value){
+      const possible=Math.min(friend.stats.hp-friend.hp,value);
+      const ruler=teams[teams[0].includes(friend)?1:0].find(u=>u.hp&&has(u,'final1241'));
+      if(!ruler||possible<2)return possible;
+      const cut=Math.floor(possible/2),paid=taken.get(ruler)||0;
+      const gain=Math.min(cut,Math.floor(.15*ruler.stats.hp)-paid,ruler.stats.hp-ruler.hp);
+      taken.set(ruler,paid+gain);
+      recover(ruler,gain,0,'final1241');
+      note(ruler.name+'が回復を '+cut+' 奪った。','good');
+      return possible-cut;
+    }
+    function devour(u,enemy){
+      if(enemy.hp||!has(u,'final1237')||(kills.get(u)||0)>=2)return;
+      kills.set(u,(kills.get(u)||0)+1);
+      recover(u,Math.ceil(u.stats.hp/20),Math.ceil(u.stats.mp/10),'final1237');
+    }
+    for(const team of teams)for(const owner of alive(team)){
+      if(!has(owner,'final1235'))continue;
+      for(const ally of alive(team)){
+        const hp=Math.floor(ally.stats.hp/5);
+        if(ally===owner||hp<=(ally.fruit?.hp||0))continue;
+        ally.fruit={hp,expires:battle.turn};dawnFruit.add(ally.fruit);
+        cue('fruit',ally,{actor:owner.key,skill:'final1235',amount:hp});
+      }
+    }
     const stunned = new Set();
     const usedAttacks = new Map(teams.flat().map(unit => [unit, new Set()]));
     moves: for (const { unit, request, side, actionIndex, count, colossal } of participants) {
@@ -814,6 +853,7 @@
       moveKind = 'physical';
       if (!ongoing()) break;
       if (!unit.hp) continue;
+      if(actionIndex===0&&has(unit,'final1241'))removeEffects(unit,HARMFUL_EFFECTS);
       if (stunned.has(unit)) continue;
       if (unit.effects.freeze) {
         stunned.add(unit);
@@ -852,9 +892,9 @@
         scheduled ? {action:directive.move,target:alive(opponents)[0]?.key} :
         knownRequest && (unit.mp >= ACTIONS[request.action].mp || ACTIONS[request.action].kind === 'revive') ?
         request : chooseAction(unit, friends, opponents, battle.turn, usedAttacks.get(unit), difficulty,
-          side && battle.varyAttackChoices===true ? random : null, astria);
+          side && battle.varyAttackChoices===true ? random : null, astria, a=>powerBonus(unit,a));
       if(!order)continue;
-      const action = (astria && astriaMoves[order.action]) || ACTIONS[order.action];
+      const action = (astria && astriaMoves[order.action]) || BattleData.moveFor(unit,order.action);
       skillId = order.action;
       if(action.limit)usedAttacks.get(unit).add('major-healing');
       moveKind = action.kind;
@@ -885,7 +925,7 @@
       if (action.kind === 'guard') {
         unit.effects.guard = 1;
         cue('state',unit,{status:'guard'});
-        if (has(unit, 'star854')) {
+        if (has(unit, 'star854')||has(unit,'final1235')) {
           // Effects tick at round end, including the round they are applied.
           for (const friend of alive(friends)) {
             if (friend !== unit) friend.effects.shield = Math.max(2, friend.effects.shield ?? 0);
@@ -925,7 +965,8 @@
               clearWithTrait(unit,unit,['poison','paralysis'],'r6_star1091');
             // Only an existing shield increases the healing from this move.
             const healingPower=foxAttendant ? 3333 : healingEstimate(unit, action, friend, power, wasAfflicted);
-            const amount = Math.min(friend.stats.hp - friend.hp, healingPower);
+            const surplus=Math.max(0,healingPower-(friend.stats.hp-friend.hp));
+            const amount = afterTheft(friend,healingPower);
             if (amount > 0) {
               if (has(unit, 'star801') && friend !== unit && fraction(friend) <= .5) {
                 friend.effects.shield = Math.max(3, friend.effects.shield ?? 0);
@@ -935,7 +976,7 @@
               friend.hp += amount;
               cue('heal',friend,{amount});
               if(action.fruit && has(unit,'r6_star1113')){
-                const hp=Math.min(Math.floor(friend.stats.hp/5),Math.floor((healingPower-amount)/2));
+                const hp=Math.min(Math.floor(friend.stats.hp/5),Math.floor(surplus/2));
                 if(hp>0 && hp>=(friend.fruit?.hp||0)){
                   friend.fruit={hp,expires:battle.turn+1};
                   cue('fruit',friend,{amount:hp});
@@ -954,7 +995,7 @@
             }
           }
           if(friend===extraOne){
-            const amount=Math.min(friend.stats.hp-friend.hp,healingEstimate(unit,action,friend,.55,wasAfflicted));
+            const amount=afterTheft(friend,healingEstimate(unit,action,friend,.55,wasAfflicted));
             if(amount>0){
               friend.hp+=amount;
               cue('heal',friend,{amount,fxType:'extra'});
@@ -971,6 +1012,7 @@
               note(unit.name+'が'+friend.name+'にMPを '+amount+' 渡した。','good');
             }
           }
+          if(action.wardAll)strengthen(friend,'veil',3);
           if (action.barrier) friend.effects.shield = Math.max(3, friend.effects.shield ?? 0);
           if (action.rally) friend.effects.might = Math.max(4, friend.effects.might ?? 0);
           if (action.expanded && (action.barrier || action.rally)) {
@@ -1006,6 +1048,12 @@
         continue;
       }
 
+      const multiplier=powerBonus(unit,action),strike={};
+      if(action.kind==='physical'){
+        charges.delete(unit);
+        if(!action.all&&(action.hits||1)===1)lances.add(unit);
+      }
+      let directLoss=0,rebated=false;
       let landed = false;
       let colossalDamage = 0, colossalTargets = 0;
       usedAttacks.get(unit).add(order.action);
@@ -1013,7 +1061,7 @@
       for (const enemy of affected) {
         if (!unit.hp || !enemy.hp) continue;
         const affinity = affinityLabel(elementFactor(action, enemy));
-        const power = powerFor(unit,enemy,action,battle.turn);
+        const power = powerFor(unit,enemy,action,battle.turn)*multiplier;
         const selfBarrier = action.selfBarrierWhen && conditionMet(action.selfBarrierWhen,unit,enemy);
         const hitCount = action.hits ?? 1;
         const sure = !!action.sure || action === ACTIONS.hit && has(unit,'r6_aim');
@@ -1030,13 +1078,17 @@
             note(enemy.name+'の防御を崩した。','note');
             cue('state',enemy,{cleared:true,effects:{...enemy.effects}});
           }
+          if(action.purge&&dawnFruit.has(enemy.fruit)){delete enemy.fruit;cue('expire',enemy)}
           if (action.purge && clearEffects(enemy, action.keepGuard ? purgeExceptGuard : HELPFUL_EFFECTS)) {
             note(enemy.name + 'の強化を打ち消した。', 'note');
             if (action.expanded || action.keepGuard || action.special) cue('state',enemy,{cleared:true,effects:{...enemy.effects}});
           }
           const critical = random() < (.045 + (has(unit, 'keen') ? .1 : 0)) && !sure;
           contacts++;
-          let rolled = Math.max(1,Math.round(damageEstimate(unit,enemy,action,power,battle.turn) *
+          if(has(enemy,'final1236'))charges.set(enemy,Math.min(3,(charges.get(enemy)||0)+1));
+          if(has(enemy,'final1239')&&!protectedBy.has(enemy))protectedBy.set(enemy,strike);
+          const half=protectedBy.get(enemy)===strike ? .5 : 1;
+          let rolled = Math.max(1,Math.round(half*damageEstimate(unit,enemy,action,power,battle.turn) *
             (.9 + random() * .2) * (critical ? 1.52 : 1)));
           if(enemy.fruit){
             const amount=Math.min(rolled,enemy.fruit.hp);
@@ -1045,9 +1097,12 @@
             cue('absorb',enemy,{amount,...hit});
             note(enemy.name+'の金の実が直撃を '+amount+' 軽減した。','good');
           }
+          directLoss+=Math.min(enemy.hp,rolled);
           applied += Math.min(enemy.hp,rolled);
           damage += rolled;
           damageUnit(enemy,rolled,{critical,...hit,affinity});
+          devour(unit,enemy);
+          if(action.rebate&&!rebated&&directLoss>0){rebated=true;recover(unit,0,action.rebate,'final1241')}
           note(enemy.name + 'に ' + rolled.toLocaleString('ja') + ' ダメージ' +
             (critical ? '・会心！' : affinity === 'weak' ? '・弱点！' : affinity === 'resist' ? '・耐性' : '。'), side ? 'damage' : 'hit');
           if(interrupt())break moves;
@@ -1097,6 +1152,12 @@
           if (healed > 0) note(unit.name + 'がHPを ' + healed + ' 吸収した。', 'good');
         }
         if(action===ACTIONS.fin_signature1229 && unit.hp*2<=unit.stats.hp)strengthen(unit,'guard',1);
+        if(action.stealMP&&enemy.hp){
+          const stolen=Math.min(enemy.mp,action.stealMP);
+          enemy.mp-=stolen;
+          if(stolen)cue('mp',enemy,{amount:-stolen});
+          recover(unit,0,stolen,skillId);
+        }
         if (action.depleteMp && enemy.hp) {
           const amount = Math.min(enemy.mp,action.depleteMp);
           enemy.mp -= amount;
@@ -1116,6 +1177,11 @@
             note(enemy.name+'には'+AILMENTS[action.effect]+'が効かなかった。','note');
           }
           cue('state',enemy,{status:action.effect,success});
+        }
+        if(action.roar&&enemy.hp){
+          const success=!enemy.perks.includes('statusImmune')&&!enemy.effects.veil&&random()<.75*statusResistance(enemy,'weak');
+          if(success){enemy.effects.damp=2;note(enemy.name+'の与ダメージが下がった。','note')}
+          cue('state',enemy,{status:'damp',success,effects:{...enemy.effects}});
         }
         if (damage>0 && action.kind === 'physical' && has(enemy, 'thorn')) {
           damageUnit(unit, Math.max(1, Math.floor(damage * .12)),{actor:enemy.key,skill:'thorn',kind:'physical'});
@@ -1142,6 +1208,10 @@
           if (opponents.length > 1) note('巨威の衝撃が敵に波及した。', 'hit');
         }
       }
+      if(directLoss&&unit.hp&&action.kind==='magic'&&has(unit,'final1238')&&!woven.has(unit)){
+        woven.add(unit);
+        recover(unit,Math.floor(Math.min(directLoss/4,unit.stats.hp*.12)),20,'final1238');
+      }
       if(landed&&unit.hp){
         if(action.speed)strengthen(unit,'haste',2);
         if(action.selfWeak)removeEffects(unit,['weak']);
@@ -1159,7 +1229,7 @@
         // Average actual HP lost by struck targets, including all direct hits on each.
         const damage = Math.max(1, Math.floor(colossalDamage / (5 * colossalTargets)));
         for (const enemy of pursuitTargets){
-          damageUnit(enemy,damage,{pursuit:true});
+          damageUnit(enemy,damage,{pursuit:true});devour(unit,enemy);
           if(interrupt())break moves;
         }
         const text = unit.name + 'の余震！　敵全体に ' + damage.toLocaleString('ja') + ' ダメージ。';
@@ -1179,9 +1249,11 @@
           if(interrupt())break;
         }
         if (!unit.hp) continue;
+        if(ongoing()&&has(unit,'final1239'))recover(unit,afterTheft(unit,Math.ceil(unit.stats.hp*.08)),0,'final1239');
+        if(ongoing()&&has(unit,'final1241'))recover(unit,afterTheft(unit,Math.ceil(unit.stats.hp/10)),Math.ceil(unit.stats.mp/20),'final1241');
         if (has(unit, 'vigor') || (duel && unit===fox)) {
           const before = unit.hp;
-          unit.hp = Math.min(unit.stats.hp, unit.hp + Math.ceil(unit.stats.hp * .03));
+          unit.hp += afterTheft(unit,Math.ceil(unit.stats.hp*.03));
           if (unit.hp>before) cue('heal',unit,{skill:'vigor',amount:unit.hp-before});
         }
         if (has(unit, 'renew')) unit.mp = Math.min(unit.stats.mp, unit.mp + 1);
@@ -1209,7 +1281,7 @@
           if (!has(owner, 'star830')) continue;
           const target = friends.reduce((lowest, ally) => fraction(ally) < fraction(lowest) ? ally : lowest);
           if (fraction(target) > .5) continue;
-          const amount = Math.min(target.stats.hp - target.hp, 35, Math.ceil(owner.stats.hp * .04));
+          const amount = afterTheft(target,Math.min(35,Math.ceil(owner.stats.hp*.04)));
           target.hp += amount;
           cue('heal',target,{actor:owner.key,skill:'star830',amount});
           note(owner.name + 'の森灯の休息で' + target.name + 'のHPが ' + amount + ' 回復。', side ? '' : 'good');
@@ -1236,7 +1308,7 @@
     const recoveryTeam = battle.kind === 'duel' ? teams.flat() : battle.allies;
     for (const unit of interrupt() ? [] : alive(recoveryTeam)) {
       if (!unit.recovery) continue;
-      unit.hp = Math.min(unit.stats.hp, unit.hp + Math.ceil(unit.stats.hp * unit.recovery));
+      unit.hp += afterTheft(unit,Math.ceil(unit.stats.hp * unit.recovery));
       unit.mp = Math.min(unit.stats.mp, unit.mp + Math.ceil(unit.stats.mp * unit.recovery));
     }
     for(const u of teams.flat())if(u.fruit&&(u.hp<=0||u.fruit.expires<=battle.turn)){
@@ -1604,6 +1676,12 @@
         !Array.isArray(raw.log) || !raw.log.every(row=>row && typeof row.text==='string' && typeof row.tone==='string' && Number.isInteger(row.turn)) ||
         !Array.isArray(raw.reward) || !raw.reward.every(text=>typeof text==='string') ||
         ![null,'win','lose','escape','enemy-fled'].includes(raw.outcome)) return null;
+    if(raw.enemies.some(u=>SPECIES[u.species].finalBook))return null;
+    for(const u of [...raw.allies,...raw.enemies]){
+      if(u.effects.damp!==undefined && u.effects.damp>2)return null;
+      if(u.traits.some(t=>/^final12/.test(t)&&BattleData.TRAITS[t]?.owner!==u.species))return null;
+      if(SPECIES[u.species].finalBook&&!u.traits.includes('final'+u.species))return null;
+    }
     if(raw.enemies.some(u=>u.orbTrait!==undefined||u.fruit!==undefined))return null;
     // Only between-round state may persist. A round is resolved atomically.
     for(const u of raw.allies)if(u.fruit!==undefined){

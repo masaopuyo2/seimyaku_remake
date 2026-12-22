@@ -3,7 +3,7 @@ window.RecipeDiscovery=(()=>{
   'use strict';
   const {RECIPES,SPECIES,ITEMS}=BattleData;
   const key=(a,b,c)=>[Math.min(a,b),Math.max(a,b),c].join(':');
-  const book=new Map(RECIPES.map(row=>[key(...row),row]));
+  const book=new Map(RECIPES.filter(row=>!BattleData.SPECIES[row[2]].finalBook).map(row=>[key(...row),row]));
   const byChild=new Map();
   for(const [k,[,,child]] of book){
     if(!byChild.has(child))byChild.set(child,[]);
@@ -46,7 +46,7 @@ window.RecipeDiscovery=(()=>{
   }
   // Earlier readers drop unknown recipe keys and clues during normalization.
   // Protect every new campaign write, including manual saves and JSON exports.
-  const saveFormat=save=>save?.story ? (BattleData.Signatures.companionData(save) ? 17 : 16) : 1;
+  const saveFormat=save=>save?.story ? 18 : 1;
   const needsProtection=save=>saveFormat(save)>1;
   function pool(story,source,cap=9,ids=null){
     const available=ids?[...ids].flatMap(id=>byChild.get(id)??[]):[...book.keys()];

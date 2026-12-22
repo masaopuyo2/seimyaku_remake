@@ -13,7 +13,7 @@ window.MasterNotes=(()=>{
  const key=(a,b,c)=>Math.min(a,b)+':'+Math.max(a,b)+':'+c;
  const category=c=>M[c].rank===9?8:M[c].size===4?7:M[c].rank===8?6:1;
  const places=s=>Array.from({length:20},(_,i)=>DungeonRoutes.forSource(i)).filter(r=>r?.unlocked(s)&&r.cleared(s));
- const recipeMap=new Map(RECIPES.map(row=>[key(...row),row]));
+ const recipeMap=new Map(RECIPES.filter(row=>!BattleData.SPECIES[row[2]].finalBook).map(row=>[key(...row),row]));
  const techniques=new Map();
  for(const [k,skill] of Object.entries(SKILLS)){
   const advanced=skill.name.includes('究極')&&R7.recipes[k];

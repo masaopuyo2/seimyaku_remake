@@ -332,8 +332,8 @@
     return true;
   }
 
-  function moveView(id, source) {
-    const action = actions[id];
+  function moveView(id, source,mon) {
+    const action = BattleData.moveFor(mon,id);
     return {id, source, name: action.name, description: action.desc, mp: action.mp, kind: action.kind};
   }
 
@@ -358,10 +358,10 @@
     return {name:tier.label, description:tier.label};
   }
 
-  function skillView(row) {
+  function skillView(row,mon) {
     const tree = skillTrees[row.id];
     const tiers = tree.tiers.map(tier => {
-      const action = tier.kind === 'action' ? actions[tier.id] : null;
+      const action = tier.kind === 'action' ? BattleData.moveFor(mon,tier.id) : null;
       const text = action ? {name:action.name, description:action.desc} : passiveView(tier,tree);
       return {id: tier.id, kind: tier.kind, points: tier.points, learned: row.points >= tier.points,
         ...text, mp: action?.mp ?? null, source: tree.name};
@@ -372,12 +372,12 @@
     if (!mon || !Object.hasOwn(species, mon.species)) return null;
     const def = species[mon.species];
     const stats = battleStats(mon), required = xpRequired(mon), cap = levelCap(mon);
-    const tactic = tactics[mon.tactic], skills = mon.skills.map(skillView);
+    const tactic = tactics[mon.tactic], skills = mon.skills.map(row=>skillView(row,mon));
     const moves = [moveView('hit', '基本行動')];
     for (const tree of skills) {
       for (const tier of tree.tiers) {
         if (tier.learned && tier.kind === 'action' && !moves.some(move => move.id === tier.id)) {
-          moves.push(moveView(tier.id, tree.name));
+          moves.push(moveView(tier.id, tree.name,mon));
         }
       }
     }
@@ -392,7 +392,7 @@
       tactic: {id: mon.tactic, name: tactic.name, description: tactic.desc},
       traits: traitsOf(mon).map(id => ({id, name: traits[id].name, description: traits[id].desc,
         kind: mon.awakened?.trait===id?'継承':traits[id].owner ? '固有特性' : traits[id].size ? 'サイズ特性' : traits[id].fixed ? '固定特性' : '通常特性'})),
-      skills, skillCapacity: skillCapacity(def.size), reserveSkills: (mon.reserveSkills || []).map(skillView), moves, sp: mon.sp, weapon: mon.weapon ? { id: mon.weapon, name: weapons[mon.weapon].name,
+      skills, skillCapacity: skillCapacity(def.size), reserveSkills: (mon.reserveSkills || []).map(row=>skillView(row,mon)), moves, sp: mon.sp, weapon: mon.weapon ? { id: mon.weapon, name: weapons[mon.weapon].name,
         description: weapons[mon.weapon].effect || Object.entries(weapons[mon.weapon].stats).map(([key, value]) =>
           statNames[statKeys.indexOf(key)] + ' +' + value).join(' ／ ') } : null, parents: [...mon.parents],
       growthSpecialties: def.specialties.map(index => statNames[index]),

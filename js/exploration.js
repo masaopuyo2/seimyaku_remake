@@ -111,7 +111,7 @@
       const floor = this.mapSystem.generate(this.seed,number,lootLayout,context);
       this.loadMap(floor);
       this.mapSystem.prepareArt(()=>{
-        if (this.floor===floor && this.roomImages.size) {
+        if (this.floor===floor && (this.roomImages.size||this.room?.starHall)) {
           this.roomImages.clear();
           if(this.handlers.onArtReady)this.emit('onArtReady');
           else this.draw();
@@ -568,7 +568,8 @@
       const talk = this.paused ? null : this.interaction();
       let talkActor;
       for (const layer of layers) {
-        ctx.drawImage(this.imageFor(layer.room), layer.x, layer.y);
+        if(layer.room.starHall)ObservationRoutes.paintHall(ctx,layer,actors[0]);
+        else ctx.drawImage(this.imageFor(layer.room), layer.x, layer.y);
         this.emit('drawLoot',ctx,layer);
         for (const npc of this.npcs(layer.room)) {
           const sx = layer.x + (npc.x + 0.5)*TILE, sy = layer.y + (npc.y + 1)*TILE - 1;

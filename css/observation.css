@@ -184,3 +184,18 @@ dialog:has(.observation-page) #observationBack { width: 100%; min-height: 44px; 
 @media (max-width: 370px) {
   .observation-overview { flex-wrap: wrap; }
 }
+
+.star-gates {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#modal .gate-card {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:9px 3px;border:1px solid color-mix(in srgb,var(--glow) 58%,#132439);border-radius:9px;background:linear-gradient(145deg,#22354a,#101929);color:#fff5dc;font-size:15px;line-height:1.3;white-space:normal;text-align:center;font-variant-numeric:tabular-nums}
+#modal button.gate-card:is(:focus-visible,:hover){outline:2px solid var(--glow);outline-offset:-3px}
+.gate-icon {width:28px;height:29px;margin-right:6px;vertical-align:middle;image-rendering:pixelated}
+#modal[data-panel="observationDoors"] #dialogKicker{font-size:11px;letter-spacing:0}
+#observationDoorMenu:not([hidden]){border:1px solid #cfac6b88;color:#ffdf96;border-radius:6px;background:#14253b}
+.gate-family{font-size:clamp(11px,3vw,13px);color:#deebfc;letter-spacing:0}
+.star-progress{font-size:13px;color:#ffe19a}
+#modal section.gate-card{padding:15px;gap:9px}
+.gate-rank{display:flex;justify-content:space-between;width:min(100%,290px);padding:9px;border-top:1px solid #ffffff24}
+.gate-rank strong{color:var(--glow)}
+.book-case{color:#ffdf96;margin:6px 0;padding:8px;border:1px solid #cca96466;border-radius:6px}
+.book-case summary{cursor:pointer}
+.book-case img,.observation-reward-copy img{width:28px;vertical-align:middle;margin-right:5px;image-rendering:pixelated}

@@ -11,7 +11,7 @@ window.Recommendations = (() => {
   const pause=()=>new Promise(done=>setTimeout(done,0));
   const eligible=mon=>mon.lv>=10 && !mon.breedProtected;
   function signature(story) {
-    return JSON.stringify([story.nextUid,story.party,story.roster.map(m=>[m.uid,m.species,m.lv,m.plus,
+    return JSON.stringify([story.observationClaims,story.nextUid,story.party,story.roster.map(m=>[m.uid,m.species,m.lv,m.plus,
       m.breedProtected,m.nickname,m.birth,m.seedStats,m.plusGrowthFrom]),story.owned,story.observed,
       story.breedingHistory?.length,story.recipeClues,story.discoveredSpecialRecipes]);
   }
@@ -80,14 +80,14 @@ window.Recommendations = (() => {
         const a=pool[x.all[0]].mon,b=pool[y.all[x===y?1:0]].mon;
         const {first,second}=BreedingRanks.resolve(a,b);
         const child=specials.get(pairKey(x.id,y.id));
-        const known=child!=null && status(child).joined && !BreedingGuide.concealed(story,child)
+        const known=child!=null && BattleData.recipeAllowed(story,child) && status(child).joined && !BreedingGuide.concealed(story,child)
           && BreedingGuide.knowsSpecial(story,x.id,y.id,child);
         count(first,known && first===child);
         if(second!==first)count(second,known && second===child);
         const ordinary=id=>id===first || id===second;
         if(x.body!=null && !ordinary(x.body))count(x.body,known && x.body===child);
         if(y.body!=null && y.body!==x.body && !ordinary(y.body))count(y.body,known && y.body===child);
-        if(child!=null && !ordinary(child) && child!==x.body && child!==y.body)count(known?child:0,true);
+        if(child!=null && BattleData.recipeAllowed(story,child) && !ordinary(child) && child!==x.body && child!==y.body)count(known?child:0,true);
       }
     }
     if(!comparing){
@@ -131,7 +131,7 @@ window.Recommendations = (() => {
       const i=Math.floor(ordered[k]/n),j=ordered[k]%n;
       const a=pool[i].mon,b=pool[j].mon;
       const id=selected || specials.get(pairKey(a.species,b.species));
-      const card=Breeding.pairOptions(a,b).cards.find(c=>c.id===id);
+      const card=Breeding.pairOptions(a,b,story).cards.find(c=>c.id===id);
       return {a,b,id,card,...predict(i,j)};
     }};
   }

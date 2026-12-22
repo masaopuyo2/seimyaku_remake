@@ -109,6 +109,14 @@ window.SpecialBreedingRecipes = (() => {
     }
 
     for(const [recipe,[a,b,child]] of canonical) {
+      if(!BattleData.recipeAllowed(story,child))continue;
+      if(SPECIES[child].finalBook){
+        const made=owned.has(child),ready=canCraft(a,b,child);
+        const row=view(made?'completed':ready?'paired':'hint',made?SPECIES[child].rank:null,made?child:null,
+          owned.has(a)?a:null,owned.has(b)?b:null,ready);
+        row.volume=ObservationRewards.list(story).find(r=>r.count===SPECIES[child].finalBook)?.book?.name;
+        available.set('book'+child,row);continue;
+      }
       if(completed.has(recipe)||discovered.has(recipe)) {
         addAvailable(completed.has(recipe)?'completed':'discovered',SPECIES[child].rank,child,a,b,canCraft(a,b,child));
         continue;

@@ -50,7 +50,7 @@ window.DungeonEventCombat = (() => {
     return Boolean(route && window.DungeonEvents?.eligible(route,floor,{arenaWins:1},layout ?? mine.LOOT_LAYOUT));
   }
 
-  function validBattle(value,battle,layout,story) {
+  function validBattle(value,battle,layout,story,chosen) {
     const meta=readMeta(value);
     if(!meta || !battle || battle.kind!=='wild')return false;
     if(Retune.special(meta.kind)){
@@ -62,7 +62,7 @@ window.DungeonEventCombat = (() => {
         expected.every((row,i)=>row.species===battle.enemies[i]?.species&&row.lv===battle.enemies[i]?.lv);
     }
     const extended=window.CampaignDungeons?.forBattleId(battle.dungeonId) ??
-      window.ObservationRoutes?.forBattleId(battle.dungeonId);
+      chosen ?? window.ObservationRoutes?.forBattleId(battle.dungeonId);
     if(extended){
       const n=battle.floorNumber,rows=battle.enemies;
       if(!DungeonEvents.eligible(extended,n,story,extended.engine.LOOT_LAYOUT) ||
@@ -71,7 +71,7 @@ window.DungeonEventCombat = (() => {
       const slots=rows.reduce((sum,row)=>sum+SPECIES[row.species].size,0);
       if(slots>Companions.CAPACITY || (meta.kind==='master' && slots!==Companions.CAPACITY))return false;
       // The campaign save also checks that the chosen gate matches this party.
-      if(extended.observation)return meta.kind==='nest' && extended.pools.some(pool=>
+      if(extended.observation)return meta.kind==='nest' && (chosen?.door?[chosen.pools[chosen.door.index]]:[...extended.pools,...ObservationRoutes.oldRoutes[extended.sourceId-100].pools]).some(pool=>
         rows.every(row=>pool.wild.includes(row.species)));
       if(meta.kind==='giant' && (rows.length!==1 || ![2,3].includes(slots)))return false;
       const wild=extended.engine.wildPool(n);

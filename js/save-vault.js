@@ -87,7 +87,7 @@ window.CampaignVault = (() => {
 
     function decode(entry) {
       try {
-        if (!entry || ![format,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17].includes(entry.format) || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
+        if (!entry || ![format,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18].includes(entry.format) || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
             !Number.isFinite(entry.time) || Math.abs(entry.time)>8640000000000000 || entry.id==='head' && !revision(entry)) return null;
         if(entry.quarantined || isFuture(entry) ||
            (entry.playMs!=null && (!Number.isSafeInteger(entry.playMs)||entry.playMs<0)) ||
@@ -108,13 +108,13 @@ window.CampaignVault = (() => {
 
     function isFuture(entry) {
       if(!entry)return false;
-      if(Number.isInteger(entry.format) && entry.format>17)return true;
+      if(Number.isInteger(entry.format) && entry.format>18)return true;
       if(entry.slot){
         try{const slot=JSON.parse(entry.slot);if(slot?.version>1 || slot?.data?.version>2)return true;}catch{}
       }
       try {return JSON.parse(entry.raw)?.version>2;} catch {return false;}
     }
-    const protectedLevel=entry=>[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17].includes(entry?.format)?entry.format:format;
+    const protectedLevel=entry=>[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18].includes(entry?.format)?entry.format:format;
 
     function fromRaw(raw) {try {return typeof raw==='string' ? validate(raw) : null;} catch {return null;}}
     function parseManual(raw) {

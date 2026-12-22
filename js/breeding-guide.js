@@ -47,7 +47,7 @@ window.BreedingGuide = (() => {
 
   // Parent IDs determine stable, directional keys, independent of recipe list order.
   const clueKey=(anchor,partner)=>'h'+(anchor*10000+partner);
-  const validClueRecipes=RECIPES.filter(([a,b,child])=>SPECIES[a] && SPECIES[b] && SPECIES[child]);
+  const validClueRecipes=RECIPES.filter(([a,b,child])=>!SPECIES[child]?.finalBook && SPECIES[a] && SPECIES[b] && SPECIES[child]);
   const clues=hintRegistry(validClueRecipes.flatMap(([a,b,child])=>{
     const rule=(anchor,partner)=>({key:clueKey(anchor,partner),anchor,partner,child,revealPartner:true});
     return a===b?[rule(a,b)]:[rule(a,b),rule(b,a)];
@@ -97,6 +97,7 @@ window.BreedingGuide = (() => {
   }
 
   function knowsSpecial(story,a,b,child,earnedHint=clues.parts) {
+    if(!BattleData.recipeAllowed(story,child))return false;
     if(!specialParents.get(a)?.some(entry=>entry.partner===b && entry.child===child))return false;
     if(story.owned?.includes(child) || story.roster?.some(mon=>mon.species===child))return true;
     const recorded=SpecialBreedingRecipes.completedRecipes(story).has(a<=b?a+':'+b+':'+child:b+':'+a+':'+child);
@@ -209,7 +210,7 @@ window.BreedingGuide = (() => {
         route.dataset.guideRoute='';
         const materials=element('ul','br-guide-materials');
         for(const material of recipe.materials)materials.append(materialRow(material));
-        route.append(pill(recipe),materials);
+        if(recipe.volume)route.append(element('strong','star-progress',recipe.volume));route.append(pill(recipe),materials);
         routes.append(route);
       }
       body.append(routes);
@@ -262,7 +263,7 @@ window.BreedingGuide = (() => {
           const text=element('span','br-guide-card-copy');
           text.append(element('strong','',cardName(entry)));
           const meta=element('span','br-guide-card-meta');
-          meta.append(pill(entry.routes[0]));
+          if(entry.routes[0].volume)meta.append(element('span','star-progress',entry.routes[0].volume));meta.append(pill(entry.routes[0]));
           if(entry.child===null)meta.append(element('span','br-guide-label','完成 '+unknown));
           else if(entry.rank===null)meta.append(element('span','br-guide-label','遭遇済み・未加入'));
           else meta.append(element('span','br-guide-label',RANKS[entry.rank]+'ランク'));

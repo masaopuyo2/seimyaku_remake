@@ -18,6 +18,7 @@ window.StarOrb=(()=>{
   function reason(kept,giver,id){
     if(typeof id!=='string'||!Object.hasOwn(policy,id))return '登録されていない特性です';
     if(!S[giver.species]?.traits.includes(id)||!Companions.traitsOf({...giver,awakened:null}).includes(id))return '後から加えた特性は渡せません';
+    if(S[giver.species].finalBook&&(T[id].owner||id==='ai4'))return 'この特性は本人だけのものです';
     if(policy[id].reason)return policy[id].reason;
     if(S[kept.species].size===4&&excludedX.has(id))return id==='star825'?'Xサイズの行動順には適用されません':'ほかの味方がいないXサイズでは発動できません';
     const native=S[kept.species].traits;
@@ -34,7 +35,7 @@ window.StarOrb=(()=>{
   const base=id=>Companions.inheritedStats({uid:1,lv:99,plus:0,species:id});
   function median(size){
     if(!centers.has(size)){
-      const rows=Object.keys(S).filter(id=>S[id].size===size&&S[id].rank===9).map(base);
+      const rows=Object.keys(S).filter(id=>!S[id].finalBook&&S[id].size===size&&S[id].rank===9).map(base);
       const n=rows.length;
       centers.set(size,rows[0].map((_,i)=>{
         const a=rows.map(row=>row[i]).sort((x,y)=>x-y);

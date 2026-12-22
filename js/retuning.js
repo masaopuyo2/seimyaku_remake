@@ -12,7 +12,7 @@ window.Retune=(()=>{
  });
  const {SPECIES:M,RECIPES}=BattleData;
  const children=new Set(RECIPES.map(row=>row[2]));
- const available=m=>m.size<4&&!m.rewardOnly&&!m.trainingOnly&&!m.boss&&![851,1101,844].includes(m.id)&&
+ const available=m=>!m.finalBook&&m.size<4&&!m.rewardOnly&&!m.trainingOnly&&!m.boss&&![851,1101,844].includes(m.id)&&
     (children.has(m.id)||m.scout&&!m.specialOnly);
  const pool=Object.values(M).filter(available).map(m=>m.id);
  const stars=pool.filter(id=>M[id].rank===9);

@@ -48,7 +48,7 @@ window.DungeonDetailData = (() => {
   }
 
   function observationEncounters(route,floors) {
-    const doors=route.door?[route.door]:ObservationRoutes.doors;
+    const doors=route.door?[route.door]:route.gateList;
     return doors.flatMap(door=>{
       const pool=ObservationRoutes.pools(route,door.index);
       if(!pool)return [];

@@ -4370,7 +4370,7 @@ window.MoonInn=(()=>{
      }
      case 'rumorBreeder':{
        const known=new Set(s.owned||[]);
-       const pool=RECIPES.filter(([a,b,c])=>M[a]&&M[b]&&M[c] && M[c].rank<=Math.min(9,3+(s.arenaWins||0)));
+       const pool=RECIPES.filter(([a,b,c])=>!M[c]?.finalBook&&M[a]&&M[b]&&M[c] && M[c].rank<=Math.min(9,3+(s.arenaWins||0)));
        const near=pool.filter(([a,b])=>known.has(a)||known.has(b));
        const list=near.length && t%2===0?near:pool;
        if(!list.length)return ['牧場の飼育係','旅の仲間が増えたら、また寄ってね。相性のいい子を探しておくよ。'];

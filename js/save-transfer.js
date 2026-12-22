@@ -122,6 +122,8 @@
     }
     if(value.battle?.royal!==undefined && (area!=='town' ||
        FixedMaps.create().rooms[value.world.roomId]?.key!=='arenaInterior'))return null;
+    if(value.mine?.observationVersion!==undefined &&
+       (value.mine.observationVersion!==2 || !ObservationRoutes.get(value.mine.dungeonId)))return null;
     const engine=DungeonRoutes.forRun(value.mine,story)?.engine;
     if (area === 'town' ? value.mine != null :
         !DungeonRoutes.validRun(value.mine,value.world,story) || !importableWorld(value.mine.returnWorld,'town') ||
@@ -183,7 +185,7 @@
     catch {throw Error('JSON形式のセーブファイルを選んでください。');}
     if (!record(data)) throw Error('星脈2のセーブ形式を確認してください。');
     if (Object.hasOwn(data,'format')) {
-      if (data.format !== format || ![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
+      if (data.format !== format || ![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18].includes(data.version)) throw Error('未対応のセーブファイル形式です。');
       const records=data.records;
       if(!record(records) || Object.keys(records).some(id=>!Object.hasOwn(keys,id)))throw Error('この形式のセーブ枠を読み込めません。');
       const main=Object.fromEntries(Object.entries(records).filter(([id])=>id==='campaign'||id==='manualCampaign'));

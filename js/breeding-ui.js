@@ -142,6 +142,7 @@ window.BreedingWorkshop = (() => {
       const status = statusOf(species), block = element('div','br-profile');
       if (!identityIsPublic(card,status)) {
         block.append(element('strong','','？？？？'),element('span','','姿と詳細は誕生時に記録されます。'));
+        if(SPECIES[species].finalBook)block.append(element('span','',destination+'　出撃枠 '+partySlots+'／'+Companions.CAPACITY));
         return block;
       }
       const def = SPECIES[species];
@@ -693,7 +694,7 @@ window.BreedingWorkshop = (() => {
             if(!child)return false;
             solved=MasterNotes.resolve(draft);return true;
           };
-          if(plan.orb||check){
+          if(plan.orb||check||SPECIES[plan.species].finalBook){
             if(!await commit(create)){
               if(!body.isConnected)return;
               submitted=false;

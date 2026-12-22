@@ -7,17 +7,20 @@
   const actionTraits = new Set(['ai12','ai13','ai2','ai23','ai3','ai34','ai4']);
   const pairKey = (a, b) => a < b ? a + ':' + b : b + ':' + a;
   const recipeByPair = new Map(RECIPES.map(([a, b, child]) => [pairKey(a, b), child]));
-  const specialChild = (a, b) => recipeByPair.get(pairKey(a.species, b.species)) ?? null;
+  const specialChild = (a,b,story) => {
+    const id=recipeByPair.get(pairKey(a.species,b.species));
+    return id && BattleData.recipeAllowed(story,id)?id:null;
+  };
 
   // Old callers use the special route (when valid), or ordinary candidate one.
-  function offspringOf(a, b) {
-    const child = specialChild(a, b);
+  function offspringOf(a, b,story) {
+    const child = specialChild(a, b,story);
     if (child !== null) return {species: child, special: true};
     return {species: window.BreedingRanks.resolve(a, b).first, special: false};
   }
 
-  function breedingPlan(a, b) {
-    const {species, special} = offspringOf(a, b);
+  function breedingPlan(a, b,story) {
+    const {species, special} = offspringOf(a, b,story);
     return inheritance(a, b, species, special);
   }
 
@@ -136,11 +139,11 @@
     return def.size === xSize ? null : def.id;
   }
 
-  function candidateList(a, b, side, both = false) {
+  function candidateList(a, b, side, both = false,story) {
     if (side !== 'A' && side !== 'B') return null;
     const {first, second} = window.BreedingRanks.resolve(a, b);
     const bodies = [bodyOf(a), bodyOf(b)];
-    const body = bodies[side === 'A' ? 0 : 1], special = specialChild(a, b);
+    const body = bodies[side === 'A' ? 0 : 1], special = specialChild(a, b,story);
     const cards = [];
     const routes=[['rank1',first],['rank2',second],['body',body,side]];
     if (both) routes.push(['body',bodies[1],'B']);
@@ -166,24 +169,24 @@
   // any of the cards leaves the party, discoveries, bag and history untouched.
   function candidates(story, uidA, uidB, body = 'A') {
     const parents = parentsFor(story, uidA, uidB);
-    return parents && candidateList(...parents, body);
+    return parents && candidateList(...parents, body,false,story);
   }
 
   // Read-only aggregation for an already eligible pair. Keep the side used
   // by the existing preview/confirmation API even when both bodies coincide.
-  function pairOptions(a,b) {
+  function pairOptions(a,b,story) {
     if (!a || !b || a.uid===b.uid || a.breedProtected || b.breedProtected) return null;
-    return candidateList(a,b,'A',true);
+    return candidateList(a,b,'A',true,story);
   }
 
   function allCandidates(story,uidA,uidB) {
     const parents=parentsFor(story,uidA,uidB);
-    return parents && pairOptions(...parents);
+    return parents && pairOptions(...parents,story);
   }
 
   function canMakeSpecial(story, uidA, uidB, child) {
     const parents = parentsFor(story, uidA, uidB);
-    const result = parents && specialChild(...parents);
+    const result = parents && specialChild(...parents,story);
     return result !== null && result === child;
   }
 
@@ -200,9 +203,9 @@
         orb:{v:1,trait:selection.trait,donor:giver.species},keepUID:kept.uid,pin:story.artPins?.[kept.uid]||null,
         alias:kept.nickname||null,stock:story.bag.starOrb};
     } else if (selection === undefined) {
-      plan = breedingPlan(first, second);
+      plan = breedingPlan(first, second,story);
     } else {
-      const card = selection && candidateList(first, second, selection.body)?.cards.find(row => row.id === selection.id);
+      const card = selection && candidateList(first, second, selection.body,false,story)?.cards.find(row => row.id === selection.id);
       if (!card) return null;
       const special = card.tags.includes('special');
       plan = {...inheritance(first, second, card.id, special), tags: card.tags, source: special ? 'special' : card.tags[0]};
