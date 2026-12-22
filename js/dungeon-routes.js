@@ -269,11 +269,13 @@ window.CampaignDungeons = (() => {
   const stageAt=(route,number)=>route.stages.get(number) ?? [];
   const eligible=Object.values(SPECIES).filter(m=>!m.finalBook && !m.trainingOnly && m.id!==851 && m.id!==1101);
   const heads=eligible.filter(m=>m.rank===RANKS.indexOf('★')).map(m=>m.id);
+  // Older caveRoll records can still contain the two streak prizes.
+  const rollHeads=heads.filter(id=>id!==1102 && id!==1103);
   const escorts=eligible.filter(m=>m.rank===maxWildRank && m.size===SIZES.indexOf('S')).map(m=>m.id);
   function rollCave(run,floor){
     const dice={rng:SessionRandom.fresh()};
     const pick=list=>list[Math.floor(BattleCore.randomDraw(dice)*list.length)];
-    const ids=[pick(heads)];
+    const ids=[pick(rollHeads)];
     while(ids.length<5-Companions.speciesSlots(ids[0]))ids.push(pick(escorts.filter(id=>!ids.includes(id))));
     return {version:1,floor,ids};
   }
