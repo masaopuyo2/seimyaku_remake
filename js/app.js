@@ -1204,10 +1204,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
       button.classList.add('observation-route-enter');
       button.dataset.observationRoute=button.dataset.dungeonEnter;
     }
-    const progress=textNode('p','仲間にした種 '+Observation.progress(owner).owned.toLocaleString('ja')+'／'+
-      Object.keys(BattleData.SPECIES).length.toLocaleString('ja')+'種','kbd-note');
     say('talk');
-    sheet('observationRoutes','観測の星路','星路の入口・観測碑',[progress,list],
+    sheet('observationRoutes','観測の星路','星路の入口・観測碑',[list],
       [{id:'observationRouteBack',label:'戻る'}]);
     (list.querySelector('button:not(:disabled)') || el('observationRouteBack')).focus({preventScroll:true});
   }
@@ -3462,7 +3460,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R45-4.sav');
+        exportFile(blob,'Seimyaku2_Save_R45-6.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

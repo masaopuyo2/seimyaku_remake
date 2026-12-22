@@ -63,7 +63,7 @@ window.ObservationBook = (() => {
 
     function progressLabels() {
       const {seen,owned}=Observation.progress(story);
-      return ['発見 '+number.format(seen)+'種','仲間にした '+number.format(owned)+'／'+number.format(Object.keys(BattleData.SPECIES).length)+'種'];
+      return ['発見 '+number.format(seen)+'種','仲間にした '+number.format(owned)+'種'];
     }
 
     function portrait(record) {

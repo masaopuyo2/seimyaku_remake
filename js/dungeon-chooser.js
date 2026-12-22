@@ -152,11 +152,11 @@ window.ObservationRoutes = (() => {
   }
 
   function options(story) {
-    const ids=Observation.ownedIds(story),owned=ids.size;
+    const owned=Observation.ownedIds(story).size;
     return baseRoutes.map(route=>{
       const unlocked=route.unlocked(story,owned),cleared=route.cleared(story),canEnter=route.engine.canEnter(story,owned);
       const reason=!unlocked ? 'あと'+(route.unlockOwned-owned)+'種で解放' : canEnter ? '' : '職人通りの預かり所で出撃する仲間を選ぼう。';
-      return {route,unlocked,cleared,canEnter,reason,collection:progress(route,ids)};
+      return {route,unlocked,cleared,canEnter,reason};
     });
   }
 
@@ -432,7 +432,7 @@ window.DungeonChooser = (() => {
   function create(options,enter) {
     const list=node('ul','','dungeon-destinations');
     list.id='dungeonDestinations';
-    for (const {route,unlocked,cleared,canEnter,reason,collection} of options) {
+    for (const {route,unlocked,cleared,canEnter,reason} of options) {
       const row=node('li','','dungeon-destination');
       const picture=window.DungeonIntro?.illustration(route.introArt);
       if (picture) {
@@ -456,7 +456,6 @@ window.DungeonChooser = (() => {
       if (unlocked && route.hint) summary.push(route.hint);
       body.append(head);
       if (summary.length) body.append(node('p',summary.join('　／　'),'dungeon-destination-details'));
-      if(collection)body.append(node("strong","仲間　"+collection,"star-progress"));
       if (!route.observation) body.append(node('p',route.description,'dungeon-destination-description'));
       if (reason) body.append(node('p',reason,'dungeon-destination-requirement'));
 
