@@ -80,7 +80,7 @@ window.BookshopUI=(()=>{
     return box;
   }
   function inventoryButton(owner,run){
-    const ids=[...SkillBooks.found(owner)];
+    const ids=[...SkillBooks.acquired(owner)];
     const total=ids.reduce((sum,id)=>sum+held(owner,id),0);
     const waiting=ids.reduce((sum,id)=>sum+pending(owner,id),0);
     const b=button('',run,'jr-row-button bk-inventory');
@@ -93,7 +93,7 @@ window.BookshopUI=(()=>{
   function open(owner,ui){
     const {shop,back,here,show,commit,field}=ui;
     const stock=()=>SkillBooks.shop.items(owner,s=>CampaignStory.surfaceComplete(s));
-    const discovered=()=>[...SkillBooks.found(owner)];
+    const discovered=()=>[...SkillBooks.acquired(owner)];
     const funds=()=>coins(owner.gold);
     let query='',scroll=0,chosen=null,busy=false;
     let records=!shop&&!discovered().some(id=>held(owner,id));
@@ -170,6 +170,7 @@ window.BookshopUI=(()=>{
       (last||shelf.querySelector('button'))?.focus({preventScroll:true});
     }
     function view(id,feedback='',error=false){
+      if(!shop&&!SkillBooks.acquired(owner).has(id))return list();
       const body=page(),count=held(owner,id),waiting=pending(owner,id);
       const top=frame(body,'所持 '+fmt(count)+'冊');
       const buttons=[backTo(list)];

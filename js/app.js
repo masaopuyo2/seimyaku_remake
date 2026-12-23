@@ -266,6 +266,7 @@
   function nonRegressing(value) {
     const before=campaign?.story, next=value.story;
     if(before?.skillBooks?.found?.some(id=>!next.skillBooks?.found?.includes(id)))return false;
+    if(before?.skillBooks?.acquired?.some(id=>!next.skillBooks?.acquired?.includes(id)))return false;
     const old=before?.streak,current=next.streak;
     if(old && (!current || old.serial>current.serial || old.best>current.best ||
       old.transactions>current.transactions ||
@@ -2832,7 +2833,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       for(const b of books){const line=textNode('p',b.name),img=new Image();img.src=b.book.icon;img.alt='';line.prepend(img);panel.append(line)}
       list.prepend(panel);
     }
-    if(owner && SkillBooks.found(owner).size){
+    if(owner && SkillBooks.acquired(owner).size){
       const button=BookshopUI.inventoryButton(owner,()=>{
         if(owner!==story||!list.isConnected||!modal.open||modal.dataset.panel!=='items')return;
         BookshopUI.open(owner,bookControls(owner,false,()=>openInventory(exit,'skillBooks')));
@@ -3514,7 +3515,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R46-3.sav');
+        exportFile(blob,'Seimyaku2_Save_R46-4.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

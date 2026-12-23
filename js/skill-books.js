@@ -9,9 +9,10 @@ window.SkillBooks=(()=>{
   shop.install();
   const limit=9999,allowed=new Set([...shop.stock.map(t=>t.id),...rules.all]);
   const isOriginal=tree=>originals.has(tree);
-  // The bookseller's first lesson and the late arrival are independent.
-  const empty=()=>({version:1,found:[],owned:{},pending:{},seen:false,introSeen:false});
+  // found includes pre-R46 skills for reward selection. Only acquired is a book history.
+  const empty=()=>({version:1,found:[],acquired:[],owned:{},pending:{},seen:false,introSeen:false});
   const found=story=>new Set(story.skillBooks?.found);
+  const acquired=story=>new Set(story.skillBooks?.acquired);
   const count=(story,id)=>allowed.has(id)?story.skillBooks?.owned?.[id]??0:0;
   const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
   function restore(raw,roster){
@@ -36,18 +37,37 @@ window.SkillBooks=(()=>{
     for(const [id,n] of Object.entries(raw.pending)){
       if(!seen.has(id)||raw.owned[id]!==limit||!Number.isSafeInteger(n)||n<1)return null;
     }
-    return {version:1,found:[...seen],owned:{...raw.owned},pending:{...raw.pending},seen:raw.seen,introSeen:raw.introSeen===true};
+    // Older versions mixed a roster snapshot with actual grants. A held copy
+    // or a school absent from the pre-R46 catalogue proves a grant occurred.
+    const proven=raw.found.filter(id=>Object.hasOwn(raw.owned,id)||!isOriginal(BattleData.SKILLS[id]));
+    const history=raw.acquired===undefined?proven:raw.acquired;
+    if(!Array.isArray(history)||history.length>seen.size)return null;
+    const books=new Set(history);
+    if(books.size!==history.length||history.some(id=>!seen.has(id))||proven.some(id=>!books.has(id)))return null;
+    return {version:1,found:[...seen],acquired:[...books],owned:{...raw.owned},pending:{...raw.pending},seen:raw.seen,introSeen:raw.introSeen===true};
+  }
+  // Run only after the legacy expedition and encounter have been validated.
+  function recoverReceipts({story,mine,battle}){
+    const data=story.skillBooks,history=acquired(story);
+    if(battle?.bookPrize)history.add(battle.bookPrize.id);
+    for(const state of Object.values(mine?.floorEvents??{})){
+      for(const row of state?.stall?.rows??[]){
+        if(row.kind==='book'&&row.sold)history.add(row.id);
+      }
+    }
+    data.acquired=data.found.filter(id=>history.has(id));
   }
   function grant(story,id){
     if(!allowed.has(id)||!story.skillBooks)return null;
-    const data=story.skillBooks,first=!data.found.includes(id),n=count(story,id);
+    const data=story.skillBooks,first=!data.acquired.includes(id),n=count(story,id);
     const pending=n>=limit;
     if(pending){
       const quantity=(data.pending[id]??0)+1;
       if(!Number.isSafeInteger(quantity))return null;
       data.pending[id]=quantity;
     }else data.owned[id]=n+1;
-    if(first)data.found.push(id);
+    if(!data.found.includes(id))data.found.push(id);
+    if(first)data.acquired.push(id);
     return {id,first,pending};
   }
   function buy(story,id){
@@ -73,5 +93,5 @@ window.SkillBooks=(()=>{
     else data.owned[id]=n-1;
     return true;
   }
-  return Object.freeze({catalog,rules,shop,isOriginal,empty,restore,limit,count,found,grant,buy,plan,learn});
+  return Object.freeze({catalog,rules,shop,isOriginal,empty,restore,recoverReceipts,limit,count,found,acquired,grant,buy,plan,learn});
 })();

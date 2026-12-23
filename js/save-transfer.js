@@ -143,6 +143,8 @@
       result.battle = restoreBattle(value.battle,story);
       if (!result.battle) return null;
     }
+    if(value.story.skillBooks && value.story.skillBooks.acquired===undefined && result.mine?.bookVoyage===1)
+      SkillBooks.recoverReceipts(result);
     return result;
   }
   function normalizedRecords(records, campaignValidator=normalizeCampaign) {
