@@ -199,23 +199,27 @@
     const growthBonus = mon.uid > 0 ? 1 + def.rank / 100 : 1;
     return birth.map((value, i) => value + (mon.seedStats?.[i] ?? 0) + Math.floor(def.growth[i] * growthSteps * growthBonus * boost));
   }
-  // The species decides all size bonuses. Leave birth and inherited stats untouched.
+  // Awakening promotes only the X combat bonuses, never the species or its rank.
   const xRanks = ['A','S','SS'].map(rank=>ranks.indexOf(rank));
-  function xTier(id) {
+  function xTier(id,awakened=false) {
     if (speciesSlots(id)!==4) return 0;
+    if (awakened) return 3;
     const rank=species[id].rank;
     return rank>=xRanks[2]?3:rank>=xRanks[1]?2:rank>=xRanks[0]?1:0;
   }
-  function traitText(id,trait) {
-    const tier=trait==='colossal'?xTier(id):0;
+  // A resumed battle uses the rules it started with, even after the roster is upgraded.
+  const xBattleTier=unit=>unit.xRanked===true ? xTier(unit.species,unit.xAwakened===true) : 0;
+  function traitText(id,trait,awakened=false) {
+    const tier=trait==='colossal'?xTier(id,awakened):0;
     if(!tier)return traits[trait]?.desc;
-    return '通常サイズの行動後に動く。攻撃は敵全体に直撃し、実際に与えた平均ダメージの20％で全体に追撃。'+
+    return (awakened&&xTier(id)<3?'星昇覚醒で★相当のサイズ特性を発揮。':'')+
+      '通常サイズの行動後に動く。攻撃は敵全体に直撃し、実際に与えた平均ダメージの20％で全体に追撃。'+
       (tier>=2?'最大HPが20％、攻撃力と賢さが10％上がる。':'')+
       (tier>=3?'属性ダメージと状態異常を受ける確率を半減。':'');
   }
   // Input is the final unboosted stat line, including gear, skills and encounter scaling.
-  function xStats(id,stats,fixedHP=false) {
-    if(xTier(id)<2)return stats;
+  function xStats(id,stats,fixedHP=false,awakened=false) {
+    if(xTier(id,awakened)<2)return stats;
     return {...stats,hp:fixedHP?stats.hp:stats.hp+Math.floor(stats.hp/5),
       atk:stats.atk+Math.floor(stats.atk/10),wis:stats.wis+Math.floor(stats.wis/10)};
   }
@@ -240,7 +244,7 @@
         (training ? Math.min(BattleData.R7.trainingCaps[id], training[id]) : 0);
       return [id, Math.max(1, Math.floor((values[i] + passive + extra + (gear[id] || 0)) * scale))];
     }));
-    return ranked ? xStats(mon.species,stats) : stats;
+    return ranked ? xStats(mon.species,stats,false,mon.uid>0&&mon.awakened) : stats;
   }
   function xpRequired(mon) {
     const lv = mon.lv;
@@ -299,7 +303,7 @@
       if (mon.uid > 0 && mon.plus > 0) mon.plusGrowthFrom ??= oldLevel;
       const after = battleStats(mon,1,ranked);
       if(!safeStats(after))return 0;
-      if(mon.hp || xTier(mon.species)<2)mon.hp = Math.min(after.hp, mon.hp + (after.hp - old.hp));
+      if(mon.hp || xTier(mon.species,mon.awakened)<2)mon.hp = Math.min(after.hp, mon.hp + (after.hp - old.hp));
       mon.mp = Math.min(after.mp, mon.mp + (after.mp - old.mp));
     }
     Object.assign(target,mon);
@@ -368,7 +372,7 @@
     return (text.includes('敵全体')?'':'敵全体。')+text+(effect?effect+'は選んだ1体のみ。':'');
   }
   function memberMoveText(mon,a){
-    return xMoveText(a,xTier(mon?.species)>0&&xDirect(a));
+    return xMoveText(a,xTier(mon?.species,mon?.awakened)>0&&xDirect(a));
   }
   function moveView(id, source,mon) {
     const action = BattleData.moveFor(mon,id);
@@ -428,7 +432,7 @@
       plus: mon.plus, xp: mon.xp, xpRequired: required, xpRemaining: mon.lv < cap ? Math.max(0, required - mon.xp) : 0,
       hp: mon.hp, maxHp: stats.hp, mp: mon.mp, maxMp: stats.mp, stats,
       tactic: {id: mon.tactic, name: tactic.name, description: tactic.desc},
-      traits: traitsOf(mon).map(id => ({id, name: traits[id].name, description: traitText(mon.species,id),
+      traits: traitsOf(mon).map(id => ({id, name: traits[id].name, description: traitText(mon.species,id,mon.awakened),
         kind: mon.awakened?.trait===id?'継承':traits[id].owner ? '固有特性' : traits[id].size ? 'サイズ特性' : traits[id].fixed ? '固定特性' : '通常特性'})),
       skills, skillCapacity: skillCapacity(def.size), reserveSkills: (mon.reserveSkills || []).map(row=>skillView(row,mon)), moves, sp: mon.sp, weapon: mon.weapon ? { id: mon.weapon, name: weapons[mon.weapon].name,
         description: weapons[mon.weapon].effect || Object.entries(weapons[mon.weapon].stats).map(([key, value]) =>
@@ -653,7 +657,7 @@
       owned: [...owned], observed: [...new Set([...validIds(story.observed), ...owned])] };
   }
 
-  window.Companions = Object.freeze({ CAPACITY, maxLevel, canAllocate, safeStats, slotCost, speciesSlots, xTier, xStats, traitText, xDirect, xFocusEffect, xMoveText, skillCapacity, addSignature, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
+  window.Companions = Object.freeze({ CAPACITY, maxLevel, canAllocate, safeStats, slotCost, speciesSlots, xTier, xBattleTier, xStats, traitText, xDirect, xFocusEffect, xMoveText, skillCapacity, addSignature, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
     bindPartyLocation, canArrangeParty,
     starters, starterBag: supply, preview, skillView, details, members, inventory,
     emptyParty, restoreParty, observe, grant, newMonster, newRecruit, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,

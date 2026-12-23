@@ -178,7 +178,7 @@ window.BreedingWorkshop = (() => {
       for(const id of ids){
         const trait=TRAITS[id];
         const item=element('div','br-trait');
-        item.append(element('dt','',trait.name),element('dd','',Companions.traitText(plan.species,id)));
+        item.append(element('dt','',trait.name),element('dd','',Companions.traitText(plan.species,id,plan.orb)));
         if(trait.owner || actions.includes(id))item.dataset.highlight='';
         list.append(item);
       }
@@ -189,7 +189,9 @@ window.BreedingWorkshop = (() => {
     function previewTraits() {
       if(!hasOrdinaryRoute(selected) && !showDetails(selected))return null;
       const swap=trait?{slot,trait}:undefined;
-      return traitPanel(Companions.traitsOf({species:plan.species,swap}));
+      const child={species:plan.species,swap};
+      if(plan.orb && Companions.speciesSlots(plan.species)===4)child.awakened=plan.orb;
+      return traitPanel(Companions.traitsOf(child));
     }
 
     function choices(preview,review) {
@@ -233,6 +235,12 @@ window.BreedingWorkshop = (() => {
       section.append(grid);return section;
     }
 
+    function orbSizeNote(parent){
+      if(Companions.speciesSlots(parent.species)!==4)return '';
+      return Companions.xTier(parent.species)===3 ?
+        'すでに★と同じXサイズ補正を持つため、覚醒しても補正は重なりません。' :
+        '星昇覚醒中は★と同じXサイズ補正を受けます。種族ランクと行動回数は変わりません。';
+    }
     function orbPicker(side='A'){
       const pair=parents.map(uid=>story.roster.find(m=>m.uid===uid));
       if(!pair.every(Boolean)||!isHere())return;
@@ -247,15 +255,17 @@ window.BreedingWorkshop = (() => {
         b.prepend(element('strong','',parentSide(i)+' #'+m.uid+'　'+(m===kept?'姿を残す':'特性を渡す')));
         row.append(b);
       }
-      body.append(row,element('p','br-muted',nameOf(kept)+'の種族・サイズ・愛称・個別の絵柄を引き継ぐ。両親を使い、Lv.1から育て直す。'),
-        element('h3','br-heading',nameOf(giver)+'から特性を1つ選ぶ'));
+      body.append(row,element('p','br-muted',nameOf(kept)+'の種族・サイズ・愛称・個別の絵柄を引き継ぐ。両親を使い、Lv.1から育て直す。'));
+      const note=orbSizeNote(kept);
+      if(note)body.append(element('p','orb-frame',note));
+      body.append(element('h3','br-heading',nameOf(giver)+'から特性を1つ選ぶ'));
       if(kept.awakened)body.append(element('p','br-warning','再覚醒で「'+TRAITS[kept.awakened.trait].name+'」を置き換えます。成長補正は重なりません。'));
       let count=0;
       for(const id of Companions.traitsOf(giver)){
         const why=StarOrb.reason(kept,giver,id);
         const b=element('button','orb-choice');
         b.type='button';b.dataset.orbTrait=id;b.disabled=!!why||story.bag.starOrb<cost;
-        b.append(element('strong','',TRAITS[id].name),element('small','',Companions.traitText(giver.species,id)));
+        b.append(element('strong','',TRAITS[id].name),element('small','',Companions.traitText(giver.species,id,giver.awakened)));
         if(why)b.append(element('small','',why));else count++;
         b.onclick=()=>{
           if(!body.isConnected)return;
@@ -281,6 +291,8 @@ window.BreedingWorkshop = (() => {
       box.append(name,element('p','', '継承　'+TRAITS[plan.orb.trait].name+'　／　'+SPECIES[plan.orb.donor].name),
         element('small','',TRAITS[plan.orb.trait].desc),
         element('p','', '星昇の宝珠　'+plan.stock+' → '+(plan.stock-StarOrb.settings.cost)+' 個　／　Lv.1から育て直し'));
+      const note=orbSizeNote(child);
+      if(note)box.append(element('p','',note));
       const table=element('table','orb-table');
       for(const lv of [0,1,50,99]){
         const row=table.insertRow();
@@ -673,6 +685,9 @@ window.BreedingWorkshop = (() => {
           const effect=m.boost?(keep?'成長補正は維持。':'覚醒の成長補正と'):'';
           const next=keep?' → 「'+TRAITS[plan.orb.trait].name+'」':'';
           warning.append(element('p','',m.name+' #'+m.uid+'　'+effect+'追加特性「'+TRAITS[m.trait].name+'」'+next));
+          const parent=m.uid===a.uid?a:b;
+          if(Companions.speciesSlots(parent.species)===4 && Companions.xTier(parent.species)<3)
+            warning.append(element('p','',keep?'★相当のXサイズ補正を維持します。':'覚醒で得た★相当のXサイズ補正は引き継がれません。'));
         }
         check=element('input');check.type='checkbox';check.id='orb-accept';
         const label=element('label');label.append(check,'失う内容を確認しました');warning.append(label);body.prepend(warning);

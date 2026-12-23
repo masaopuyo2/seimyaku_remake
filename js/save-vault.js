@@ -87,7 +87,7 @@ window.CampaignVault = (() => {
 
     function decode(entry) {
       try {
-        if (!entry || ![format,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20].includes(entry.format) || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
+        if (!entry || ![format,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21].includes(entry.format) || typeof entry.raw!=='string' || checksum(entry.raw)!==entry.checksum ||
             !Number.isFinite(entry.time) || Math.abs(entry.time)>8640000000000000 || entry.id==='head' && !revision(entry)) return null;
         if(entry.quarantined || isFuture(entry) ||
            (entry.playMs!=null && (!Number.isSafeInteger(entry.playMs)||entry.playMs<0)) ||
@@ -102,19 +102,19 @@ window.CampaignVault = (() => {
 
     function wrap(id, raw, data, playMs, detail={}, time=Date.now(), version=release) {
       const level=RecipeDiscovery.saveFormat(data);
-      return {id,format:level,raw,checksum:checksum(raw),time,release:level>=19?'R46-7':level>=16?'R45':level===15?'R42-8':level===14?'R42-2':level===13?'R41-1':level===12?'R41':level===11?'R40-9':level===10?'R40-7':level===9?'R40-6':level===8?'R40-4':level===7?'R39-8':level===6?'R39-7':level===5?'R39-6':level===4?'R39-2c':level===3?'R39-2b':level===2?'R39-2':version,saveVersion:data?.version??null,
+      return {id,format:level,raw,checksum:checksum(raw),time,release:level>=19?'R46-9':level>=16?'R45':level===15?'R42-8':level===14?'R42-2':level===13?'R41-1':level===12?'R41':level===11?'R40-9':level===10?'R40-7':level===9?'R40-6':level===8?'R40-4':level===7?'R39-8':level===6?'R39-7':level===5?'R39-6':level===4?'R39-2c':level===3?'R39-2b':level===2?'R39-2':version,saveVersion:data?.version??null,
         playMs,info:data?describe(data):null,...detail};
     }
 
     function isFuture(entry) {
       if(!entry)return false;
-      if(Number.isInteger(entry.format) && entry.format>20)return true;
+      if(Number.isInteger(entry.format) && entry.format>21)return true;
       if(entry.slot){
         try{const slot=JSON.parse(entry.slot);if(slot?.version>1 || slot?.data?.version>2)return true;}catch{}
       }
       try {return JSON.parse(entry.raw)?.version>2;} catch {return false;}
     }
-    const protectedLevel=entry=>[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20].includes(entry?.format)?entry.format:format;
+    const protectedLevel=entry=>[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21].includes(entry?.format)?entry.format:format;
 
     function fromRaw(raw) {try {return typeof raw==='string' ? validate(raw) : null;} catch {return null;}}
     function parseManual(raw) {

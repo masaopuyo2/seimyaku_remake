@@ -50,6 +50,11 @@ window.RecipeDiscovery=(()=>{
     if(!save?.story)return 1;
     // Older clients cannot resume an enhanced X fight or validate HP above the old cap.
     const b=save.battle;
+    // R46-7 still understands native S stats, but not an orb-upgraded battle
+    // or HP above the former cap on an awakened A or lower X.
+    if(b?.allies.some(u=>u.xAwakened))return 21;
+    if(save.story.roster?.some(m=>m.awakened && Companions.speciesSlots(m.species)===4 &&
+        Companions.xTier(m.species)<2 && m.hp>Companions.battleStats(m,1,false).hp))return 21;
     if(b && [...b.allies,...b.enemies].some(u=>u.xRanked && Companions.xTier(u.species)))return 20;
     if(save.story.roster?.some(m=>Companions.xTier(m.species)>=2 &&
         m.hp>Companions.battleStats(m,1,false).hp))return 20;

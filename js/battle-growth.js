@@ -11,7 +11,7 @@ window.BattleGrowth = (() => {
     return Companions.activeParty(story).map(mon => ({
       uid:mon.uid, species:mon.species, lv:mon.lv, sp:mon.sp, weapon:mon.weapon,
       plus:mon.plus, plusGrowthFrom:mon.plusGrowthFrom,
-      ...(mon.awakened && Companions.xTier(mon.species)>=2 ? {awakened:mon.awakened} : {}),
+      ...(mon.awakened && Companions.speciesSlots(mon.species)===4 ? {awakened:mon.awakened} : {}),
       birth:mon.birth?.slice() ?? null, seedStats:mon.seedStats?.slice(),
       skills:mon.skills.map(({id,points}) => ({id,points}))
     }));
@@ -24,7 +24,7 @@ window.BattleGrowth = (() => {
       const mon = after.get(previous.uid);
       if (!mon || mon.species !== previous.species || mon.lv <= previous.lv) continue;
       const unit=battle?.allies.find(u=>u.uid===mon.uid);
-      const ranked=!unit || Companions.speciesSlots(unit.species)!==4 || unit.xRanked===true;
+      const ranked=!unit || Companions.xBattleTier(unit)>=2;
       const startingStats = Companions.battleStats(previous,1,ranked);
       const endingStats = Companions.battleStats(mon,1,ranked);
       const startingPerks = Companions.perksOf(previous);

@@ -30,8 +30,9 @@
   const alive = units => units.filter(unit => unit.hp > 0);
   const has = (unit, trait) => unit.traits.includes(trait);
   const isColossal = unit => speciesSlots(unit.species) === 4;
-  // A missing marker means a battle already in progress before R46-6.
-  const xLevel = unit => unit.xRanked===true ? Companions.xTier(unit.species) : 0;
+  // R46-6 introduced xRanked. Only upgraded allies need the R46-8 marker.
+  const xLevel = Companions.xBattleTier;
+  const orbUpgrade = (unit,orb) => !!orb && isColossal(unit) && Companions.xTier(unit.species)<3;
   const xSpread = (unit,action) => xLevel(unit)>0 && Companions.xDirect(action);
   // Keep the original move's single-target power and trait conditions. Only the
   // primary target can lose its buffs or have its shield ignored by a purge.
@@ -119,6 +120,7 @@
     const recovery = WEAPONS?.[mon.weapon]?.recovery;
     return {
       ...(isColossal(mon)?{xRanked:true}:{}),
+      ...(mon.uid>0 && orbUpgrade(mon,mon.awakened)?{xAwakened:true}:{}),
       key, uid:mon.uid, species:mon.species, lv:mon.lv, name:mon.nickname || SPECIES[mon.species].name,
       ...(mon.awakened?{orbTrait:mon.awakened.trait}:{}), traits:[...traitsOf(mon)], perks:[...perksOf(mon)], tactic:mon.tactic, stats,
       hp:mon.uid > 0 ? Math.min(stats.hp,mon.hp ?? stats.hp) : stats.hp,
@@ -148,12 +150,16 @@
     const deployed = activeParty(story);
     const allies = kind === 'arena' && previousArenaTeam
       ? previousArenaTeam.map(({fruit,...unit}) => {
-          if(isColossal(unit) && !unit.xRanked) {
-            // The first new match after a legacy wave retains the HP deficit.
-            const oldHP=unit.stats.hp;
-            unit.stats=Companions.xStats(unit.species,unit.stats);
-            if(unit.hp>0)unit.hp+=unit.stats.hp-oldHP;
+          if(isColossal(unit)) {
+            const previous=xLevel(unit);
             unit.xRanked=true;
+            if(orbUpgrade(unit,unit.orbTrait))unit.xAwakened=true;
+            // Cross the stat threshold once. S already had it in R46-6/7.
+            if(previous<2 && xLevel(unit)>=2){
+              const oldHP=unit.stats.hp;
+              unit.stats=Companions.xStats(unit.species,unit.stats,false,unit.xAwakened);
+              if(unit.hp>0)unit.hp+=unit.stats.hp-oldHP;
+            }
           }
           return {...unit,effects:{}};
         })
@@ -178,6 +184,12 @@
       unit.hp = unit.stats.hp; unit.mp = unit.stats.mp;
       if (entry.actions) unit.actionRange = [...entry.actions];
       if (phase) applyCampaignLoadout(unit,phase.enemies[i]);
+      // Teach only the rolled cave leader's native move at battle start.
+      // Keep the tree's original healing rotation and saved battles' move lists.
+      if (i===0 && phase?.routeId==='star-cave' && encounter.caveRoll && unit.species!==1098) {
+        const move=BattleData.Signatures.natives[unit.species];
+        if (move && Object.hasOwn(ACTIONS,move) && !unit.perks.includes(move)) unit.perks.push(move);
+      }
       if (entry.statusRateScale != null) unit.statusRateScale = entry.statusRateScale;
       if (entry.fleeRate) unit.fleeRate = entry.fleeRate;
       return unit;
@@ -681,6 +693,11 @@
           }
           if(action.partial)score+=action.partial.filter(key=>friend.effects[key])
             .reduce((v,key)=>v+(key==='freeze'||key==='paralysis'?30:11),0);
+          // These two cave techniques otherwise lose to cheaper generic support.
+          // Value the poison tick prevented or the guard added when renewing an expiring shield.
+          if (unit.uid===0 && id==='signature1109' && friend.effects.poison) score+=friend.stats.hp*.05;
+          if (unit.uid===0 && id==='signature1104' && friend.effects.shield===1 && !friend.effects.guard && wound<.68)
+            score+=friend.stats.hp*.12;
           if (action.cleanse && ailments.length) {
             score += ailments.reduce((value,key) => value +
               (key === 'freeze' || key === 'paralysis' ? 30 : 11), 0);
@@ -1030,7 +1047,8 @@
                 clearWithTrait(unit,unit,['weak'],'r6_knot');
               friend.hp += amount;
               cue('heal',friend,{amount});
-              if(action.fruit && has(unit,'r6_star1113')){
+              // Stored fruit is ally-only in battle saves. The cave boss still heals and cleanses.
+              if(action.fruit && unit.uid>0 && has(unit,'r6_star1113')){
                 const hp=Math.min(Math.floor(friend.stats.hp/5),Math.floor(surplus/2));
                 if(hp>0 && hp>=(friend.fruit?.hp||0)){
                   friend.fruit={hp,expires:battle.turn+1};
@@ -1436,7 +1454,7 @@
       '計'+xp+' EXP・'+(low===high?'各'+high:'配分'+low+'〜'+high)+' EXP');
     for (const [i,unit] of survivors.entries()) {
       const mon=story.roster.find(member => member.uid===unit.uid);
-      const ranked=!isColossal(unit) || unit.xRanked===true;
+      const ranked=xLevel(unit)>=2;
       if (mon && gainXP(mon,shares[i],ranked)) {
         const previous=unit.stats;
         unit.stats = battleStats(mon,1,ranked);
@@ -1737,6 +1755,8 @@
     if(unit.openingWeapon!==undefined && (!isAlly || typeof unit.openingWeapon!=='string' ||
         !WEAPONS[unit.openingWeapon]?.opening))return false;
     if(unit.xRanked!==undefined && (unit.xRanked!==true || !isColossal(unit)))return false;
+    if(unit.xAwakened!==undefined && (!isAlly || unit.xAwakened!==true ||
+        unit.xRanked!==true || !orbUpgrade(unit,unit.orbTrait)))return false;
     const range=unit.actionRange;
     if (range!=null && !(Array.isArray(range) && range.length===2 && range.every(n=>Number.isInteger(n)&&n>=1&&n<=6) && range[1]>=range[0]))return false;
     return true;
