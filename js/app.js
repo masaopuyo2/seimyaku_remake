@@ -1053,7 +1053,13 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(savedName)mon.nickname=savedName;
         else delete mon.nickname;
       }else if(whole){
-        if(books&&mine)Object.assign(mine,run);
+        if(books&&mine){
+          Object.assign(mine,run);
+          // FragmentDungeon caches the live engine by chart identity. Keep the
+          // unchanged charts so visits, purchases and lessons cannot detach it.
+          if(activeDungeon()?.fragment && sameData(story.fragments.routes,draft.fragments.routes))
+            draft.fragments.routes=story.fragments.routes;
+        }
         Object.assign(story,draft);
         if(!draft.artPins)delete story.artPins;
         MonsterArt.use(story);
@@ -3515,7 +3521,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R46-4.sav');
+        exportFile(blob,'Seimyaku2_Save_R46-5.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
