@@ -199,7 +199,27 @@
     const growthBonus = mon.uid > 0 ? 1 + def.rank / 100 : 1;
     return birth.map((value, i) => value + (mon.seedStats?.[i] ?? 0) + Math.floor(def.growth[i] * growthSteps * growthBonus * boost));
   }
-  function battleStats(mon, scale = 1) {
+  // The species decides all size bonuses. Leave birth and inherited stats untouched.
+  const xRanks = ['A','S','SS'].map(rank=>ranks.indexOf(rank));
+  function xTier(id) {
+    if (speciesSlots(id)!==4) return 0;
+    const rank=species[id].rank;
+    return rank>=xRanks[2]?3:rank>=xRanks[1]?2:rank>=xRanks[0]?1:0;
+  }
+  function traitText(id,trait) {
+    const tier=trait==='colossal'?xTier(id):0;
+    if(!tier)return traits[trait]?.desc;
+    return '通常サイズの行動後に動く。攻撃は敵全体に直撃し、実際に与えた平均ダメージの20％で全体に追撃。'+
+      (tier>=2?'最大HPが20％、攻撃力と賢さが10％上がる。':'')+
+      (tier>=3?'属性ダメージと状態異常を受ける確率を半減。':'');
+  }
+  // Input is the final unboosted stat line, including gear, skills and encounter scaling.
+  function xStats(id,stats,fixedHP=false) {
+    if(xTier(id)<2)return stats;
+    return {...stats,hp:fixedHP?stats.hp:stats.hp+Math.floor(stats.hp/5),
+      atk:stats.atk+Math.floor(stats.atk/10),wis:stats.wis+Math.floor(stats.wis/10)};
+  }
+  function battleStats(mon, scale = 1, ranked = true) {
     const values = inheritedStats(mon);
     const perks = perksOf(mon), gear = weapons[mon.weapon]?.stats || {};
     const bonuses = {hp:0, mp:0, atk:0, def:0, spd:0, wis:0};
@@ -214,12 +234,13 @@
         if (tier.origin === 'new' && tier.kind === 'stat') pool[tier.key] += tier.amount;
       }
     }
-    return Object.fromEntries(statKeys.map((id, i) => {
+    const stats = Object.fromEntries(statKeys.map((id, i) => {
       const passive = perks.has(id) ? [18, 12, 8, 8, 8, 8][i] : 0;
       const extra = Math.min(BattleData.SKILL_STAT_CAPS[id], bonuses[id]) +
         (training ? Math.min(BattleData.R7.trainingCaps[id], training[id]) : 0);
       return [id, Math.max(1, Math.floor((values[i] + passive + extra + (gear[id] || 0)) * scale))];
     }));
+    return ranked ? xStats(mon.species,stats) : stats;
   }
   function xpRequired(mon) {
     const lv = mon.lv;
@@ -260,11 +281,11 @@
     mon.sp += Math.min(extra, Number.MAX_SAFE_INTEGER - mon.sp);
     mon.spGrowthVersion = spGrowthVersion;
   }
-  function gainXP(mon, amount) {
+  function gainXP(mon, amount, ranked = true) {
     if (!safeInt(amount) || !mon) return 0;
     const target=mon;
     mon={...target};
-    const oldLevel = mon.lv, old = battleStats(mon), cap = levelCap(mon);
+    const oldLevel = mon.lv, old = battleStats(mon,1,ranked), cap = levelCap(mon);
     if(!safeStats(old) || !safeInt(cap,1,maxLevel))return 0;
     mon.xp += Math.min(amount,Number.MAX_SAFE_INTEGER-mon.xp);
     while (mon.lv < cap && mon.xp >= xpRequired(mon)) {
@@ -276,9 +297,9 @@
     if (mon.lv >= cap) mon.xp = 0;
     if (mon.lv !== oldLevel) {
       if (mon.uid > 0 && mon.plus > 0) mon.plusGrowthFrom ??= oldLevel;
-      const after = battleStats(mon);
+      const after = battleStats(mon,1,ranked);
       if(!safeStats(after))return 0;
-      mon.hp = Math.min(after.hp, mon.hp + (after.hp - old.hp));
+      if(mon.hp || xTier(mon.species)<2)mon.hp = Math.min(after.hp, mon.hp + (after.hp - old.hp));
       mon.mp = Math.min(after.mp, mon.mp + (after.mp - old.mp));
     }
     Object.assign(target,mon);
@@ -332,9 +353,26 @@
     return true;
   }
 
+  const xDirect=a=>!a.all && (a.kind==='physical'||a.kind==='magic');
+  // The base technique keeps its single-target command. Only the direct hits spread.
+  function xFocusEffect(a){
+    const remove=a.purge||a.cleanMight||a.shieldOff||a.breakGuard;
+    const drain=a.drain||a.drainBuff24||a.drainWall28||a.drainPoison35||a.stealMP;
+    if((remove&&drain)||a.steal||a.depleteMp||a.effect||a.book46Dual||a.roar||a.selfMight)return '追加効果';
+    return remove?'解除':drain?'吸収':'';
+  }
+  function xMoveText(a,spread){
+    if(!spread)return a.desc;
+    const text=(a.desc||'').replace(/敵(?:1体|単体)/g,'敵全体');
+    const effect=xFocusEffect(a);
+    return (text.includes('敵全体')?'':'敵全体。')+text+(effect?effect+'は選んだ1体のみ。':'');
+  }
+  function memberMoveText(mon,a){
+    return xMoveText(a,xTier(mon?.species)>0&&xDirect(a));
+  }
   function moveView(id, source,mon) {
     const action = BattleData.moveFor(mon,id);
-    return {id, source, name: action.name, description: action.desc, mp: action.mp, kind: action.kind};
+    return {id, source, name: action.name, description: memberMoveText(mon,action), mp: action.mp, kind: action.kind};
   }
 
   const specificWardDescriptions = {
@@ -362,7 +400,7 @@
     const tree = skillTrees[row.id];
     const tiers = tree.tiers.map(tier => {
       const action = tier.kind === 'action' ? BattleData.moveFor(mon,tier.id) : null;
-      const text = action ? {name:action.name, description:action.desc} : passiveView(tier,tree);
+      const text = action ? {name:action.name, description:memberMoveText(mon,action)} : passiveView(tier,tree);
       return {id: tier.id, kind: tier.kind, points: tier.points, learned: row.points >= tier.points,
         ...text, mp: action?.mp ?? null, source: tree.name};
     });
@@ -373,7 +411,7 @@
     const def = species[mon.species];
     const stats = battleStats(mon), required = xpRequired(mon), cap = levelCap(mon);
     const tactic = tactics[mon.tactic], skills = mon.skills.map(row=>skillView(row,mon));
-    const moves = [moveView('hit', '基本行動')];
+    const moves = [moveView('hit', '基本行動',mon)];
     for (const tree of skills) {
       for (const tier of tree.tiers) {
         if (tier.learned && tier.kind === 'action' && !moves.some(move => move.id === tier.id)) {
@@ -381,7 +419,7 @@
         }
       }
     }
-    moves.push(moveView('guard', '基本行動'));
+    moves.push(moveView('guard', '基本行動',mon));
     return {
       ...(mon.awakened?{awakened:true}:{}),
       availableSignature:availableSignature(mon), uid: mon.uid, speciesId: def.id, name: mon.nickname || def.name, speciesName: def.name,
@@ -390,7 +428,7 @@
       plus: mon.plus, xp: mon.xp, xpRequired: required, xpRemaining: mon.lv < cap ? Math.max(0, required - mon.xp) : 0,
       hp: mon.hp, maxHp: stats.hp, mp: mon.mp, maxMp: stats.mp, stats,
       tactic: {id: mon.tactic, name: tactic.name, description: tactic.desc},
-      traits: traitsOf(mon).map(id => ({id, name: traits[id].name, description: traits[id].desc,
+      traits: traitsOf(mon).map(id => ({id, name: traits[id].name, description: traitText(mon.species,id),
         kind: mon.awakened?.trait===id?'継承':traits[id].owner ? '固有特性' : traits[id].size ? 'サイズ特性' : traits[id].fixed ? '固定特性' : '通常特性'})),
       skills, skillCapacity: skillCapacity(def.size), reserveSkills: (mon.reserveSkills || []).map(row=>skillView(row,mon)), moves, sp: mon.sp, weapon: mon.weapon ? { id: mon.weapon, name: weapons[mon.weapon].name,
         description: weapons[mon.weapon].effect || Object.entries(weapons[mon.weapon].stats).map(([key, value]) =>
@@ -615,7 +653,7 @@
       owned: [...owned], observed: [...new Set([...validIds(story.observed), ...owned])] };
   }
 
-  window.Companions = Object.freeze({ CAPACITY, maxLevel, canAllocate, safeStats, slotCost, speciesSlots, skillCapacity, addSignature, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
+  window.Companions = Object.freeze({ CAPACITY, maxLevel, canAllocate, safeStats, slotCost, speciesSlots, xTier, xStats, traitText, xDirect, xFocusEffect, xMoveText, skillCapacity, addSignature, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
     bindPartyLocation, canArrangeParty,
     starters, starterBag: supply, preview, skillView, details, members, inventory,
     emptyParty, restoreParty, observe, grant, newMonster, newRecruit, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,

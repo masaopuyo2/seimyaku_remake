@@ -385,7 +385,7 @@ window.ObservationRoutes = (() => {
     function boss(run,game,story) {
       if(!door || !isCurrent(run,game) || game.floorNumber!==floors || !atGuardian(game) || run.observationRewarded)return null;
       const species=definition.boss,lv=clamp(levelAt(floors)+3,1,99),scale=1.12+balanceId*.009;
-      const stats=Companions.battleStats(Companions.enemyMonster(species,lv),scale);
+      const stats=Companions.battleStats(Companions.enemyMonster(species,lv),scale,false);
       const seed=Math.floor(BattleCore.randomDraw(run)*uintRange),stream={rng:seed^0x6f73516d};
       const formation=EnemyFormation.build(wild.filter(id=>id!==species),()=>BattleCore.randomDraw(stream),{anchors:[species]});
       const enemies=[

@@ -266,7 +266,7 @@ window.FragmentDungeon = (() => {
       const species=record.boss,lv=Math.min(99,level+record.floors+1);
       const monster=Companions.enemyMonster(species,lv);
       const scale=scaled ? strength.bossScale : 1.18+record.rank*.027;
-      const stats=Companions.battleStats(monster,scale);
+      const stats=Companions.battleStats(monster,scale,false);
       const hp=Math.max(minimum,Math.floor(stats.hp*(scaled ? strength.hpScale : 1.35+record.rank*.13)));
       const seed=Math.floor(BattleCore.randomDraw(run)*uintRange);
       const stream={rng:(seed^0x6f73516d)>>>0};
@@ -279,7 +279,7 @@ window.FragmentDungeon = (() => {
       if(record.rank===9 || !legacy&&Retune.high(effective)) {
         for(const entry of enemies.slice(1)) {
           const escort=Companions.enemyMonster(entry.species,entry.lv);
-          entry.hp=Math.max(!legacy&&Retune.high(effective)?Math.ceil(hp*Retune.config.escort):10000,Companions.battleStats(escort,entry.scale).hp);
+          entry.hp=Math.max(!legacy&&Retune.high(effective)?Math.ceil(hp*Retune.config.escort):10000,Companions.battleStats(escort,entry.scale,false).hp);
         }
       }
       return {kind:'boss',name:SPECIES[species].name,dungeonId:numericId,floorNumber:game.floorNumber,

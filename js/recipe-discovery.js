@@ -46,7 +46,15 @@ window.RecipeDiscovery=(()=>{
   }
   // Earlier readers drop unknown recipe keys and clues during normalization.
   // Protect every new campaign write, including manual saves and JSON exports.
-  const saveFormat=save=>save?.story ? 19 : 1;
+  function saveFormat(save){
+    if(!save?.story)return 1;
+    // Older clients cannot resume an enhanced X fight or validate HP above the old cap.
+    const b=save.battle;
+    if(b && [...b.allies,...b.enemies].some(u=>u.xRanked && Companions.xTier(u.species)))return 20;
+    if(save.story.roster?.some(m=>Companions.xTier(m.species)>=2 &&
+        m.hp>Companions.battleStats(m,1,false).hp))return 20;
+    return 19;
+  }
   const needsProtection=save=>saveFormat(save)>1;
   function pool(story,source,cap=9,ids=null){
     const available=ids?[...ids].flatMap(id=>byChild.get(id)??[]):[...book.keys()];

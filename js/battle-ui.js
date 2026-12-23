@@ -583,8 +583,9 @@ window.BattleUI = (() => {
       }
       close.focus({preventScroll:true});renderDeck();
     }
-    function deckHead(label,sub,back=false){
-      const h=node('header','bf-deck-head');h.append(node('h2','',label));if(sub)h.append(node('p','',sub));
+    function deckHead(label,sub,back=false,stacked=false){
+      const h=node('header','bf-deck-head'),copy=stacked?node('div'):h;
+      copy.append(node('h2','',label));if(sub)copy.append(node('p','',sub));if(stacked)h.append(copy);
       if(back)h.append(button('back','戻る','back','bf-top-btn'));h.append(banner);panel.append(h);return h;
     }
     function noticeLine(){if(notice){const n=node('p','bf-notice',notice);n.setAttribute('role','status');panel.append(n);}}
@@ -722,7 +723,10 @@ window.BattleUI = (() => {
     }
     function showTargets(){
       const keys=targetKeys();setTargets(keys);
-      deckHead(choice.name+'の対象','技を使う相手を選ぶ',true);
+      if(core.xSpread(source,choice)){
+        const effect=Companions.xFocusEffect(choice);
+        deckHead(choice.name+'の主対象','敵全体に直撃'+(effect?'・'+effect+'は選んだ1体のみ':''),true,true);
+      }else deckHead(choice.name+'の対象','技を使う相手を選ぶ',true);
       const list=node('div','bf-options');
       const projected=commandBattle();
       for(const k of keys){
@@ -944,22 +948,25 @@ window.BattleUI = (() => {
           for(const id of ['hit','guard']){
             const a=actions.find(x=>x.id===id);
             if(!a)continue;
-            const b=actionButton('bfAction',id,a.name,'',a.usable!==false);
-            b.title=a.desc;b.setAttribute('aria-description',a.desc);
+            const spread=core.xSpread(source,a);
+            const b=actionButton('bfAction',id,a.name,spread?'敵全体':'',a.usable!==false);
+            b.title=Companions.xMoveText(a,spread);b.setAttribute('aria-description',b.title);
             basics.append(b);
           }
           basics.append(toggle);
           const projected=commandBattle();
           for(const a of actions){
             if(a.id==='hit'||a.id==='guard')continue;
-            let hint=(actionKinds[a.kind]||'技')+' · '+describeTarget(a)+' · MP '+(a.mp||0);
+            const spread=core.xSpread(source,a),effect=spread&&Companions.xFocusEffect(a);
+            const range=spread?'敵全体'+(effect?'・'+effect+'は1体':''):describeTarget(a);
+            let hint=(actionKinds[a.kind]||'技')+' · '+range+' · MP '+(a.mp||0);
             if(!a.usable)hint+=' ／ '+(source.mp<a.mp?'MP不足':a.kind==='revive'&&story.difficultyId==='iron'?'人生縛り':'対象なし');
             const b=actionButton('bfAction',a.id,a.name,hint,a.usable!==false);
             if(a.el && a.targetSide==='enemy'){
               const keys=core.targets(projected,source,a.id,story);
               addAffinity(b,a,projected.enemies.filter(t=>keys.includes(t.key)));
             }
-            if(a.desc){b.title=a.desc;b.append(node('span','bf-move-text',a.desc));}
+            if(a.desc){b.title=Companions.xMoveText(a,spread);b.append(node('span','bf-move-text',b.title));}
             list.append(b);
           }
           if(party.length>1)list.append(button('order-ai','この仲間はおまかせ','auto'));
@@ -989,7 +996,9 @@ window.BattleUI = (() => {
             for(const ally of liveAllies()){
               const order=orders[ally.key],a=order&&sourceActions(ally).find(x=>x.id===order.action);
               const t=order&&unit(order.target);
-              list.append(node('p','',ally.name+'　'+(a?a.name+' → '+(a.all?describeTarget(a):t?.name||'自分'):'おまかせ')));
+              const destination=a&&t&&core.xSpread(ally,a)?'敵全体（主対象　'+formationName(battle,t)+'）':
+                a?.all?describeTarget(a):t?.name||'自分';
+              list.append(node('p','',ally.name+'　'+(a?a.name+' → '+destination:'おまかせ')));
             }
             review.append(list,button('ai','全員おまかせ','auto','bf-top-btn'));heading.append(review);
           }
@@ -1081,7 +1090,7 @@ window.BattleUI = (() => {
       if(!before)return result;
       function describeGrowth(response){
         if(!response?.ok || battle.outcome!=='win')return response;
-        const rows=growthView.changes(before,story);
+        const rows=growthView.changes(before,story,battle);
         if(rows.length){
           growth={rows,viewed:false};
           if(options.growthScope)growthView.remember(battle,story,rows,options.growthScope);

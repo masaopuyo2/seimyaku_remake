@@ -150,7 +150,7 @@ window.OriginalMine = (() => {
     function boss(run,game,story) {
       if (!isCurrent(run,game) || game.floorNumber!==floorLimit(game.lootLayout ?? Mine.LEGACY_LAYOUT) || !atGuardian(game)) return null;
       const {species,lv,scale,hpFloor} = OriginalRoutesData.guardian(definition);
-      const stats = Companions.battleStats(Companions.enemyMonster(species,lv),scale);
+      const stats = Companions.battleStats(Companions.enemyMonster(species,lv),scale,false);
       const enemies=[{species,lv,scale,hp:Math.max(stats.hp,hpFloor)}];
       const seed=Math.floor(BattleCore.randomDraw(run)*UINT_RANGE);
       if(escortPool.length && (story.arenaWins ?? 0)>=2) {

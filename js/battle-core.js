@@ -30,6 +30,19 @@
   const alive = units => units.filter(unit => unit.hp > 0);
   const has = (unit, trait) => unit.traits.includes(trait);
   const isColossal = unit => speciesSlots(unit.species) === 4;
+  // A missing marker means a battle already in progress before R46-6.
+  const xLevel = unit => unit.xRanked===true ? Companions.xTier(unit.species) : 0;
+  const xSpread = (unit,action) => xLevel(unit)>0 && Companions.xDirect(action);
+  // Keep the original move's single-target power and trait conditions. Only the
+  // primary target can lose its buffs or have its shield ignored by a purge.
+  function strikeAction(action,secondary) {
+    return secondary && (action.purge || action.breakGuard)
+      ? {...action,purge:false,breakGuard:false} : action;
+  }
+  function directTargets(allocation,primary,action,spread) {
+    return action.all ? allocation : spread
+      ? [primary,...allocation.filter(other=>other!==primary)] : [primary];
+  }
   const techniques = unit => ['hit', ...unit.perks.filter(id => Object.hasOwn(ACTIONS,id)), 'guard'];
   const effectiveSpeed = unit => unit.stats.spd * (has(unit, 'lead') ? 1.15 : 1) *
     (unit.effects.paralysis ? .5 : 1) * (unit.effects.haste ? 1.5 : 1);
@@ -101,9 +114,11 @@
   }
 
   function unitFrom(mon, key, scale = 1) {
-    const stats = battleStats(mon, scale);
+    // Enemies receive the bonus after encounter-specific scaling in create().
+    const stats = battleStats(mon, scale, mon.uid>0);
     const recovery = WEAPONS?.[mon.weapon]?.recovery;
     return {
+      ...(isColossal(mon)?{xRanked:true}:{}),
       key, uid:mon.uid, species:mon.species, lv:mon.lv, name:mon.nickname || SPECIES[mon.species].name,
       ...(mon.awakened?{orbTrait:mon.awakened.trait}:{}), traits:[...traitsOf(mon)], perks:[...perksOf(mon)], tactic:mon.tactic, stats,
       hp:mon.uid > 0 ? Math.min(stats.hp,mon.hp ?? stats.hp) : stats.hp,
@@ -132,7 +147,16 @@
     if (dungeonId !== undefined && (kind === 'arena' || training || !validDungeonId(dungeonId,story))) return null;
     const deployed = activeParty(story);
     const allies = kind === 'arena' && previousArenaTeam
-      ? previousArenaTeam.map(({fruit,...unit}) => ({...unit, effects:{}}))
+      ? previousArenaTeam.map(({fruit,...unit}) => {
+          if(isColossal(unit) && !unit.xRanked) {
+            // The first new match after a legacy wave retains the HP deficit.
+            const oldHP=unit.stats.hp;
+            unit.stats=Companions.xStats(unit.species,unit.stats);
+            if(unit.hp>0)unit.hp+=unit.stats.hp-oldHP;
+            unit.xRanked=true;
+          }
+          return {...unit,effects:{}};
+        })
       : deployed.map(mon => {
         const unit = unitFrom(mon,'a'+mon.uid);
         if (kind === 'arena' || training?.wave===1) { unit.hp = unit.stats.hp; unit.mp = unit.stats.mp; }
@@ -149,6 +173,8 @@
         const spec=phase.enemies[i];
         unit.stats.mp=spec.mp ?? unit.stats.mp*(spec.mpMultiplier ?? 1);
       }else if (kind === 'boss') unit.stats.mp = phase?.enemies[i].finalMP ?? unit.stats.mp*2;
+      const fixedHP=phase?.routeId==='star-cave' && entry.hp!=null;
+      unit.stats=Companions.xStats(unit.species,unit.stats,fixedHP);
       unit.hp = unit.stats.hp; unit.mp = unit.stats.mp;
       if (entry.actions) unit.actionRange = [...entry.actions];
       if (phase) applyCampaignLoadout(unit,phase.enemies[i]);
@@ -299,6 +325,7 @@
     if (!action.el) return 1;
     const def = SPECIES[target.species];
     let factor = baseAffinity(action.el,def.element);
+    if(xLevel(target)===3)factor *= .5;
     if (def.resistance === action.el) factor *= .78;
     if (target.perks.includes('res:' + action.el)) factor *= .72;
     if (target.perks.includes('elemWard:' + action.el)) factor *= .90;
@@ -342,6 +369,7 @@
     if (target.perks.includes('statusRes')) factor *= .66;
     if (target.perks.includes('statusWard:' + effect)) factor *= .85;
     if (has(target, 'anchor')) factor *= .5;
+    if (xLevel(target)===3) factor *= .5;
     if (has(target, 'r6_res_'+effect)) factor *= .65;
     return factor;
   }
@@ -536,31 +564,36 @@
     const scoredAttacks = randomAttack ? [] : null;
     const compareLethalHits = attacks.some(([,move]) => move.hits === 2);
     for (const [id, action] of attacks) {
+      const spread=xSpread(unit,action);
       for (const target of action.all ? [enemies[0]] : enemies) {
-        const affected = action.all ? enemies : [target];
+        const affected = directTargets(enemies,target,action,spread);
+        const effectTargets = spread ? [target] : affected;
+        let primaryDamage=0;
         let score = affected.reduce((sum, enemy) => {
           const attacker = has(unit,'r6_star1100') ? {...unit,mp:unit.mp-action.mp} : unit;
-          const potential = damageEstimate(attacker, enemy, action, bonus?powerFor(attacker,enemy,action,turn)*bonus(action):undefined, turn);
+          const estimateAction=strikeAction(action,spread && target!==enemy);
+          const potential = damageEstimate(attacker, enemy, estimateAction, bonus?powerFor(attacker,enemy,action,turn)*bonus(action):undefined, turn);
           const sure = !!action.sure || action === ACTIONS.hit && has(unit,'r6_aim');
+          if(spread && enemy===target)primaryDamage=Math.min(enemy.hp,potential*(action.hits||1));
           const knockoutValue = 7 + enemy.stats.hp * .16;
           if (sure || action.hits >= 2 || (compareLethalHits && potential * 1.7 >= enemy.hp)) {
             return sum + attackOpportunity(unit,enemy,potential,action.hits || 1,knockoutValue,sure);
           }
           return sum + Math.min(potential, enemy.hp) + (potential >= enemy.hp ? knockoutValue : 0);
         }, 0);
-        if (action.drain) score += Math.min(unit.stats.hp - unit.hp, score * drainRate(unit, action)) * .5;
-        if (action.depleteMp) score += affected.reduce((sum,enemy)=>
+        if (action.drain) score += Math.min(unit.stats.hp - unit.hp, (spread?primaryDamage:score) * drainRate(unit, action)) * .5;
+        if (action.depleteMp) score += effectTargets.reduce((sum,enemy)=>
           sum + Math.min(enemy.mp,action.depleteMp) * (tactic==='trick'?2:.75),0);
-        if (action.purge) score += affected.filter(enemy => HELPFUL_EFFECTS.some(key => enemy.effects[key])).length * 6;
+        if (action.purge) score += effectTargets.filter(enemy => HELPFUL_EFFECTS.some(key => enemy.effects[key])).length * 6;
         if (action.selfBarrierWhen && !unit.effects.shield && conditionMet(action.selfBarrierWhen,unit,target)) score += 6;
-        if(action.effect || action.book46Dual) for (const ally of action.expanded ? affected : [target]) {
+        if(action.effect || action.book46Dual) for (const ally of action.expanded ? effectTargets : [target]) {
           if (ally.hp <= ally.stats.hp * .29) continue;
           for(const effect of action.book46Dual ? ['paralysis','poison'] : [action.effect]){
             if (ally.effects[effect]) continue;
             const value = { poison: ally.stats.hp * .19, stun: ally.stats.atk * .36,
               paralysis: ally.stats.atk * .52, freeze: ally.stats.atk * .7, weak: ally.stats.def * .42 }[effect];
             const resistance = ally.effects.veil && !action.purge ? 0 :
-              action.expanded || has(ally,'r6_res_'+effect) ?
+              action.expanded || has(ally,'r6_res_'+effect) || xLevel(ally)===3 ?
                 (ally.perks.includes('statusImmune') ? 0 : statusResistance(ally,effect)) : 1;
             score += value * (action.book46Dual ? .30 : action.rate) * resistance * (tactic === 'trick' ? 2.4 : .85);
           }
@@ -847,6 +880,10 @@
       note(ruler.name+'が回復を '+cut+' 奪った。','good');
       return possible-cut;
     }
+    function reflectThorns(actor,enemy,damage){
+      damageUnit(actor,Math.max(1,Math.floor(damage*.12)),{actor:enemy.key,skill:'thorn',kind:'physical'});
+      note(actor.name+'に棘返し。','note');
+    }
     function devour(u,enemy){
       if(enemy.hp||!has(u,'final1237')||(kills.get(u)||0)>=2)return;
       kills.set(u,(kills.get(u)||0)+1);
@@ -935,7 +972,8 @@
         continue;
       }
       const target = action.kind === 'guard' ? unit : allocation.find(candidate => candidate.key === order.target) ?? allocation[0];
-      const affected = action.all ? allocation : [target];
+      const spread=xSpread(unit,action);
+      const affected=directTargets(allocation,target,action,spread);
       unit.mp -= action.mp;
       cue('action',target,{targets:affected.map(target => target.key), actorMp:unit.mp, text:unit.name+'の'+actionName+'。'});
 
@@ -1070,6 +1108,8 @@
         charges.delete(unit);
         if(!action.all&&(action.hits||1)===1)lances.add(unit);
       }
+      // Resolve every new direct target even if the first one can reflect a lethal hit.
+      const thorns=spread && affected.length>1 && action.kind==='physical' ? [] : null;
       let directLoss=0,rebated=false;
       let landed = false;
       let colossalDamage = 0, colossalTargets = 0;
@@ -1077,9 +1117,11 @@
       note(unit.name + 'の' + actionName + '。', side ? '' : 'action');
       for (const enemy of affected) {
         if (!unit.hp || !enemy.hp) continue;
+        const primary=!spread || enemy===target;
+        const direct=strikeAction(action,!primary);
         const affinity = affinityLabel(elementFactor(action, enemy));
         const power = powerFor(unit,enemy,action,battle.turn)*multiplier;
-        const selfBarrier = action.selfBarrierWhen && conditionMet(action.selfBarrierWhen,unit,enemy);
+        const selfBarrier = primary && action.selfBarrierWhen && conditionMet(action.selfBarrierWhen,unit,enemy);
         const hitCount = action.hits ?? 1;
         const sure = !!action.sure || action === ACTIONS.hit && has(unit,'r6_aim');
         let damage=0,applied=0,contacts=0;
@@ -1091,12 +1133,12 @@
             note(enemy.name + 'はかわした。');
             continue;
           }
-          if (action.breakGuard && clearEffects(enemy,['guard'])) {
+          if (direct.breakGuard && clearEffects(enemy,['guard'])) {
             note(enemy.name+'の防御を崩した。','note');
             cue('state',enemy,{cleared:true,effects:{...enemy.effects}});
           }
-          if(action.purge&&dawnFruit.has(enemy.fruit)){delete enemy.fruit;cue('expire',enemy)}
-          if (action.purge && clearEffects(enemy, action.keepGuard ? purgeExceptGuard : HELPFUL_EFFECTS)) {
+          if(direct.purge&&dawnFruit.has(enemy.fruit)){delete enemy.fruit;cue('expire',enemy)}
+          if (direct.purge && clearEffects(enemy, action.keepGuard ? purgeExceptGuard : HELPFUL_EFFECTS)) {
             note(enemy.name + 'の強化を打ち消した。', 'note');
             if (action.expanded || action.keepGuard || action.special) cue('state',enemy,{cleared:true,effects:{...enemy.effects}});
           }
@@ -1105,7 +1147,7 @@
           if(has(enemy,'final1236'))charges.set(enemy,Math.min(3,(charges.get(enemy)||0)+1));
           if(has(enemy,'final1239')&&!protectedBy.has(enemy))protectedBy.set(enemy,strike);
           const half=protectedBy.get(enemy)===strike ? .5 : 1;
-          let rolled = Math.max(1,Math.round(half*damageEstimate(unit,enemy,action,power,battle.turn) *
+          let rolled = Math.max(1,Math.round(half*damageEstimate(unit,enemy,direct,power,battle.turn) *
             (.9 + random() * .2) * (critical ? 1.52 : 1)));
           if(enemy.fruit){
             const amount=Math.min(rolled,enemy.fruit.hp);
@@ -1114,7 +1156,7 @@
             cue('absorb',enemy,{amount,...hit});
             note(enemy.name+'の金の実が直撃を '+amount+' 軽減した。','good');
           }
-          directLoss+=Math.min(enemy.hp,rolled);
+          if(primary)directLoss+=Math.min(enemy.hp,rolled);
           applied += Math.min(enemy.hp,rolled);
           damage += rolled;
           damageUnit(enemy,rolled,{critical,...hit,affinity});
@@ -1125,9 +1167,9 @@
           if(interrupt())break moves;
         }
         if(!contacts)continue;
-        if(action.shieldOff)removeEffects(enemy,['shield'],true);
-        if(action.cleanMight || (action.selfMight&&fraction(unit)<=.5))removeEffects(enemy,['might'],true);
-        if(action.steal&&removeEffects(enemy,['might'],true))strengthen(unit,'might',2);
+        if(primary && action.shieldOff)removeEffects(enemy,['shield'],true);
+        if(primary && (action.cleanMight || (action.selfMight&&fraction(unit)<=.5)))removeEffects(enemy,['might'],true);
+        if(primary && action.steal&&removeEffects(enemy,['might'],true))strengthen(unit,'might',2);
         if(colossal && applied>0) {
           colossalDamage += applied;
           colossalTargets++;
@@ -1147,11 +1189,11 @@
             note(enemy.name+'の火渡り！　MPが '+amount+' 回復。','good');
           }
         }
-        if (enemy.hp && action===ACTIONS.hit && enemy.effects.shield && has(unit,'r6_siphon') && once(unit,'r6_siphon'))
+        if (primary && enemy.hp && action===ACTIONS.hit && enemy.effects.shield && has(unit,'r6_siphon') && once(unit,'r6_siphon'))
           cutMp(unit,enemy,2,'r6_siphon');
-        if (enemy.hp && !action.all && action.el==='stone' && has(unit,'r6_star1099') && once(unit,'r6_star1099'))
+        if (primary && enemy.hp && !action.all && action.el==='stone' && has(unit,'r6_star1099') && once(unit,'r6_star1099'))
           cutMp(unit,enemy,3,'r6_star1099');
-        if (enemy.hp && !action.all && action.kind==='magic' && action.el==='shade' &&
+        if (primary && enemy.hp && !action.all && action.kind==='magic' && action.el==='shade' &&
             enemy.effects.might && has(unit,'r6_star1095') && once(unit,'r6_star1095'))
           clearWithTrait(unit,enemy,['might'],'r6_star1095');
         if (action.el==='tide' && unit.effects.weak && has(unit,'r6_star1096') && once(unit,'r6_star1096'))
@@ -1160,7 +1202,7 @@
           clearWithTrait(unit,unit,['poison'],'r6_star1098');
         const conditionalDrain=action.drainWall28&&hadWall ? .28 :
           action.drainBuff24&&hadBuff ? .24 : action.drainPoison35&&enemy.effects.poison ? .35 : 0;
-        if (action.drain||conditionalDrain) {
+        if (primary && (action.drain||conditionalDrain)) {
           const rate=drainRate(unit,conditionalDrain?{drain:conditionalDrain}:action);
           const healed=Math.min(unit.stats.hp-unit.hp,Math.floor(applied*rate),
             action.cap10?Math.floor(unit.stats.hp/10):Infinity);
@@ -1169,13 +1211,13 @@
           if (healed > 0) note(unit.name + 'がHPを ' + healed + ' 吸収した。', 'good');
         }
         if(action===ACTIONS.fin_signature1229 && unit.hp*2<=unit.stats.hp)strengthen(unit,'guard',1);
-        if(action.stealMP&&enemy.hp){
+        if(primary && action.stealMP&&enemy.hp){
           const stolen=Math.min(enemy.mp,action.stealMP);
           enemy.mp-=stolen;
           if(stolen)cue('mp',enemy,{amount:-stolen});
           recover(unit,0,stolen,skillId);
         }
-        if (action.depleteMp && enemy.hp) {
+        if (primary && action.depleteMp && enemy.hp) {
           const amount = Math.min(enemy.mp,action.depleteMp);
           enemy.mp -= amount;
           if (amount) {
@@ -1183,7 +1225,7 @@
             note(enemy.name+'はMPを '+amount+' 失った。','note');
           }
         }
-        if (action.book46Dual && enemy.hp) {
+        if (primary && action.book46Dual && enemy.hp) {
           const applied=SkillBooks.rules.dual(random,key=>statusResistance(enemy,key),
             enemy.perks.includes('statusImmune'),enemy.effects.veil);
           for(const status of ['paralysis','poison']){
@@ -1195,7 +1237,7 @@
             cue('state',enemy,{status,success});
           }
         }
-        if (action.effect && enemy.hp && !(enemy.effects.paralysis && (action===ACTIONS.signature1054||action===ACTIONS.signature1228))) {
+        if (primary && action.effect && enemy.hp && !(enemy.effects.paralysis && (action===ACTIONS.signature1054||action===ACTIONS.signature1228))) {
           const resistance = statusResistance(enemy,action.effect);
           const success=!enemy.perks.includes('statusImmune') && random() < action.rate * resistance && !enemy.effects.veil;
           if (success) {
@@ -1207,14 +1249,14 @@
           }
           cue('state',enemy,{status:action.effect,success});
         }
-        if(action.roar&&enemy.hp){
+        if(primary && action.roar&&enemy.hp){
           const success=!enemy.perks.includes('statusImmune')&&!enemy.effects.veil&&random()<.75*statusResistance(enemy,'weak');
           if(success){enemy.effects.damp=2;note(enemy.name+'の与ダメージが下がった。','note')}
           cue('state',enemy,{status:'damp',success,effects:{...enemy.effects}});
         }
         if (damage>0 && action.kind === 'physical' && has(enemy, 'thorn')) {
-          damageUnit(unit, Math.max(1, Math.floor(damage * .12)),{actor:enemy.key,skill:'thorn',kind:'physical'});
-          note(unit.name + 'に棘返し。', 'note');
+          if(thorns)thorns.push([enemy,damage]);
+          else reflectThorns(unit,enemy,damage);
           if(interrupt())break moves;
         }
         if (selfBarrier && unit.hp > 0) {
@@ -1236,6 +1278,11 @@
           }
           if (opponents.length > 1) note('巨威の衝撃が敵に波及した。', 'hit');
         }
+      }
+      if(thorns)for(const [enemy,damage] of thorns){
+        if(!unit.hp)break;
+        reflectThorns(unit,enemy,damage);
+        if(interrupt())break moves;
       }
       if(directLoss&&unit.hp&&action.kind==='magic'&&has(unit,'final1238')&&!woven.has(unit)){
         woven.add(unit);
@@ -1389,9 +1436,10 @@
       '計'+xp+' EXP・'+(low===high?'各'+high:'配分'+low+'〜'+high)+' EXP');
     for (const [i,unit] of survivors.entries()) {
       const mon=story.roster.find(member => member.uid===unit.uid);
-      if (mon && gainXP(mon,shares[i])) {
+      const ranked=!isColossal(unit) || unit.xRanked===true;
+      if (mon && gainXP(mon,shares[i],ranked)) {
         const previous=unit.stats;
-        unit.stats = battleStats(mon);
+        unit.stats = battleStats(mon,1,ranked);
         // An arena team is detached from the town roster. Carry its deficits
         // across a level-up rather than reading healed town vitals into it.
         unit.hp=battle.streak ? unit.hp+(unit.stats.hp-previous.hp) : mon.hp;
@@ -1688,6 +1736,7 @@
         (!isAlly && unit.tactic==='holdFire')) return false;
     if(unit.openingWeapon!==undefined && (!isAlly || typeof unit.openingWeapon!=='string' ||
         !WEAPONS[unit.openingWeapon]?.opening))return false;
+    if(unit.xRanked!==undefined && (unit.xRanked!==true || !isColossal(unit)))return false;
     const range=unit.actionRange;
     if (range!=null && !(Array.isArray(range) && range.length===2 && range.every(n=>Number.isInteger(n)&&n>=1&&n<=6) && range[1]>=range[0]))return false;
     return true;
@@ -1707,6 +1756,8 @@
         !Array.isArray(raw.log) || !raw.log.every(row=>row && typeof row.text==='string' && typeof row.tone==='string' && Number.isInteger(row.turn)) ||
         !Array.isArray(raw.reward) || !raw.reward.every(text=>typeof text==='string') ||
         ![null,'win','lose','escape','enemy-fled'].includes(raw.outcome)) return null;
+    const giants=[...raw.allies,...raw.enemies].filter(isColossal);
+    if(giants.some(u=>u.xRanked) && giants.some(u=>!u.xRanked))return null;
     if(raw.enemies.some(u=>SPECIES[u.species].finalBook) || !Recruitment.validHunt(raw,story))return null;
     for(const u of [...raw.allies,...raw.enemies]){
       if(u.effects.damp!==undefined && u.effects.damp>2)return null;
@@ -1908,5 +1959,5 @@
     }
     return Object.freeze({team,apply,reason,eligible});
   })();
-  window.BattleCore=Object.freeze({experienceReceipt:battle=>xpReceipts.get(battle),elementRates,baseAffinity,elementFactor,affinityLabel,create,step,restore,actions,targets,items,previewItem,prepareItem,randomDraw,acknowledgePhase,turnWarning});
+  window.BattleCore=Object.freeze({xSpread,experienceReceipt:battle=>xpReceipts.get(battle),elementRates,baseAffinity,elementFactor,affinityLabel,create,step,restore,actions,targets,items,previewItem,prepareItem,randomDraw,acknowledgePhase,turnWarning});
 })();

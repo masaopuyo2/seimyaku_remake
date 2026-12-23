@@ -11,19 +11,22 @@ window.BattleGrowth = (() => {
     return Companions.activeParty(story).map(mon => ({
       uid:mon.uid, species:mon.species, lv:mon.lv, sp:mon.sp, weapon:mon.weapon,
       plus:mon.plus, plusGrowthFrom:mon.plusGrowthFrom,
+      ...(mon.awakened && Companions.xTier(mon.species)>=2 ? {awakened:mon.awakened} : {}),
       birth:mon.birth?.slice() ?? null, seedStats:mon.seedStats?.slice(),
       skills:mon.skills.map(({id,points}) => ({id,points}))
     }));
   }
 
-  function changes(before, story) {
+  function changes(before, story, battle) {
     const after = new Map(story.roster.map(mon => [mon.uid,mon]));
     const rows = [];
     for (const previous of before) {
       const mon = after.get(previous.uid);
       if (!mon || mon.species !== previous.species || mon.lv <= previous.lv) continue;
-      const startingStats = Companions.battleStats(previous);
-      const endingStats = Companions.battleStats(mon);
+      const unit=battle?.allies.find(u=>u.uid===mon.uid);
+      const ranked=!unit || Companions.speciesSlots(unit.species)!==4 || unit.xRanked===true;
+      const startingStats = Companions.battleStats(previous,1,ranked);
+      const endingStats = Companions.battleStats(mon,1,ranked);
       const startingPerks = Companions.perksOf(previous);
       const skills = [...Companions.perksOf(mon)]
         .filter(id => Object.hasOwn(BattleData.ACTIONS,id) && !startingPerks.has(id))

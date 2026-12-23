@@ -178,7 +178,7 @@ window.BreedingWorkshop = (() => {
       for(const id of ids){
         const trait=TRAITS[id];
         const item=element('div','br-trait');
-        item.append(element('dt','',trait.name),element('dd','',trait.desc));
+        item.append(element('dt','',trait.name),element('dd','',Companions.traitText(plan.species,id)));
         if(trait.owner || actions.includes(id))item.dataset.highlight='';
         list.append(item);
       }
@@ -255,7 +255,7 @@ window.BreedingWorkshop = (() => {
         const why=StarOrb.reason(kept,giver,id);
         const b=element('button','orb-choice');
         b.type='button';b.dataset.orbTrait=id;b.disabled=!!why||story.bag.starOrb<cost;
-        b.append(element('strong','',TRAITS[id].name),element('small','',TRAITS[id].desc));
+        b.append(element('strong','',TRAITS[id].name),element('small','',Companions.traitText(giver.species,id)));
         if(why)b.append(element('small','',why));else count++;
         b.onclick=()=>{
           if(!body.isConnected)return;
