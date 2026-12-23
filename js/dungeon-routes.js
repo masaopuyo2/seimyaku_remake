@@ -271,11 +271,13 @@ window.CampaignDungeons = (() => {
   const heads=eligible.filter(m=>m.rank===RANKS.indexOf('★')).map(m=>m.id);
   // Older caveRoll records can still contain the two streak prizes.
   const rollHeads=heads.filter(id=>id!==1102 && id!==1103);
+  // Limit only fresh 50F draws. Previously saved formations remain valid.
+  const xHeads=rollHeads.filter(id=>SPECIES[id].size===SIZES.indexOf('X'));
   const escorts=eligible.filter(m=>m.rank===maxWildRank && m.size===SIZES.indexOf('S')).map(m=>m.id);
   function rollCave(run,floor){
     const dice={rng:SessionRandom.fresh()};
     const pick=list=>list[Math.floor(BattleCore.randomDraw(dice)*list.length)];
-    const ids=[pick(rollHeads)];
+    const ids=[pick(floor===50 ? xHeads : rollHeads)];
     while(ids.length<5-Companions.speciesSlots(ids[0]))ids.push(pick(escorts.filter(id=>!ids.includes(id))));
     return {version:1,floor,ids};
   }
