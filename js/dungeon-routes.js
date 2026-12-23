@@ -750,14 +750,16 @@ window.DungeonRoutes = (() => {
   function enter(id,game,story,seed,startFloor=1) {
     const route = get(id,story);
     if(!route || !status(route,story).canEnter)return null;
-    if(route.observation)return ObservationRoutes.atEntrance(game) ? route.engine.enter(game,story,seed) : null;
-    if(route.fragment)return atFragmentGate(game) ? route.engine.enter(game,story,seed) : null;
+    // Adopt the new optional layer once at the gateway. Existing runs never opt in on resume.
+    const fresh=run=>{if(run)run.bookVoyage=1;return run;};
+    if(route.observation)return ObservationRoutes.atEntrance(game) ? fresh(route.engine.enter(game,story,seed)) : null;
+    if(route.fragment)return atFragmentGate(game) ? fresh(route.engine.enter(game,story,seed)) : null;
     if((typeof seed!=='string' && !Number.isFinite(seed)) || !atGate(game))return null;
     const run = route.engine.enter(game,story,seed,startFloor);
     if (!run) return null;
     // Ship the original run shape for the mine. A new engine can store its
     // own data and use an explicit ID in the same campaign run slot.
-    return run;
+    return fresh(run);
   }
 
   function decorateFloor(floor, seed, profile, layout, context) {
@@ -769,9 +771,10 @@ window.DungeonRoutes = (() => {
     if (layout>=Mine.STAIR_LAYOUT && (!record || record.kind==='none')) Dungeon.placeNearbyStairs(floor);
     if (!record) return FieldLoot.decorate(floor,seed,profile,layout);
     const mapped=events.apply(floor,run,route,layout);
-    return FieldLoot.decorate(mapped,seed,profile,layout,{
+    FieldLoot.decorate(mapped,seed,profile,layout,{
       variant:mapped.event?.kind,upper:record.upper===true,reserved:events.reserved
     });
+    return events.afterLoot(mapped,run,route,layout,story);
   }
 
   function validRun(run,world,story) {

@@ -178,7 +178,7 @@ window.FragmentDungeon = (() => {
       const decorated=events.apply(floor,run,route,layout);
       if(decorated!==floor&&decorated.event?.kind==='ancient')
         FieldLoot.decorate(decorated,lootSeed,definition,layout,{upper:true,variant:'ancient'});
-      return decorated;
+      return events.afterLoot(decorated,run,route,layout,context.story);
     }
 
     function prepareArt(onReady) {

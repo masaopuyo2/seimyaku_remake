@@ -46,7 +46,7 @@ window.RecipeDiscovery=(()=>{
   }
   // Earlier readers drop unknown recipe keys and clues during normalization.
   // Protect every new campaign write, including manual saves and JSON exports.
-  const saveFormat=save=>save?.story ? 18 : 1;
+  const saveFormat=save=>save?.story ? 19 : 1;
   const needsProtection=save=>saveFormat(save)>1;
   function pool(story,source,cap=9,ids=null){
     const available=ids?[...ids].flatMap(id=>byChild.get(id)??[]):[...book.keys()];
@@ -147,6 +147,7 @@ window.RecipeDiscovery=(()=>{
   function validCheckpoint(save,s){
     const b=save.battle;
     if(!b)return true;
+    if((b.bookChecked!==undefined || b.bookPrize!==undefined) && !BookVoyage.validReceipt(s,save.mine,b))return false;
     if(b.recipeSettled!==undefined&&(b.recipeSettled!==true||b.outcome!=='win'))return false;
     if(b.shadowChart!==undefined){
       // Only legacy R39-2 checkpoints have no dungeon ID and start in town.
@@ -187,7 +188,7 @@ window.RecipeDiscovery=(()=>{
     if(n<total)Fragments.state(s).pending.push({kind:'item',id,count:total-n});
     b.reward.push(ITEMS[id].name+' ×'+total+(n<total?'（うち'+(total-n)+'個は受取待ち）':''));
   }
-  function victory(s,b,wave,r=stream()){
+  function victory(s,b,wave,r=stream(),run=null){
     if(b.outcome!=='win'||b.recipeSettled||b.kind==='training'||b.kind==='boss'&&!b.shadowChart)return '';
     const hidden=!!b.shadowChart;
     if(hidden&&!validShadow(s,b))return '';
@@ -197,7 +198,13 @@ window.RecipeDiscovery=(()=>{
     // Only settle completed streaks. No interim draws and no rewards for losing a later wave.
     if(wave&&wave<3){b.recipeRounds=rounds;return '';}
     delete b.recipeRounds;
-    if(hidden&&rounds[0].length)loot(s,b,r);
+    if(hidden&&rounds[0].length){
+      loot(s,b,r);
+      if(run?.bookVoyage===1){
+        const prize=BookVoyage.drop(s,run,b,{source:'shadow',grade:Fragments.find(s,b.shadowChart).rank});
+        if(prize)b.reward.push(prize.text);
+      }
+    }
     const boost=hidden?0:Fragments.effects(FragmentDungeon.forBattleId(s,b.dungeonId)).seiki||0;
     if(boost&&rounds.some(group=>group.length)&&r()<.06*boost){
       const rank=Math.max(...rounds.flat().map(i=>SPECIES[i].rank));

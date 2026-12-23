@@ -138,7 +138,8 @@ window.DungeonEvents = (() => {
       mapped=apply(floor,run,route,layout);
       if(route.campaign)for(const room of mapped.rooms)room.campaignFloor=floor.floorNumber;
     }
-    return FieldLoot.decorate(mapped,seed,profile,layout,{upper:true,variant:mapped.event?.kind,reserved});
+    FieldLoot.decorate(mapped,seed,profile,layout,{upper:true,variant:mapped.event?.kind,reserved});
+    return afterLoot(mapped,run,route,layout,story);
   }
   function extendedRun(run,route){
     if(run.eventPolicy===undefined)return run.floorEvents===undefined;
@@ -146,6 +147,7 @@ window.DungeonEvents = (() => {
       !!run.floorEvents && typeof run.floorEvents==='object' && !Array.isArray(run.floorEvents);
   }
   function valid(run,world,route,story) {
+    if(run?.bookVoyage!==undefined && run.bookVoyage!==1)return false;
     const records=run?.floorEvents;
     const extended=route.campaign || route.observation;
     if(extended){
@@ -178,6 +180,8 @@ window.DungeonEvents = (() => {
           (state.status==='active' && world && number!==world.floorNumber)))return false;
       const kind=state.kind;
       if (kind!==floorRoll(run,route,number,story,layout)) return false;
+      if(state.stall!==undefined && (!marketSpot(run,route,number,story,layout) ||
+          !BookVoyage.validStock(state.stall,story,route)))return false;
       if (kind==='none') return state.status==='done';
       if (state.seed!==eventSeed(run,route,number,kind)) return false;
       if (kind==='ancient') {
@@ -289,12 +293,45 @@ window.DungeonEvents = (() => {
     return floor;
   }
 
+  // Overlay a stationary actor only after all normal geometry and loot are final.
+  // Never use the topology-changing event fallbacks for this visitor.
+  function marketSpot(run,route,number,story,layout){
+    return run?.bookVoyage===1 && get(run,number)?.kind==='none' &&
+      eligible(route,number,story,layout) &&
+      rng(['route-stall',route.id,eventKey(run,route),number])()<.06;
+  }
+  function afterLoot(floor,run,route,layout,story){
+    const n=floor.floorNumber;
+    if(floor.event || !marketSpot(run,route,n,story,layout))return floor;
+    const places=[];
+    for(const room of floor.rooms){
+      if(room.event || room.starHall || room.mineMark || room.campaignExit)continue;
+      const loot=FieldLoot.contents(room);
+      const anchors=[...protectedTiles(floor,room),...loot.chests,...loot.ground];
+      for(let y=2;y<room.h-2;y++)for(let x=2;x<room.w-2;x++){
+        if(!['.',','].includes(room.tiles[y][x]) ||
+          anchors.some(p=>Math.max(Math.abs(p.x-x),Math.abs(p.y-y))<=1))continue;
+        // The entire ring remains walkable so the visitor cannot close a passage.
+        if(around.every(([dx,dy])=>['.',','].includes(room.tiles[y+dy][x+dx])))places.push({room,x,y});
+      }
+    }
+    if(places.length){
+      const random=rng(['route-stall-site',route.id,eventKey(run,route),n]);
+      const {room,x,y}=places[Math.floor(random()*places.length)];
+      floor.event=room.event={kind:'merchant',roomId:room.id,x,y,radius:0};
+    }
+    return floor;
+  }
   function reserved(room,x,y) {
     const event=room.event;
     return Boolean(event && !['treasure','lucky'].includes(event.kind) &&
       Math.max(Math.abs(event.x-x),Math.abs(event.y-y))<=event.radius);
   }
   function masterActor(room,run,number,tick=run?.steps ?? 0,avoid=null) {
+    if(room?.event?.kind==='merchant' && run?.bookVoyage===1 && get(run,number)?.kind==='none'){
+      const {x,y}=room.event;
+      return {id:'dungeonEvent',kind:'merchant',role:'merchant',x,y,dir:'down'};
+    }
     if (!['master','elite'].includes(room?.event?.kind) || get(run,number)?.kind!==room.event.kind) return null;
     const path=room.event.path;
     const index=(Math.max(0,Math.floor(tick)) || 0)%path.length;
@@ -304,7 +341,7 @@ window.DungeonEvents = (() => {
   function interaction(game,run,tick=run?.steps ?? 0) {
     const event=game?.room?.event;
     if (!event || game.area!=='mine' || game.motion || game.script ||
-        !['spring','master','elite','giant','ancient'].includes(event.kind)) return null;
+        !['spring','master','elite','giant','ancient','merchant'].includes(event.kind)) return null;
     const {x,y,dir}=game.player;
     const [dx,dy]=directions[dir] ?? [0,0];
     const faceX=x+dx,faceY=y+dy;
@@ -319,7 +356,7 @@ window.DungeonEvents = (() => {
         get(run,game.floorNumber)?.status!=='ready') return null;
     return {id:'dungeonEvent',kind:site.kind,roomId:site.roomId,x:site.x,y:site.y,mode:'step'};
   }
-  const label=kind=>kind==='den'?'魔物の魔窟':kind==='elite'?'エリートマスター':definitions.find(def=>def.kind===kind)?.label ?? '';
+  const label=kind=>kind==='merchant'?'旅商人':kind==='den'?'魔物の魔窟':kind==='elite'?'エリートマスター':definitions.find(def=>def.kind===kind)?.label ?? '';
 
-  return Object.freeze({definitions,beginExtended,extendedFloor,extendedRun,eligible,choices,roll,rng,get,enterFloor,valid,apply,reserved,masterActor,interaction,stepped,label});
+  return Object.freeze({definitions,beginExtended,extendedFloor,extendedRun,eligible,choices,roll,rng,get,enterFloor,valid,apply,afterLoot,reserved,masterActor,interaction,stepped,label});
 })();

@@ -113,7 +113,8 @@ window.EndgameData = (() => {
     '逆流の底で、ノクタルの額に魔眼が開いた。「地上の灯も、我が眼に沈め」',
     '魔眼が閉じる。暗がりの中で七つの星灯が一つずつともり、港へ押し寄せていた逆流は静かに地下へ退いていった。',
     [enemy(844,94,40000,1.31,['shade','shadeAll','signature844','dawn','dawnAll'],'assault',
-      {actions:[2,2],finalMP:5000,burst:{cycle:5,count:4,warning:'終星魔王アストノクの魔眼が、大きく見開かれた……！'}})],
+      {actions:[2,2],finalMP:5000,burst:{cycle:5,count:4,extraMoves:['fin_signature844','nx_moon_chase'],
+        warning:'終星魔王アストノクの魔眼が、大きく見開かれた……！'}})],
     {theme:'night',element:'shade',artId:18,music:'finalBoss'});
   const final={
     id:'star-vein-end',sourceId:28,name:'終焉の星脈',
@@ -639,7 +640,7 @@ window.CampaignStory = (() => {
 
   function initialState(difficultyId) {
     if (!getDifficulty(difficultyId)) return null;
-    return { version: 2, royalRevision:1, library:RoyalLibrary.state(), townArt:'remaster', tavernTrip:0, dungeonArt:'remaster', ...Companions.emptyParty(), mineCleared:false, difficultyId, arenaWins:0, arenaAttempts:Array(8).fill(0),
+    return { version: 2, royalRevision:1, skillBooks:SkillBooks.empty(), library:RoyalLibrary.state(), townArt:'remaster', tavernTrip:0, dungeonArt:'remaster', ...Companions.emptyParty(), mineCleared:false, difficultyId, arenaWins:0, arenaAttempts:Array(8).fill(0),
       flags: { guardCleared: false, audienceComplete: false },
       starterId: null, gold: 115, bag: {}, dialogue: { scene: 'opening', page: 0 } };
   }
@@ -910,6 +911,8 @@ window.CampaignStory = (() => {
       ...(dungeonClears?.length ? {dungeonClears:[...dungeonClears]} : {}),
       ...(cap>50 ? {cap} : {}),
       dialogue: dlg && !isFrontScene(dlg.scene) && !isCampaignScene(dlg.scene) ? { scene: dlg.scene, page: dlg.page } : null };
+    restored.skillBooks=SkillBooks.restore(raw.skillBooks,owned.roster);
+    if(!restored.skillBooks)return null;
     restored.library=RoyalLibrary.state(raw.library);
     Object.assign(restored,savedArt(raw,owned.roster));
     CampaignStory.restore(raw,restored);

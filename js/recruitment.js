@@ -9,7 +9,26 @@
   const fullnessRate = [0, .25, .15, .10];
   const fullReason = '満腹のため、これ以上肉を与えられません。';
   const habitats = {323: {dungeon: 13, floor: 4}, 357: {dungeon: 12, floor: 10}};
-  const maxRate = .8;
+  // An old encounter has no snapshot. Its original cap and throws remain unchanged.
+  const maxRate = battle => SkillBooks.shop.odds(battle.hunt).cap;
+  function validHunt(battle, story) {
+    if (battle.hunt === undefined) return true;
+    if (!battle.hunt || battle.kind!=='wild' || Array.isArray(battle.hunt)) return false;
+    const {id,upper}=SkillBooks.shop;
+    return [[id,battle.hunt.lowerSP],[upper,battle.hunt.upperSP]].every(([skill,points])=>{
+      const tree=BattleData.SKILLS[skill];
+      if(!Number.isSafeInteger(points) || points<0 || points>tree.max) return false;
+      if(points===0) return true;
+      // A fallen iron-mode bearer may no longer be in the roster. Its deployed
+      // abilities stay on the battle unit until the encounter is closed.
+      return battle.allies.some(unit=>{
+        const owner=story?.roster.find(mon=>mon.uid===unit.uid);
+        if(owner && !owner.skills.some(row=>row.id===skill && row.points===points))return false;
+        if(!owner && story && !(story.difficultyId==='iron' && unit.hp===0))return false;
+        return tree.tiers.every(t=>t.points>points || unit.perks.includes(t.id));
+      });
+    });
+  }
   const defaultRosterCap = 50;
   const star = RANKS.indexOf('★');
   const xSize = SIZES.indexOf('X');
@@ -62,14 +81,14 @@
     if (reason) return reason;
     if (enemy.hp <= 0 || enemy.fled) return 'すでに戦場を離れた魔物には肉を渡せません。';
     if (battle.fullBelly?.[enemy.key] === true) return fullReason;
-    if (battle.feedRates?.[enemy.key] >= maxRate) return 'この魔物の勧誘率はすでに上限です。';
+    if (battle.feedRates?.[enemy.key] >= maxRate(battle)) return '勧誘率は上限の'+formatRate(maxRate(battle))+'です。';
     return '';
   }
 
   function scoutRate(story, battle, enemy, feed) {
     const def = SPECIES[enemy.species];
     if(def.rank===star)return scoutKind(battle)==='elite' && allowedSpecies(battle,def.id,story)
-      ? Math.min(maxRate,feed/ITEMS.royalMeat.value*Retune.config.royalRate*Retune.config.meatSize[def.size]):0;
+      ? Math.min(maxRate(battle),feed/ITEMS.royalMeat.value*Retune.config.royalRate*Retune.config.meatSize[def.size]):0;
     const duplicates = story.roster.reduce((sum, mon) => sum + Number(mon.species === def.id), 0);
     const master = scoutKind(battle) === 'master';
     const nest = scoutKind(battle) === 'nest';
@@ -80,7 +99,7 @@
     const multiplier = rankMultiplier[def.rank] * sizeMultiplier[def.size] *
       (master ? (battle.dungeonEvent ? 1/3 : .2) : 1);
     const bonus = feed * multiplier + (originalNest && def.rank < RANKS.indexOf('S') ? .02 : 0);
-    return Math.min(maxRate, base / 2 ** duplicates + bonus);
+    return Math.min(maxRate(battle), base / 2 ** duplicates + bonus);
   }
 
   // Suppress floating-point noise (e.g. 22.000000000000004%) without the
@@ -92,7 +111,7 @@
   function prepare(story, battle, enemy, id) {
     if (ITEMS[id]?.kind !== 'meat' || targetError(story, battle, enemy)) return null;
     const previousFeed = battle.feed?.[enemy.key] ?? 0;
-    const feed = previousFeed + ITEMS[id].value;
+    const feed = previousFeed + ITEMS[id].value * SkillBooks.shop.odds(battle.hunt).meat;
     const previousRate = battle.feedRates?.[enemy.key] ?? scoutRate(story, battle, enemy, previousFeed);
     const rate = scoutRate(story, battle, enemy, feed);
     return {feed, previousRate, rate, previousLabel: formatRate(previousRate), rateLabel: formatRate(rate)};
@@ -100,15 +119,17 @@
 
   function commitFeed(battle, key, prepared, random = () => window.BattleCore.randomDraw(battle)) {
     const enemy = battle.enemies.find(unit => unit.key === key);
-    const chance = fullnessRate[SPECIES[enemy?.species]?.size];
-    if (!chance || !prepared || battle.outcome || battle.fullBelly?.[key] === true ||
-        !(prepared.feed > (battle.feed?.[key] ?? 0))) return false;
+    const baseChance = fullnessRate[SPECIES[enemy?.species]?.size];
+    const prior = battle.feed?.[key] ?? 0;
+    if (!baseChance || !prepared || battle.outcome || battle.fullBelly?.[key] === true ||
+        !(prepared.feed > prior)) return false;
+    const {chance} = SkillBooks.shop.throwFactors(battle.hunt,prior,baseChance,0);
     (battle.feed ??= {})[key] = prepared.feed;
     // The displayed chance must survive a reload or a permanent loss of a
     // same-species ally later in the turn. Unfed enemies retain natural rolls.
     (battle.feedRates ??= {})[key] = prepared.rate;
     battle.preferred = key;
-    // Roll once after crediting this throw, including a throw that reaches 80%.
+    // Roll once after crediting this throw, including one that reaches the cap.
     if (random() >= chance) return false;
     (battle.fullBelly ??= {})[key] = true;
     return true;
@@ -140,7 +161,7 @@
     for (const enemy of battle.enemies) {
       const key = enemy.key, feed = battle.feed?.[key], rate = battle.feedRates?.[key];
       if ((!battle.dungeonEvent || allowedSpecies(battle,enemy.species,story)) &&
-          Number.isFinite(feed) && feed > 0 && Number.isFinite(rate) && rate > 0 && rate <= maxRate) {
+          Number.isFinite(feed) && feed > 0 && Number.isFinite(rate) && rate > 0 && rate <= maxRate(battle)) {
         food[key] = feed;
         rates[key] = SPECIES[enemy.species]?.rank===star?scoutRate(story,battle,enemy,feed):rate;
         if (!battle.outcome && battle.fullBelly?.[key] === true &&
@@ -211,5 +232,5 @@
   }
 
   window.Recruitment = Object.freeze({targetError, fullReason, prepare, commitFeed, settle, normalizeBattle, formatRate,
-    pendingJoins, acknowledgeJoin});
+    pendingJoins, acknowledgeJoin, maxRate, validHunt});
 })();

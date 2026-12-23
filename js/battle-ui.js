@@ -102,15 +102,17 @@ window.BattleUI = (() => {
     return integer>0&&integer>=scale*.90 ? integer : scale;
   }
   // Read R45 receipts, including resumed wins. Never roll or grant rewards here.
-  function victoryPanel(receipts,awards){
+  function victoryPanel(receipts,awards,prize){
     const result=node('section','bf-victory'),totals=node('div','bf-totals');
     result.setAttribute('aria-label','戦闘結果');
     result.append(node('h2','',resultNames.win));
+    if(prize)result.append(BookVoyage.receipt(prize));
     const loot=[],messages=[],entries=Object.values(BattleData.ITEMS);
     const gear=Object.values(BattleData.WEAPONS),eggs=Object.values(window.Eggs?.types||{});
     const digits=value=>value.replace(/\B(?=(\d{3})+(?!\d))/g,',');
     for(const row of receipts.children){
       const text=row.textContent;
+      if(prize && text===BookVoyage.summary(prize))continue;
       const exp=/^(?:計)?([\d,]+) EXP(?:・(各|配分)([\d,]+)(?:〜([\d,]+))? EXP)?$/.exec(text);
       const gold=/^([\d,]+) G(（所持上限）)?$/.exec(text);
       if(exp){
@@ -548,7 +550,10 @@ window.BattleUI = (() => {
       drawer=mode;autoStop();tray.hidden=false;trayBody.replaceChildren();
       if(wasAuto)trayBody.append(node('p','bf-log-line','オート停止中。閉じたあとに再開できます。'));
       logBtn.setAttribute('aria-expanded',String(mode==='log'));
-      if(mode==='log'){
+      if(mode==='found-book'){
+        trayTitle.textContent='スキルの書';
+        trayBody.append(BookshopUI.detail(battle.bookPrize.id));trayBody.scrollTop=0;
+      }else if(mode==='log'){
         trayTitle.textContent='戦闘履歴';
         if(!displayLog.length)trayBody.append(node('p','','まだ記録はありません。'));
         let previousMove='';
@@ -629,17 +634,21 @@ window.BattleUI = (() => {
       }));
       renderItemList(list,groups,meat?'all':toolCategory,meat);
       // Still show the credited rates when no more meat can be selected.
-      if(meat && battle.fullBelly){
+      if(meat && battle.feedRates){
         const summary=node('div','bf-fed-summary');
+        let fullCount=0;
         for(const enemy of battle.enemies){
-          if(!battle.fullBelly[enemy.key] || enemy.fled || enemy.hp<=0)continue;
+          if(enemy.fled || enemy.hp<=0)continue;
+          const full=battle.fullBelly?.[enemy.key], capped=battle.feedRates[enemy.key]>=Recruitment.maxRate(battle);
+          if(!full && !capped)continue;
+          if(full)fullCount++;
           const row=node('div','');
           row.append(node('span','',formationName(battle,enemy)),
-            node('b','','満腹 ・ 勧誘率 '+Recruitment.formatRate(battle.feedRates[enemy.key])));
+            node('b','',(full?'満腹':'上限')+' ・ 勧誘率 '+Recruitment.formatRate(battle.feedRates[enemy.key])));
           summary.append(row);
         }
         if(summary.childElementCount){
-          if(!items.some(item=>item.usable))summary.append(node('small','',Recruitment.fullReason));
+          if(fullCount===summary.childElementCount && !items.some(item=>item.usable))summary.append(node('small','',Recruitment.fullReason));
           list.prepend(summary);
         }
       }
@@ -650,7 +659,8 @@ window.BattleUI = (() => {
       const filters=node('div','bf-item-filters');
       tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','持ち物の種類');
       list.id=(host.id||'bf')+'-item-list';list.setAttribute('role','tabpanel');
-      for(const [value,label] of [['tools','道具'],['meat','肉']]){
+      const meatLabel=battle.kind==='wild' ? '肉（上限'+Recruitment.formatRate(Recruitment.maxRate(battle))+'）' : '肉';
+      for(const [value,label] of [['tools','道具'],['meat',meatLabel]]){
         const tab=node('button','bf-btn bf-item-tab',label);
         tab.type='button';tab.dataset.bfItemTab=value;tab.id=list.id+'-'+value;
         tab.setAttribute('role','tab');tab.setAttribute('aria-controls',list.id);tabs.append(tab);
@@ -726,7 +736,7 @@ window.BattleUI = (() => {
     function showItemTargets(){
       const keys=targetKeys();setTargets(keys);
       const heading=choice.name+'の対象';
-      deckHead(heading,choice.kind==='meat'?'肉を与える敵を選ぶ':'予約する相手を選ぶ',true);
+      deckHead(heading,choice.kind==='meat'?'勧誘上限 '+Recruitment.formatRate(Recruitment.maxRate(battle)):'予約する相手を選ぶ',true);
       const list=window.MenuCards.group(heading);
       list.classList.add('bf-options','bf-item-targets');
       list.addEventListener('keydown',window.MenuCards.navigate);
@@ -890,7 +900,7 @@ window.BattleUI = (() => {
           if(!shown.has(text)){const row=node('p','',text);window.FragmentUI?.decorate(row,text);reward.append(row);}
         }
         if(outcome==='win'){
-          if(!recruitPanel&&!growthPanel)field.append(victoryPanel(reward,core.experienceReceipt(battle)));
+          if(!recruitPanel&&!growthPanel)field.append(victoryPanel(reward,core.experienceReceipt(battle),battle.bookPrize));
           // Keep the deck's original intrinsic height on rotation, including tall gem rows.
           // Only the field presents the full list. The controls retain their old tap targets.
           reward.classList.add('bf-recap');
@@ -1387,6 +1397,9 @@ window.BattleUI = (() => {
       const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;
       if(!busy){clearTimeout(bannerTimer);note('');}
       if(b.dataset.bf==='close'){dismissDrawer();return;}
+      if(b.dataset.bf==='found-book' && battle.bookPrize && battle.outcome==='win' && !drawer && !busy){
+        drawerOpen('found-book');return;
+      }
       if(b.dataset.bf==='log'){if(drawer==='log')dismissDrawer();else drawerOpen('log');return;}
       if(drawer)return;
       if((b.dataset.bf==='auto'&&auto)||b.dataset.bf==='pause-chain'){

@@ -158,7 +158,7 @@ window.BreedingWorkshop = (() => {
         return block;
       }
       name.append(' ',element('b','br-plus','＋'+plus));
-      copy.append(element('small','',rankAndSize(def,'　')+'（'+Companions.speciesSlots(species)+'枠）'),
+      copy.append(element('small','',rankAndSize(def,'　')+'（'+Companions.speciesSlots(species)+'枠）　'+ELEMENTS[def.element].name+'属性'),
         element('span','','Lv.'+level+'　·　加入先 '+destination),
         element('span','br-capacity','配合後の編成　'+partySlots+' / '+Companions.CAPACITY+'枠'));
       block.append(figure,copy);
@@ -393,7 +393,7 @@ window.BreedingWorkshop = (() => {
       custom.append(donors);
       const skillBox = element('section','br-inherit');
       const total = element('small'), heading = element('h3','br-heading','スキルの継承');
-      heading.append(total); skillBox.append(heading);
+      heading.append(total); skillBox.append(heading);reserveWarning(skillBox);
       const controls = element('div','br-donor-controls');
       const donorControls=[];
       for (const [i, donor] of plan.parents.entries()) {
@@ -634,6 +634,13 @@ window.BreedingWorkshop = (() => {
       if(mate)panel.prepend(RUI.button(parentSide(1-i)+'　'+nameOf(mate)+' #'+mate.uid+'を選び直す',()=>pickParent(1-i)));
       show('breed-parent-picker',parentSide(i)+'を選ぶ',panel,[{label:fromNote?'メモへ戻る':'工房へ戻る',stay:true,run:back}],back);
     }
+    function reserveWarning(node){
+      const held=parents.map(uid=>story.roster.find(m=>m.uid===uid)?.reserveSkills?.length||0);
+      if(held.some(Boolean))node.append(element('p','br-alert',
+        '保留系統（'+held.map((n,i)=>n?'親'+(i?'B':'A')+' '+n+'系統':'').filter(Boolean).join('・')+
+        '）は効果がなく、子に継承できません。引き継ぐ場合は親のスキル育成で入れ替えてください。'));
+    }
+
     function confirm(scroll) {
       const [a,b]=parents.map(uid=>story.roster.find(mon=>mon.uid===uid));
       if(!a||!b||!plan)return;
@@ -650,7 +657,7 @@ window.BreedingWorkshop = (() => {
       for(const m of [a,b]){
         const tile=element('div','br-confirm-parent');tile.append(Individual.card(m,story,image));donors.append(tile);
       }
-      body.append(donors);
+      body.append(donors);reserveWarning(body);
       body.append(
         element('p','br-warning',nameOf(a)+'（#'+a.uid+'）と'+nameOf(b)+'（#'+b.uid+'）は配合後、手元からいなくなります。'),
         element('p','br-confirm-skills','子の系統　'+forecast.rows.map(r=>skillName(r.id)+skillPoints(r.id,r.points)).join('・')),

@@ -130,9 +130,10 @@
         (!phase || kind!=='boss' || phase.enemies.length!==encounter.enemies.length ||
          phase.enemies.some((entry,i)=>entry.species!==encounter.enemies[i].species)))return null;
     if (dungeonId !== undefined && (kind === 'arena' || training || !validDungeonId(dungeonId,story))) return null;
+    const deployed = activeParty(story);
     const allies = kind === 'arena' && previousArenaTeam
       ? previousArenaTeam.map(({fruit,...unit}) => ({...unit, effects:{}}))
-      : activeParty(story).map(mon => {
+      : deployed.map(mon => {
         const unit = unitFrom(mon,'a'+mon.uid);
         if (kind === 'arena' || training?.wave===1) { unit.hp = unit.stats.hp; unit.mp = unit.stats.mp; }
         return unit;
@@ -161,11 +162,17 @@
       ...(encounter.varyAttackChoices===true && kind==='wild' && !dungeonEvent && fragmentForBattle(story,dungeonId)
         ? {varyAttackChoices:true} : {}),
       ...(phase ? {campaignPhase} : {}),
+      // Keep the original move pool when continuing an older fight.
+      ...(phase?.phaseId==='end-astnok' ? {astnokBurst:1} : {}),
       ...(phase && encounter.caveRoll ? {caveRoll:encounter.caveRoll} : {}),
       ...(campaignPhase===duelPhase ? {amaterasuPhase2:false} : {}),
       name:encounter.name || (kind === 'boss'?'坑道の主':'野生の魔物'),
       floorNumber:encounter.floorNumber ?? 1, firstClear:encounter.firstClear !== false, rng:seed>>>0,
       turn:1, itemTurn:0, allies, enemies, log:[], reward:[], outcome:null};
+    if (kind==='wild') {
+      const hunt=SkillBooks.shop.snapshot(deployed);
+      if (hunt.lowerSP || hunt.upperSP) battle.hunt=hunt;
+    }
     if(['nest','den'].includes(dungeonEvent?.kind)){
       const c=fragmentForBattle(story,dungeonId);
       if(c)enemies.forEach((unit,i)=>{
@@ -271,7 +278,10 @@
         const targets = team.filter(unit => !targetError(unit)).map(unit => unit.key);
         const reason = itemUseError(story, battle, id) ||
           (targets.length ? '' : targetError(team.find(unit => unit.hp > 0) || team[0]));
-        return {id,name:item.name,description:item.desc,count,kind:item.kind,targetSide:hostile?'enemy':'ally',all:allItemTargets(item),
+        const description=id==='divineMeat' && battle.kind==='wild'
+          ? '星皇肉の10倍の効果。今回の勧誘上限は'+Recruitment.formatRate(Recruitment.maxRate(battle))+'。'
+          : item.desc;
+        return {id,name:item.name,description,count,kind:item.kind,targetSide:hostile?'enemy':'ally',all:allItemTargets(item),
           usable:!reason,reason,targets};
       });
   }
@@ -456,13 +466,15 @@
     return Math.floor(amount);
   }
 
-  function chooseAction(unit, friends, foes, turn, usedAttacks, difficulty, randomAttack=null, astria=false,bonus=null) {
+  function chooseAction(unit, friends, foes, turn, usedAttacks, difficulty, randomAttack=null, astria=false,bonus=null,extraMoves=null) {
     const allies = alive(friends);
     const enemies = alive(foes);
     const attacks = [];
     const support = [];
     let shortOnMp = unit.mp === 0;
-    for (const id of techniques(unit)) {
+    const options=techniques(unit);
+    if(extraMoves)options.push(...extraMoves);
+    for (const id of options) {
       if (id === 'guard' || (astria && id==='signature782')) continue;
       const action = astria && id==='dawn' ? astriaMoves.dawn : BattleData.moveFor(unit,id);
       if(action.limit && usedAttacks?.has('major-healing'))continue;
@@ -541,14 +553,17 @@
           sum + Math.min(enemy.mp,action.depleteMp) * (tactic==='trick'?2:.75),0);
         if (action.purge) score += affected.filter(enemy => HELPFUL_EFFECTS.some(key => enemy.effects[key])).length * 6;
         if (action.selfBarrierWhen && !unit.effects.shield && conditionMet(action.selfBarrierWhen,unit,target)) score += 6;
-        for (const ally of action.expanded ? affected : [target]) {
-          if (!action.effect || ally.effects[action.effect] || ally.hp <= ally.stats.hp * .29) continue;
-          const value = { poison: ally.stats.hp * .19, stun: ally.stats.atk * .36,
-            paralysis: ally.stats.atk * .52, freeze: ally.stats.atk * .7, weak: ally.stats.def * .42 }[action.effect];
-          const resistance = ally.effects.veil && !action.purge ? 0 :
-            action.expanded || has(ally,'r6_res_'+action.effect) ?
-              (ally.perks.includes('statusImmune') ? 0 : statusResistance(ally,action.effect)) : 1;
-          score += value * action.rate * resistance * (tactic === 'trick' ? 2.4 : .85);
+        if(action.effect || action.book46Dual) for (const ally of action.expanded ? affected : [target]) {
+          if (ally.hp <= ally.stats.hp * .29) continue;
+          for(const effect of action.book46Dual ? ['paralysis','poison'] : [action.effect]){
+            if (ally.effects[effect]) continue;
+            const value = { poison: ally.stats.hp * .19, stun: ally.stats.atk * .36,
+              paralysis: ally.stats.atk * .52, freeze: ally.stats.atk * .7, weak: ally.stats.def * .42 }[effect];
+            const resistance = ally.effects.veil && !action.purge ? 0 :
+              action.expanded || has(ally,'r6_res_'+effect) ?
+                (ally.perks.includes('statusImmune') ? 0 : statusResistance(ally,effect)) : 1;
+            score += value * (action.book46Dual ? .30 : action.rate) * resistance * (tactic === 'trick' ? 2.4 : .85);
+          }
         }
         score -= action.mp * ({ assault: .32, trick: .85, support: 1.6, balanced: 1.0, conserve: 3.9 })[tactic];
         if (tactic === 'conserve' && action.mp) score -= unit.stats.atk * .27;
@@ -729,7 +744,9 @@
     const opportunities = teams.flatMap((team, side) => alive(team).flatMap(unit => {
       const colossal = isColossal(unit);
       const burst=side && campaignPhase?.enemies[team.indexOf(unit)]?.burst;
-      const count = burst && battle.turn%burst.cycle===0 ? burst.count : actionCount(unit, random, colossal);
+      const bursting = burst && battle.turn%burst.cycle===0;
+      const count = bursting ? burst.count : actionCount(unit, random, colossal);
+      const extraMoves = bursting && battle.astnokBurst===1 ? burst.extraMoves : null;
       const openingSpeed = !colossal && battle.turn === 1 && has(unit, 'star825') ? 1.25 : 1;
       const speedFactor = unit.orbTrait ? (has(unit,'r6_first')&&battle.turn===1?1.2:1)*(has(unit,'r6_steel')?.88:1)*(has(unit,'r6_tide')&&unit.effects.weak?1.2:1) : has(unit,'r6_first') && battle.turn===1 ? 1.20 :
         has(unit,'r6_steel') ? .88 : has(unit,'r6_tide') && unit.effects.weak ? 1.20 : 1;
@@ -738,7 +755,7 @@
         const request = side || actionIndex ? null : orders[unit.key];
         const priority = colossal ? 0 : (request?.action === 'guard' ? 10000000000 : ACTIONS[request?.action]?.priority ?? 0);
         const initiative = speed * (1 - actionIndex * .08) + priority;
-        return { unit, request, side, initiative, actionIndex, count, colossal };
+        return { unit, request, side, initiative, actionIndex, count, colossal, extraMoves };
       });
       // A triple belongs to one action opportunity in this edition. Initiative
       // and manual priority belong to its opening move; later decisions stay AI.
@@ -846,7 +863,7 @@
     }
     const stunned = new Set();
     const usedAttacks = new Map(teams.flat().map(unit => [unit, new Set()]));
-    moves: for (const { unit, request, side, actionIndex, count, colossal } of participants) {
+    moves: for (const { unit, request, side, actionIndex, count, colossal, extraMoves } of participants) {
       actorKey = unit.key;
       group={opportunity:battle.turn+':'+unit.key, actionIndex:actionIndex+1, actionCount:count, actor:unit.key};
       skillId = 'hit';
@@ -892,7 +909,7 @@
         scheduled ? {action:directive.move,target:alive(opponents)[0]?.key} :
         knownRequest && (unit.mp >= ACTIONS[request.action].mp || ACTIONS[request.action].kind === 'revive') ?
         request : chooseAction(unit, friends, opponents, battle.turn, usedAttacks.get(unit), difficulty,
-          side && battle.varyAttackChoices===true ? random : null, astria, a=>powerBonus(unit,a));
+          side && battle.varyAttackChoices===true ? random : null, astria, a=>powerBonus(unit,a), extraMoves);
       if(!order)continue;
       const action = (astria && astriaMoves[order.action]) || BattleData.moveFor(unit,order.action);
       skillId = order.action;
@@ -1166,6 +1183,18 @@
             note(enemy.name+'はMPを '+amount+' 失った。','note');
           }
         }
+        if (action.book46Dual && enemy.hp) {
+          const applied=SkillBooks.rules.dual(random,key=>statusResistance(enemy,key),
+            enemy.perks.includes('statusImmune'),enemy.effects.veil);
+          for(const status of ['paralysis','poison']){
+            const success=applied.includes(status);
+            if(success){
+              enemy.effects[status]=Math.max(EFFECT_TURNS[status],enemy.effects[status]||0);
+              note(enemy.name+'に'+AILMENTS[status]+'。','note');
+            }else note(enemy.name+'には'+AILMENTS[status]+'が効かなかった。','note');
+            cue('state',enemy,{status,success});
+          }
+        }
         if (action.effect && enemy.hp && !(enemy.effects.paralysis && (action===ACTIONS.signature1054||action===ACTIONS.signature1228))) {
           const resistance = statusResistance(enemy,action.effect);
           const success=!enemy.perks.includes('statusImmune') && random() < action.rate * resistance && !enemy.effects.veil;
@@ -1344,8 +1373,9 @@
   function applyExperience(story, battle) {
     const enemyLevel = Math.max(...battle.enemies.map(unit => unit.lv));
     const training=battle.kind==='training';
-    const xp = training ? TrainingGround.experience(battle.enemies,battle.training) : Math.floor(battle.enemies.reduce((sum,enemy) =>
+    const baseXP = training ? TrainingGround.experience(battle.enemies,battle.training) : Math.floor(battle.enemies.reduce((sum,enemy) =>
       sum+11+enemy.lv*2.8+SPECIES[enemy.species].rank*4,0) * (battle.kind==='boss'?2.15:1)*(1+.20*fragmentBonus(story,battle,'ember')));
+    const xp = SkillBooks.rules.rewards(battle,baseXP,0).xp;
     const adjust = (amount,lv) => training ? amount : Math.floor(amount*Math.max(.60,1-Math.max(0,enemyLevel-lv-8)*.016));
     const survivors = alive(battle.allies);
     const slots = survivors.reduce((sum,unit)=>sum+speciesSlots(unit.species),0);
@@ -1412,8 +1442,9 @@
       if (battle.kind === 'arena') { Arena.win(story,battle,random); return; }
       applyExperience(story,battle);
       if (battle.kind === 'training') return;
-      const gold=Math.floor(battle.enemies.reduce((sum,enemy)=>sum+13+enemy.lv*2.8,0)*
+      const baseGold=Math.floor(battle.enemies.reduce((sum,enemy)=>sum+13+enemy.lv*2.8,0)*
         (battle.kind==='boss'?3.9:.5)*(1+.25*fragmentBonus(story,battle,'rock')));
+      const gold=SkillBooks.rules.rewards(battle,0,baseGold).gold;
       const received=Math.min(gold,Number.MAX_SAFE_INTEGER-story.gold);
       story.gold+=received;
       battle.reward.push(received+' G'+(received<gold?'（所持上限）':''));
@@ -1676,7 +1707,7 @@
         !Array.isArray(raw.log) || !raw.log.every(row=>row && typeof row.text==='string' && typeof row.tone==='string' && Number.isInteger(row.turn)) ||
         !Array.isArray(raw.reward) || !raw.reward.every(text=>typeof text==='string') ||
         ![null,'win','lose','escape','enemy-fled'].includes(raw.outcome)) return null;
-    if(raw.enemies.some(u=>SPECIES[u.species].finalBook))return null;
+    if(raw.enemies.some(u=>SPECIES[u.species].finalBook) || !Recruitment.validHunt(raw,story))return null;
     for(const u of [...raw.allies,...raw.enemies]){
       if(u.effects.damp!==undefined && u.effects.damp>2)return null;
       if(u.traits.some(t=>/^final12/.test(t)&&BattleData.TRAITS[t]?.owner!==u.species))return null;
@@ -1743,6 +1774,8 @@
         window.CampaignDungeons?.forBattleId(restored.dungeonId))) &&
         (!phase || phase.enemies.length!==restored.enemies.length ||
          phase.enemies.some((entry,i)=>entry.species!==restored.enemies[i].species)))return null;
+    if(restored.astnokBurst!==undefined &&
+        (restored.astnokBurst!==1 || phase?.phaseId!=='end-astnok'))return null;
     if(phase)restored.enemies.forEach((enemy,i)=>applyCampaignLoadout(enemy,phase.enemies[i]));
     if(isDuel(restored)){
       const fox=foxFor(restored);

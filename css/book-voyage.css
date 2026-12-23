@@ -1,0 +1,47 @@
+#modal[data-panel="voyage"][open]{
+  display:flex;flex-direction:column;width:min(496px,calc(100% - 22px));max-height:min(92dvh,780px);
+  padding:14px 18px;overflow:hidden;box-shadow:0 12px 54px #020b10a8,inset 0 0 0 3px #132428,inset 0 0 0 4px #b7965740;
+}
+#modal[data-panel="voyage"] #dialogTitle{font-size:22px;margin:0 0 8px;color:#ffdf99}
+#modal[data-panel="voyage"] #dialogBody{
+  min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#977d51 #14292d;
+  text-align:left;line-height:1.55;overflow-wrap:anywhere;
+}
+#modal[data-panel="voyage"] #modalBtns{display:flex;gap:8px;justify-content:stretch;margin-top:12px}
+#modal[data-panel="voyage"] #modalBtns button{flex:1;margin:0;padding:6px 4px;min-width:0;font-size:14px;min-height:44px}
+.bv-wallet{position:sticky;top:0;z-index:3;text-align:right;background:#142126;color:#ffe2a0;border-block:1px solid #776847;
+  padding:7px 9px;font-variant-numeric:tabular-nums;font-size:15px;font-weight:bold}
+.bv-msg{padding:9px 3px;font-size:14px;color:#e4e4d7}
+.bv-fail{color:#ffd18a}
+.bv-goods{display:grid;gap:7px}
+.bv-item,.bv-info,.bv-quote,.bv-list{padding:10px;border-radius:5px;border:1px solid #637772;background:#203639;color:#f2edda;font-size:14px}
+.bv-item{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:68px;width:100%;text-align:left;line-height:1.35;white-space:normal}
+.bv-item:is(:hover,:focus-visible),.bv-read:is(:hover,:focus-visible){border-color:#f0cd86;background:#2d4846}
+.bv-label,.bv-info,.bv-list{display:grid;gap:4px}
+.bv-item b,.bv-quote strong,.bv-info strong,.bv-list strong{color:#ffdf9b}
+.bv-label small,.bv-info small{font-size:12px;color:#afcfbf}
+.bv-sold{background:#16292b;border-color:#465757}
+.bv-sold *{color:#b5c3bf!important}
+.bv-glyph{display:grid;place-items:center;width:36px;height:36px;image-rendering:pixelated;color:#e4c489;font-size:27px;line-height:1}
+.bv-quote{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;margin-top:8px;font-variant-numeric:tabular-nums}
+.bv-quote :nth-child(even){text-align:right}
+.bv-list{line-height:1.7;font-size:13px;padding:8px}
+.bv-info,#modal[data-panel="voyage"] .bk-detail{margin-top:10px}
+.bv-info{grid-template-columns:42px minmax(0,1fr)}
+.bv-info .bv-glyph{grid-row:1 / 5}
+.bv-receipt{margin:5px 0;padding:7px 9px;display:grid;gap:3px;border-block:1px solid #b6ad6a9e;background:#7b622529;font-size:13px;text-align:left}
+.bv-receipt strong{color:#ffe297;font-size:15px}
+.bv-receipt span{color:#f5ecd7}
+.bv-read{min-height:40px;padding:5px 10px;font:inherit;font-weight:700;border-radius:5px;border:1px solid #9d8b5c;background:#25494c;color:#ffe29a;width:100%;touch-action:manipulation}
+@media(max-width:420px){
+  #modal[data-panel="voyage"][open]{padding:11px 12px}
+  .bv-item{gap:6px;padding:8px 7px;grid-template-columns:32px minmax(0,1fr) auto}
+  .bv-glyph{width:32px;height:32px}
+  .bv-quote{padding:8px;font-size:13px;gap:4px}
+  .bv-receipt{font-size:12px;margin:3px 0;padding:4px 6px}
+  .bv-receipt strong{font-size:14px}
+}
+.bf-drawer .bk-name{display:flex;align-items:center;margin:0;gap:9px;font-size:16px;line-height:1.45;color:#ffdd9d}
+.bf-drawer .bk-note,.bf-drawer .bk-desc{margin:0;color:#c8dcd5;line-height:1.55;font-size:13px;white-space:normal;letter-spacing:0}
+.bf-drawer .bk-desc{padding:6px 10px 9px;background:#11262c}
+.bf-drawer .bk-warning{margin:0;color:#ffdf79;background:#342f22;border-left:3px solid #e5b959;padding:6px 9px;line-height:1.5}

@@ -277,3 +277,4 @@ dialog:has(.jr-page) #journalBack {
  #dialogBody:has(>.jr-party-scroll) .jr-party-guide{display:none}
  #dialogBody:has(>.jr-party-scroll) .jr-party-heading{margin-bottom:4px}
 }
+.jr-school-next.jr-book-warning{color:#ffdb7a;line-height:1.55}

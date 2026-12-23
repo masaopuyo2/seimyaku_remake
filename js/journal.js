@@ -256,6 +256,8 @@
       fold.dataset.skill=skill.id;
       summary.append(tag('strong','',skill.name),tag('small','',skill.points+' / '+skill.max+' SP'));
       fold.append(summary);
+      if(skill.id===SkillBooks.shop.id || skill.id===SkillBooks.shop.upper)
+        fold.append(tag('p','jr-school-next jr-book-warning',SkillBooks.shop.warning));
       if(showAll){
         const next=skill.tiers.find(tier=>!tier.learned);
         const progress=next?'次は '+next.points+' SP「'+next.name+'」':'全段階習得済み';
@@ -318,7 +320,7 @@
       swap.onclick=()=>{
         if(swap.isConnected && !swap.disabled)swapSchool(outgoing.selected(),incoming.selected());
       };
-      box.append(tag('p','jr-description','保留中も投入SPは保存されます。活動中の系統と入れ替えて使えます。'),
+      box.append(tag('p','jr-description','保留中も投入SPは残ります。保留中は効果がなく、配合で継承できません。活動中の系統と入れ替えて使えます。'),
         incoming.node,outgoing.node,swap);
       node.append(box);
     }

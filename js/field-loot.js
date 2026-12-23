@@ -379,7 +379,7 @@ window.FieldLoot = (() => {
     return receipts;
   }
   // One category per victory. Only the contents depend on the dungeon.
-  function masterReward(story,profile,floor,seed,random) {
+  function masterReward(story,profile,floor,seed,random,drawBook) {
     const grade=profile.deep ? 8 : Fragments.rewardRank(profile);
     const roll=Math.floor(random()*100);
     function store(category,id,kind='item'){
@@ -387,6 +387,8 @@ window.FieldLoot = (() => {
       if(receipt.capped)Fragments.state(story).pending.push({kind,id,count:1,master:true});
       return {...receipt,category,text:receipt.name+(receipt.capped?' ×1（調律台で受取待ち）':' ×1')};
     }
+    const prize=drawBook?.({source:'master',grade,masterRoll:roll});
+    if(prize)return prize;
     if(roll<30)return store('ground',groundReward(profile,random));
     if(roll<50){
       const pool=weaponPool(grade);
@@ -416,7 +418,7 @@ window.FieldLoot = (() => {
     Eggs.grant(story,type,random);
     return {category:'egg',kind:'egg',type,text:Eggs.types[type].name+' ×1'};
   }
-  function eventRewards(story,route,floor,kind,seed,stage=0,layout=window.Mine?.LEGACY_LAYOUT ?? 4,currentLoot=true) {
+  function eventRewards(story,route,floor,kind,seed,stage=0,layout=window.Mine?.LEGACY_LAYOUT ?? 4,currentLoot=true,drawBook=null) {
     const profile=route?.sourceId===0 ? mossMine : route?.definition ? {...route.definition,key:route.id,currentLoot} : null;
     if(!story?.bag || !story.weapons || !profile || !Number.isInteger(floor) ||
       floor<1 || floor>profile.floors || !['master','ancient','nest'].includes(kind))return [];
@@ -430,8 +432,14 @@ window.FieldLoot = (() => {
       const egg=Eggs.grant(story,type,random);
       return egg?[{kind:'egg',type,text:Eggs.types[type].name+' ×1'}]:[];
     }
-    if(kind==='master')return [masterReward(story,profile,floor,seed,random)];
-    return ancientRewards(story,route,profile,floor,seed,stage,random);
+    if(kind==='master')return [masterReward(story,profile,floor,seed,random,drawBook)];
+    const bundle=ancientRewards(story,route,profile,floor,seed,stage,random);
+    if(bundle.length && drawBook){
+      const grade=Math.min(8,Fragments.rewardRank(profile)+stage-1+Number(Boolean(route.campaign && profile.deep)));
+      const prize=drawBook({source:'ancient',stage,grade});
+      if(prize)bundle.push(prize);
+    }
+    return bundle;
   }
   function open(run,game,story) {
     if(!story?.bag || !story.weapons || !run || game?.seed!==run.seed || game.paused)return null;

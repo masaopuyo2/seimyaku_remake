@@ -16,6 +16,7 @@ window.MasterNotes=(()=>{
  const recipeMap=new Map(RECIPES.filter(row=>!BattleData.SPECIES[row[2]].finalBook).map(row=>[key(...row),row]));
  const techniques=new Map();
  for(const [k,skill] of Object.entries(SKILLS)){
+  if(!SkillBooks.isOriginal(skill))continue;
   const advanced=skill.name.includes('究極')&&R7.recipes[k];
   if(!advanced&&(skill.hidden||skill.unique||skill.name.includes('究極')||R7.recipes[k]))continue;
   if(advanced&&!skill.tiers.some(t=>t.kind==='action'&&ACTIONS[t.id]))

@@ -4336,6 +4336,7 @@ window.MoonInn=(()=>{
  function drawRoom(c,r,n){
    if(RoyalLibrary.inside(r))return RoyalLibrary.paint(c,r);
    renderer().drawRoom(c,r,n);
+   if(r.key==='square')BookshopUI.sign(c,owner()?.townArt==='classic');
    if(r.key==='hall')RoyalLibrary.arch(c,r);
    const guest=r.key==='tavern'&&visitor(owner());
    if(!guest)return;
@@ -4381,7 +4382,8 @@ window.MoonInn=(()=>{
         M[a].name+'と'+clue+'を一緒に育ててごらん。二匹の足音が揃うと、星の光が重なるんだよ。'][t%3]];
      }
      case 'rumorTeacher':{
-       const rows=Object.values(SKILLS).filter(k=>!k.hidden&&!k.unique&&!k.name.includes('究極')&&k.category===SKILLS.aid.category)
+       if(s.arenaWins>=1&&t%6===0)return ['旅の師範','仲間全員に魔物ハンターを覚えさせたんだ。……一体分しか効かなかったよ。書代、返してくれんかなぁ。'];
+       const rows=Object.values(SKILLS).filter(k=>SkillBooks.isOriginal(k)&&!k.hidden&&!k.unique&&!k.name.includes('究極')&&k.category===SKILLS.aid.category)
         .flatMap(k=>k.tiers.filter(v=>v.kind==='action'&&ACTIONS[v.id]&&v.points<=26).map(v=>[k,v]));
        const [k,v]=rows[(t+2)%rows.length],a=ACTIONS[v.id];
        return ['旅の師範','「'+k.name+'」に計'+v.points+' SPで「'+a.name+'」だ。'+(a.desc||('消費MPは'+a.mp+'。長い旅なら、残りの力も考えて使うんだぞ。'))];

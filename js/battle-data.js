@@ -3206,7 +3206,7 @@
     "steak": {"name":"熟成肉", "icon":"◆", "kind":"meat", "value":0.33, "cost":300, "unlock":0, "desc":"時間をかけて熟成させた肉。香草肉より魔物に好まれる。"},
     "prime": {"name":"星蜜肉", "icon":"◆", "kind":"meat", "value":0.54, "cost":1000, "unlock":3, "desc":"星蜜に漬け込んだ上等な肉。甘い香りが野生の魔物を惹きつける。"},
     "royalMeat": {"name":"星皇肉", "icon":"◆", "kind":"meat", "value":1.08, "cost":5000, "unlock":5, "townOnly":true, "desc":"星蜜肉をしのぐごちそう。ひときわ強く魔物の気を引く。"},
-    "divineMeat": {"name":"星神肉", "icon":"◆", "kind":"meat", "value":10.8, "desc":"勝ち抜きメダル限定。星皇肉の10倍の効果。勧誘率の上限は80％。"},
+    "divineMeat": {"name":"星神肉", "icon":"◆", "kind":"meat", "value":10.8, "desc":"勝ち抜きメダル限定。星皇肉の10倍の効果。勧誘率の上限は通常80％。スキルで上昇。"},
     "statSeed0": {"name":"HPの種", "icon":"♧", "kind":"seed", "stat":0, "desc":"編成中の仲間1体のHPを永久に2〜4上げる。"},
     "statSeed1": {"name":"MPの種", "icon":"♧", "kind":"seed", "stat":1, "desc":"編成中の仲間1体のMPを永久に2〜4上げる。"},
     "statSeed2": {"name":"攻撃力の種", "icon":"♧", "kind":"seed", "stat":2, "desc":"編成中の仲間1体の攻撃力を永久に2〜4上げる。"},

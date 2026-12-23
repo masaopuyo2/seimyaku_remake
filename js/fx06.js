@@ -1281,8 +1281,8 @@ function drawSword(g,t,p,pts,s,res,cut){
  }
 }
 
-// The black-water reflection belongs to the learned finisher, outside the
-// end-astnok campaign loadout. Use only confirmed damage and miss events.
+// The learned finisher and the campaign boss share the reflection effect.
+// Use only confirmed damage and miss events.
 function mirror(g,t,p,pts,s,res,cut){
  const {c,rect,poly,path,ell,group,fade,halo,star,specks,ribbon,trail,burst}=g;
  const imp=cut.impact,x=136,y=104,ink='#100e2e',rose='#ff9cd7',lilac='#b49bff',blue='#68acff';

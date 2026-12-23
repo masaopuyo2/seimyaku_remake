@@ -617,7 +617,7 @@
 
   window.Companions = Object.freeze({ CAPACITY, maxLevel, canAllocate, safeStats, slotCost, speciesSlots, skillCapacity, addSignature, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
     bindPartyLocation, canArrangeParty,
-    starters, starterBag: supply, preview, details, members, inventory,
+    starters, starterBag: supply, preview, skillView, details, members, inventory,
     emptyParty, restoreParty, observe, grant, newMonster, newRecruit, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,
     perksOf, traitsOf, xpRequired, levelCap, cumulativeSP, gainXP, spendSP, lose, rescue });
 })();

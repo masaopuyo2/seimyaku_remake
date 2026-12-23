@@ -71,6 +71,7 @@
     rect(r,'t',6,4,7,5);
     prop(r,'lighthouse',6,5,5,5);
     prop(r,'house',14,4,5,4,'blue');
+    interact(r,'bookshop',14,4);
     prop(r,'well',5,9,3,2);
     prop(r,'lamp',3,3,1,2); prop(r,'lamp',11,3,1,2);
     prop(r,'tree',15,10,3,3);

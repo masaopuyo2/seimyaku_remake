@@ -265,6 +265,7 @@
   }
   function nonRegressing(value) {
     const before=campaign?.story, next=value.story;
+    if(before?.skillBooks?.found?.some(id=>!next.skillBooks?.found?.includes(id)))return false;
     const old=before?.streak,current=next.streak;
     if(old && (!current || old.serial>current.serial || old.best>current.best ||
       old.transactions>current.transactions ||
@@ -566,6 +567,12 @@ function libraryMove(key,x=9,y=11,dir='up'){
       }
       return true;
     }
+    if(g.area==='town' && event.id==='bookshop'){
+      if(!story.flags.audienceComplete){showToast('継技の書房は星灯城で謁見したあとに利用できる');return true;}
+      say('talk');
+      BookshopUI.open(story,bookControls(story,true));
+      return true;
+    }
     if(g.area==='town' && ['shop','armory','ranch'].includes(event.id)){
       if(story.flags.audienceComplete){
         const here=()=>game.interaction()?.id===event.id;
@@ -687,6 +694,14 @@ function libraryMove(key,x=9,y=11,dir='up'){
   }
 
   function interactDungeonEvent(point) {
+    if(point.kind==='merchant' && eventSite()?.kind==='merchant' && mine?.bookVoyage===1 && !battle && !locked()){
+      if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return true;}
+      const owner=story,trip=mine,floor=game.floorNumber;
+      BookVoyage.visit({story,run:mine,route:activeDungeon(),floor,sheet,say,
+        current:()=>owner===story && mine===trip && game.floorNumber===floor && game.interaction()?.kind==='merchant',
+        commit:change=>commitBooks(owner,change)});
+      return true;
+    }
     const state=eventState();
     if (!state || state.kind!==point.kind || locked() || battle) return false;
     if (state.status!=='ready') {
@@ -774,7 +789,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
 
   function grantDungeonBattlePrize(owner) {
     const event=owner.dungeonEvent, state=eventState();
-    if (!event || !state || state.status!=='active' || owner.outcome!=='win') return;
+    if (!event || !state || state.status!=='active' || owner.outcome!=='win' || owner.bookChecked) return;
     const ancientSet=event.kind==='ancient' && state.wave===3 && event.wave===3 &&
       event.set===state.set && state.rewarded===state.set-1;
     if (event.kind!==state.kind || event.seed!==state.seed) return;
@@ -787,8 +802,14 @@ function libraryMove(key,x=9,y=11,dir='up'){
       return;
     }
     const orb=StarOrb.extra(story,owner,state);if(orb)owner.reward.push(orb);
+    const drawBook=mine?.bookVoyage===1 ? args=>BookVoyage.drop(story,mine,owner,args) : null;
+    if(event.kind==='elite' && drawBook){
+      const prize=drawBook({source:'elite',grade:Fragments.rewardRank(activeDungeon())});
+      if(prize)owner.reward.push(prize.text);
+      return;
+    }
     if (event.kind!=='master' && event.kind!=='nest' && !ancientSet) return;
-    const rewards=FieldLoot.eventRewards(story,activeDungeon(),game.floorNumber,event.kind,state.seed,state.set ?? 0,game.lootLayout,!!mine.loot45);
+    const rewards=FieldLoot.eventRewards(story,activeDungeon(),game.floorNumber,event.kind,state.seed,state.set ?? 0,game.lootLayout,!!mine.loot45,drawBook);
     if (ancientSet) state.rewarded=state.set;
     for (const entry of rewards) owner.reward.push(entry.text);
   }
@@ -860,6 +881,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       campaignPhase && !mine?.campaignWins?.includes(campaignPhase.phaseId) ?
         campaignPhase.title+'へ進み、目印を調べよう':observationHall?(route.modern?(interaction?.id==='observationDoor'?route.gateList[interaction.gate].name+'　調べて行き先を確認':interaction?.id==='mineExit'?'南階段から観測碑へ戻る':'菱形を調べるか、八星門から選ぼう'):'9つの扉から探したい種族を選ぼう'):site?.kind==='treasure'?'宝箱を調べ、奥の出口から次の階へ':
       site?.kind==='den'&&eventState()?.status==='ready'?'危険！ 赤い巣に入ると魔窟の強敵が襲ってくる':
+      site?.kind==='merchant'?'旅商人に話しかけると、品物を見られる':
       site?.kind==='elite'&&eventState()?.status==='ready'?'エリートマスターに話しかけて挑戦できる':
       site?.kind==='ancient'?'古戦場に挑戦するか、奥の出口から次の階へ':
       atFinalFloor(game,route)?'最奥の守護獣に近づこう':canDescend?'「降りる」で次のフロアへ':'下り階段を探して、次のフロアへ';
@@ -1001,8 +1023,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
     });
   }
   // Publish only after the existing revision-checked IndexedDB transaction succeeds.
-  async function commitTown(owner,change,whole=false,renameUid=null){
-    if(owner!==story||!modal.open||!isPlaying()||(mine&&renameUid===null)||battle||saveAction||saveBlocked||!vault)return false;
+  // Use the same indexed transaction for the book, wallet, learner and optional run stock.
+  const commitBooks=(owner,change)=>commitTown(owner,change,true,null,true);
+  async function commitTown(owner,change,whole=false,renameUid=null,books=false){
+    if(owner!==story||!modal.open||!isPlaying()||(mine&&renameUid===null&&!books)||battle||saveAction||saveBlocked||!vault)return false;
     const panel=modal.dataset.panel;
     saveAction=true;modal.inert=true;
     try{
@@ -1010,14 +1034,17 @@ function libraryMove(key,x=9,y=11,dir='up'){
       // A failed draft did not alter the live story. Retry from that story with
       // a fresh identity check and the original IndexedDB compare-and-set.
       if(!modal.open||panel!==modal.dataset.panel||owner!==story||saveBlocked||pendingSave)return false;
-      const draft=structuredClone(story),ok=change(draft);
+      const run=books&&mine?structuredClone(mine):mine;
+      const draft=structuredClone(story),ok=books?change(draft,run):change(draft);
       if(!ok)return false;
       const opened=whole?ObservationRoutes.notifyNew(draft):[];
       if(whole)Story.pruneArt(draft);
       tickPlay();
-      const value={version:2,world:game.snapshot(),story:draft,mine,battle:null};
+      const value={version:2,world:game.snapshot(),story:draft,mine:run,battle:null};
       const raw=JSON.stringify(value),data=validateCampaign(raw);
-      if(!data || !nonRegressing(value)|| !sameData(draft.masterNotes,data.story.masterNotes))throw Error(CampaignVault.corrupt);
+      if(!data || !nonRegressing(value)|| !sameData(draft.masterNotes,data.story.masterNotes) ||
+          books && (!sameData(draft.skillBooks,data.story.skillBooks)||!sameData(run,data.mine)||
+           !sameData(draft.roster.map(m=>[m.skills,m.reserveSkills]),data.story.roster.map(m=>[m.skills,m.reserveSkills]))))throw Error(CampaignVault.corrupt);
       const entry=await vault.save(raw,data,head,playMs,legacyTime);
       if(renameUid!==null){
         const mon=owner.roster.find(m=>m.uid===renameUid);
@@ -1025,6 +1052,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(savedName)mon.nickname=savedName;
         else delete mon.nickname;
       }else if(whole){
+        if(books&&mine)Object.assign(mine,run);
         Object.assign(story,draft);
         if(!draft.artPins)delete story.artPins;
         MonsterArt.use(story);
@@ -1736,7 +1764,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
           if(owner.outcome==='win' && !owner.royal){
             const wave=owner.kind==='arena'?owner.arena.wave:
               owner.dungeonEvent?.kind==='ancient'?owner.dungeonEvent.wave:0;
-            discoveryNotice=RecipeDiscovery.victory(story,owner,wave);
+            discoveryNotice=RecipeDiscovery.victory(story,owner,wave,undefined,mine);
             grantGuardianFragment(owner,route);
           }
           if(route?.fragment && !owner.shadowChart && owner.kind==='boss' && owner.outcome==='win'){
@@ -2290,6 +2318,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     {id:'arena',name:'格闘場',room:'arenaInterior',icon:'arena'},
     {id:'armory',name:'武器屋',room:'shops',icon:'equipment'},
     {id:'shop',name:'道具屋',room:'shops',icon:'items'},
+    {id:'bookshop',name:'継技の書房',room:'square',icon:'record'},
     {id:'ranch',name:'預かり所',room:'shops',icon:'party'},
     {id:'dungeonGate',name:'通常の星路',room:'trail',icon:'pin'},
     {id:'fragmentAltar',name:'星脈の調律台',room:'trail',icon:'pin'},
@@ -2777,11 +2806,24 @@ function libraryMove(key,x=9,y=11,dir='up'){
     el('dialogBody').prepend(notice);
   }
 
+  function bookControls(owner,shop=false,back=null){
+    const area=game.area;
+    const here=()=>story===owner&&isPlaying()&&!battle&&area===game.area&&
+      (!shop||(area==='town'&&game.room.key==='square'&&game.interaction()?.id==='bookshop'&&owner.flags.audienceComplete));
+    return {
+      shop,back,here,field:area==='mine',
+      show:(id,title,body,buttons,goBack)=>sheet('book-'+id,title,
+        (shop?'灯台広場':'道具')+(id==='list'?'':shop?'　継技の書房':'　スキルの書'),[body],buttons,goBack),
+      commit:change=>here()&&commitBooks(owner,(draft,run)=>here()&&change(draft,run))
+    };
+  }
+
   let inventoryCategory='all';
   function openInventory(exit=null,focusId=null){
     const owner=story;
     if(focusId===null)inventoryCategory='all';
-    const list=Journal.items(owner?Companions.inventory(owner):[],!owner,itemStatus,id=>{
+    const rows=owner?Companions.inventory(owner):[];
+    const list=Journal.items(rows,!owner,itemStatus,id=>{
       if(owner===story && list.isConnected && modal.open && modal.dataset.panel==='items')selectFieldItem(id,exit);
     },{category:inventoryCategory,selectCategory:id=>{inventoryCategory=id;}});
     const books=owner?ObservationRewards.list(owner,false).filter(r=>r.book&&r.state==='claimed'):[];
@@ -2790,11 +2832,23 @@ function libraryMove(key,x=9,y=11,dir='up'){
       for(const b of books){const line=textNode('p',b.name),img=new Image();img.src=b.book.icon;img.alt='';line.prepend(img);panel.append(line)}
       list.prepend(panel);
     }
+    if(owner && SkillBooks.found(owner).size){
+      const button=BookshopUI.inventoryButton(owner,()=>{
+        if(owner!==story||!list.isConnected||!modal.open||modal.dataset.panel!=='items')return;
+        BookshopUI.open(owner,bookControls(owner,false,()=>openInventory(exit,'skillBooks')));
+      });
+      if(!rows.length){
+        list.replaceChildren(...list.querySelectorAll('.book-case'));
+        list.classList.replace('jr-empty','jr-inventory');
+      }
+      list.prepend(button);
+    }
     sheet('items','道具','INVENTORY',[list],
       exit?[backButton(exit)]:[{id:'journalBack',label:'閉じる',primary:true}],exit);
     const buttons=[...list.querySelectorAll('[data-field-item]:not(:disabled)')].filter(button=>!button.closest('[hidden]'));
     const last=buttons.find(button=>button.dataset.fieldItem===focusId);
-    if(last)last.focus();
+    if(focusId==='skillBooks'&&list.querySelector('#inventoryBooks'))list.querySelector('#inventoryBooks').focus();
+    else if(last)last.focus();
     else (buttons[0]||el('journalBack')).focus({preventScroll:true});
   }
 
@@ -3460,7 +3514,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R45-7.sav');
+        exportFile(blob,'Seimyaku2_Save_R46-3.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
@@ -3738,7 +3792,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       raw=JSON.stringify(draft);
       // Validate the round trip before replace() can move the previous campaign.
       const checked=validateCampaign(raw)?.story;
-      if(RecipeDiscovery.saveFormat(draft)!==18 || checked?.mira?.stage!=='intro' ||
+      if(RecipeDiscovery.saveFormat(draft)!==19 || checked?.mira?.stage!=='intro' ||
          checked.mira.skip!==false || checked.dialogue?.scene!=='opening' || checked.dialogue.page!==0)
         throw Error('incomplete opening');
     } catch(error) {

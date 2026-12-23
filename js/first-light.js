@@ -91,9 +91,12 @@ window.Mira=(()=>{
    h.talk('audience');return true
   }
   if(m.stage==='offer'){
-   const p=document.createElement('p');p.className='r-note';p.textContent='その子に決めたんだね。苔灯りの坑道へ行くなら、道標の使い方も覚えていこうか。';
+   const p=document.createElement('p');p.className='r-note';
+   const shop=document.createElement('span');shop.style.whiteSpace='nowrap';shop.textContent='「継技の書房」';
+   p.append('その子に決めたんだね。新しいスキルを教えたくなったら、灯台広場の',shop,'に寄ってみてね。');
+   const next=document.createElement('p');next.textContent='さて、苔灯りの坑道へ行くなら、道標の使い方も覚えていこうか。';
    const take=stage=>{if(s!==SeimyakuSession.story)return;m.stage=stage;if(stage==='done')m.skip=true;h.save();h.ready()};
-   h.sheet('mira-offer','門衛ミラ','最初の星路',[p],[
+   h.sheet('mira-offer','門衛ミラ','最初の星路',[p,next],[
      {id:'miraFollow',label:'ミラについていく',primary:true,run:()=>take('trail')},
      {id:'miraSolo',label:'自分で行く',run:()=>take('stone')},
      {id:'miraOff',label:'以降の案内も省略',run:()=>take('done')}]);
@@ -131,7 +134,7 @@ window.Mira=(()=>{
     arrive(dest)
   }
   const words={
-    square:outward?'広場の東は職人通り。旅の支度ができるよ。':'私の後ろを歩いてね。北の門からお城へ行こう。',
+    square:outward?'本の看板が「継技の書房」だよ。東は職人通り。':'私の後ろを歩いてね。北の門からお城へ行こう。',
     gate:outward?'このまま南の灯台広場へ戻るよ。':'門の先が星灯城。通行の手続きは任せて。',
     hall:outward?'門を出たら、道具と仲間の支度をしよう。':'ここは正面広間。右手の東回廊へ行こう。',
     corridor:outward?'最初の行き先は苔灯りの坑道だよ。':'この先が謁見の間。城主がお待ちだよ。',
@@ -147,7 +150,8 @@ window.Mira=(()=>{
     const steps=end?path(g,finish[0],finish[1]):towards(g,route[i+1]);
     if(!steps)return fail();
     const vertical=steps.find(k=>k==='up'||k==='down');
-    bar('ミラ　'+words[key],skip,0,vertical?vertical==='up':g.player.y<=5);
+    // Leave the sign above the bookshop in view as Mira points it out.
+    bar('ミラ　'+words[key],skip,0,(outward&&key==='square')||(vertical?vertical==='up':g.player.y<=5));
     if(!await g.walkScript(steps,end?finish[2]:undefined))return fail();
     if(!active())return;
     if(end){arrive(target);return}
