@@ -3524,7 +3524,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R46-10.sav');
+        exportFile(blob,'Seimyaku2_Save_R46-11.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
@@ -3744,6 +3744,18 @@ function libraryMove(key,x=9,y=11,dir='up'){
     StarterGuide.open({sheet,state,back});
   }
   el('titleStarterGuide').onclick=()=>starterGuide();
+  el('titleRights').onclick=()=>{
+    if(screen!=='startScreen'||stopped||loading||saveAction||modal.open)return;
+    const content=el('rightsText').content.firstElementChild.cloneNode(true);
+    sheet('rights','利用規約・著作権について','TERMS OF USE',[content],[{id:'rightsClose',label:'閉じる'}]);
+  };
+  modal.addEventListener('keydown',e=>{
+    if(modal.dataset.panel!=='rights'||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+    const pane=el('dialogBody'),page=Math.max(40,pane.clientHeight-40);
+    const dy={ArrowUp:-48,ArrowDown:48,PageUp:-page,PageDown:page,Home:-pane.scrollHeight,End:pane.scrollHeight}[e.key];
+    if(Number.isFinite(dy)){e.preventDefault();pane.scrollBy(0,dy);}
+  });
+
 
   function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話・看板','相手や看板の隣でそちらを向き、中央の操作ボタン、Enter、Space。看板の前では「読む」と表示されます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。「現在の目的」の下に、次に通る出口が表示されます。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「冒険の書」→「ひらく」を選ぶと再開できます。']];
     const nodes=rows.map(([name,value])=>{const r=document.createElement('div');r.className='help-line';r.append(textNode('b',name),textNode('span',value));return r;});

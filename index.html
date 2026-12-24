@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b161c">
-<title>星脈の継ぎ手 Ⅱ ─ 星明の洞穴 R46-10</title>
+<meta name="author" content="まさお">
+<title>星脈の継ぎ手 Ⅱ ─ 星明の洞穴 R46-11</title>
 <script>
 (()=>{
   function warn(){
@@ -198,6 +199,52 @@
 <link rel="stylesheet" href="css/bookshop.css?v=2fb9124786c3adbf" integrity="sha256-L7kSR4bDrb+6o1/iO+GkZEXOTybKHrwyaQFU2V9A4K8= sha256-rI2xtydetsLuQFiSwZQFoK4AGj5z+Vm/TS1hTMh4y2I=">
 <link rel="stylesheet" href="css/book-voyage.css?v=16468788eb723209" integrity="sha256-FkaHiOtyMgn16OCCAtmMi6WgijGPi0uo2zlN1F0PIS0= sha256-nOSx9A+oX38lbYSEUewKfg/jNYiNQeQM1uvjTbMbEbk=">
 <link rel="stylesheet" href="css/starter-guide.css?v=5009c3b9876442c2" integrity="sha256-UAnDuYdkQsIsAbZTdVYLtP5rUN7xsRAPTk9yHjMEDxw= sha256-JU9JJAAmDZoOT/wTsSBhnP+FHL4J+oRMm31neTwBrC4=">
+<style>
+#titleRights{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;width:100%;padding:5px 0;gap:10px;cursor:pointer;background:transparent;border:0;color:#e7c98e;font:500 14px/1.5 var(--sans),sans-serif;letter-spacing:.02em}
+#titleRights:before,#titleRights:after{content:"";height:1px;flex:1;max-width:135px;background:linear-gradient(90deg,transparent,#887853)}
+#titleRights:after{transform:scaleX(-1)}
+#titleRights span:first-child{color:#c7d6d0}
+#titleRights svg{width:17px;height:17px;flex:none;color:#d8b473}
+#titleRights:hover span:last-of-type{text-decoration:underline;text-underline-offset:4px}
+#titleRights:focus-visible,#rightsOfficial:focus-visible{outline:2px solid #f5d090;outline-offset:-2px}
+#startScreen #titleJsonInfo{margin-top:0}
+#modal[data-panel="rights"][open]{width:min(552px,calc(100% - 20px));max-height:min(94dvh,860px);padding:14px 20px 17px}
+#modal[data-panel="rights"] #dialogBody{overscroll-behavior:contain;scroll-padding:4px}
+#modal[data-panel="rights"] #dialogTitle{font-size:clamp(20px,5.6vw,26px);letter-spacing:.04em;line-height:1.4;margin:0 0 12px}
+#modal[data-panel="rights"] #modalBtns{display:flex;margin-top:12px}
+#modal[data-panel="rights"] #modalBtns button{flex:1;min-height:44px;margin:0;padding:6px 12px;color:#f7d996;background:#223d3e;border:1px solid #917d55;font-size:15px}
+#modal[data-panel="rights"] #modalX{height:40px;width:40px}
+#modal .sm-rights{font-size:15px;line-height:1.7;color:#e2eae5;line-break:strict;text-wrap:pretty;user-select:text;-webkit-user-select:text}
+#modal .sm-rights header{display:flex;align-items:center;gap:13px;background:linear-gradient(100deg,#284948,#19343b);border-left:3px solid #d6b674;padding:9px 15px}
+#modal .sm-rights header svg{width:39px;height:39px;color:#f0c87f;flex:none}
+#modal .sm-rights header strong{color:#fff0d6;font:700 19px/1.5 var(--serif);letter-spacing:.05em}
+#modal .sm-rights header p{color:#cfdfd5;font-size:14px;letter-spacing:.05em}
+#modal .sm-rights section{padding:13px 1px 12px;border-bottom:1px solid #3c595b}
+#modal .sm-rights h3{display:flex;align-items:center;gap:8px;color:#efd097;margin-bottom:5px;font:650 16px/1.55 var(--sans),sans-serif}
+#modal .sm-rights h3:before{content:"";width:6px;height:6px;margin:0 2px;transform:rotate(45deg);background:#d8b77a}
+#modal .sm-rights p,#modal .sm-rights li{font-size:inherit;line-height:inherit;color:inherit}
+#modal .sm-rights ul{margin:0;padding-left:1.32em}
+#modal .sm-rights li+li{margin-top:5px}
+#modal .sm-rights li::marker{color:#9bcdbb}
+#modal .sm-rights footer{font-size:13px;color:#c3d4d0;margin:12px 0 2px}
+#modal .sm-rights footer p+p{margin-top:6px}
+#rightsOfficial{display:block;position:relative;min-height:44px;margin-top:7px;padding:10px 29px 10px 10px;border:1px solid #4d7773;background:#112a30;color:#b8eddf;line-height:1.55;font-size:14px;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}
+#rightsOfficial svg{position:absolute;width:17px;height:17px;right:8px;top:calc(50% - 8px)}
+@media(max-width:540px){
+ #titleRights{gap:6px;font-size:clamp(12px,3.55vw,14px);letter-spacing:0}
+ #titleRights svg{width:15px;height:15px}
+ #modal[data-panel="rights"][open]{padding:9px 13px 12px}
+ #modal[data-panel="rights"] #dialogTitle{margin:-4px 0 10px}
+ #modal .sm-rights{font-size:14px}
+ #modal .sm-rights header{padding:8px 11px}
+ #modal .sm-rights header strong{font-size:18px}
+}
+@media(max-height:440px){
+ #modal[data-panel="rights"][open]{padding-block:6px}
+ #modal[data-panel="rights"] #dialogTitle{margin:-6px 0 5px;font-size:19px}
+ #modal[data-panel="rights"] #modalBtns{margin-top:6px}
+}
+</style>
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -221,7 +268,47 @@
 <header class="top"><div class="top-inner"><div class="brand"><svg aria-hidden="true"><use href="#i-crest"/></svg><span>星脈の継ぎ手 <b>Ⅱ</b></span></div><nav aria-label="ゲーム設定"><button id="sound" class="navbtn" aria-pressed="true"><svg class="icon"><use href="#i-sound"/></svg><span>効果音</span></button><button id="help" class="navbtn"><svg class="icon"><use href="#i-help"/></svg><span>操作方法</span></button></nav></div></header>
 <main class="wrap">
 <section id="startScreen" aria-label="タイトル画面">
-<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R46-10</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">夜明け前、灯台街に城の鐘が響いた。</p><div class="title-actions"><button id="resume" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>冒険の書<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="newGame" class="secondary"><svg class="icon"><use href="#i-book"/></svg>新しくつくる</button></div><div class="title-tools"><button type="button" id="titleSaveTransfer">セーブ引き継ぎ</button><button type="button" id="titleSaveRecovery" disabled>セーブ復元</button><button id="titleStarterGuide" type="button" aria-haspopup="dialog" aria-controls="modal"><svg class="sg-icon" aria-hidden="true"><use href="#i-book"/></svg>初心者ガイド</button><button type="button" id="titleSoundSettings">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
+<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R46-11</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">夜明け前、灯台街に城の鐘が響いた。</p><div class="title-actions"><button id="resume" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>冒険の書<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="newGame" class="secondary"><svg class="icon"><use href="#i-book"/></svg>新しくつくる</button></div><div class="title-tools"><button type="button" id="titleSaveTransfer">セーブ引き継ぎ</button><button type="button" id="titleSaveRecovery" disabled>セーブ復元</button><button id="titleStarterGuide" type="button" aria-haspopup="dialog" aria-controls="modal"><svg class="sg-icon" aria-hidden="true"><use href="#i-book"/></svg>初心者ガイド</button><button type="button" id="titleSoundSettings">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
+<button type="button" id="titleRights" aria-haspopup="dialog" aria-controls="modal">
+  <span>© 2026 まさお</span>
+  <svg aria-hidden="true" viewBox="0 0 40 40"><use href="#i-crest"/></svg>
+  <span>利用規約・著作権について</span>
+  <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="#i-arrow"/></svg>
+</button>
+<template id="rightsText">
+  <article class="jr-page sm-rights">
+    <header>
+      <svg aria-hidden="true" viewBox="0 0 40 40"><use href="#i-crest"/></svg>
+      <div><strong>星脈の継ぎ手Ⅱ</strong><p>© 2026 まさお</p></div>
+    </header>
+    <section>
+      <h3>公式配布先</h3>
+      <p>無料で遊べます。お友だちに紹介するときは、こちらのリンクをお使いください。</p>
+      <a id="rightsOfficial" href="https://masaopuyo2.github.io/seimyaku_remake/" target="_blank" rel="noopener noreferrer" aria-label="公式配布先を新しいタブで開く">https://masaopuyo2.github.io/<wbr>seimyaku_remake/<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </section>
+    <section>
+      <h3>自由に楽しめること</h3>
+      <ul>
+        <li>個人でのプレイとオフライン用の保存</li>
+        <li>スクリーンショットや攻略情報の投稿、公式リンクの共有</li>
+        <li>実況動画の投稿やライブ配信。収益化も可能です。</li>
+      </ul>
+    </section>
+    <section>
+      <h3>お断りすること</h3>
+      <ul>
+        <li>ゲーム本体の無断転載・再配布・販売。広告を付けた再公開や改造版の無断公開も含みます。</li>
+        <li>画像・音楽・プログラムなどを取り出して、無断で配布したり別の作品に流用したりすること</li>
+        <li>作者を偽ることや、非公式の配布物を公式と称すること</li>
+      </ul>
+    </section>
+    <footer>
+      <p>上記の許可は、作者が権利を持つ範囲に限ります。フォントなど第三者の素材には、それぞれの利用条件が適用されます。</p>
+      <p>法令で認められた利用や、GitHubの規約で認められた閲覧・フォークを妨げるものではありません。</p>
+    </footer>
+  </article>
+</template>
+
 <button type="button" id="titleJsonInfo" class="json-info" aria-haspopup="dialog" aria-controls="modal" disabled>
   <svg viewBox="0 0 24 24" class="json-info-mark" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 3h14M5 21h14M7 3v3c0 3 3 4 5 6-2 2-5 3-5 6v3m10 0v-3c0-3-3-4-5-6 2-2 5-3 5-6V3"/><path fill="currentColor" stroke="none" d="m8 6 4 4 4-4zm0 13 4-4 4 4z"/></svg>
   <span class="json-info-text"><strong>「ひらく」なら手続き不要</strong><span id="titleJsonLine">旧JSONの引き継ぎについて</span></span>
@@ -423,8 +510,8 @@
 <script src="js/save-transfer.js?v=afcef1abbc798feb" integrity="sha256-r87xq7x5j+uWM1t4PqZZWnIPrNuMe5Dr+zN5jpEMqbA= sha256-p7kANtrXWgJVgToc/fAucnLZaH52qAxH0G4wGkdB94E="></script>
 <script src="js/save-history.js?v=956fd3e22107535b" integrity="sha256-lW/T4iEHU1u6EaJftPakUAEkkAc/ClxRNaRNCovp368= sha256-/nCGjKzT2VV1E/aCmuv06DmnG6jvb9FfhC6nMia7o9k="></script>
 <script src="js/legacy-audit.js?v=608dabb803a1643e" integrity="sha256-YI2ruAOhZD6+xB2P/oeWoVHxn3Cu2cw5EvrBQ+2lcFc= sha256-SDNow+OuJK5LwJUKI2Rl7UErHF+sS4VeKiBtN+0cuk8="></script>
-<script src="js/save-vault.js?v=be6029284bda452c" integrity="sha256-vmApKEvaRSwLMIubIv4fsy6lOk6f1BxX9SkCSPvv3j8= sha256-TCPdmRWh8abJ4FIE6aVSHQ7QBiJ8zBQw+jf3JZAfrLE="></script>
-<script src="js/runtime-diagnostics.js?v=2d1b0de2da646221" integrity="sha256-LRsN4tpkYiGF7hZLfCIYOsfljJsv8wFmV1Q6nLQRA4k= sha256-lifw6aXIf+n6g9Jk6pYc5u5IanhIqx0dbSB3kHwIZr8="></script>
+<script src="js/save-vault.js?v=3d5f3c246ec3c899" integrity="sha256-PV88JG7DyJnXJWE3g6z7n8lSwqz+wAFURxaRi30V8k0= sha256-2r5WzUU7kWp8tkcwoshufqCVYYIFLRAMiuYj/+mi4NY="></script>
+<script src="js/runtime-diagnostics.js?v=1b2e2e38d0d45d4e" integrity="sha256-Gy4uONDUXU7+8B+RKLcbPx9GDLgHiX0ojhkhqn6lqBs= sha256-5kqfSpcnmqesx6ppwAQetYKTr/fww/ET9x3WJWqcD9I="></script>
 <script src="js/streak.js?v=57b100e6ea07ec5c" integrity="sha256-V7EA5uoH7FxmaKPPXPkKVXrGSRZIJKsXub4rlua3XSI= sha256-HTdbXqyGgs4k6+L5smvBjv//wGSXTdEQ4k88CWafySI="></script>
 <script src="js/streak-rewards.js?v=0075de9f32fc3273" integrity="sha256-AHXenzL8MnPE89BxS9qIbx3f3ypewAo3hPUz9k790iY= sha256-TJYlMtPJtqPGFz73eVYZ48MHrQZ6Hv4hlrhFsv/9QLI="></script>
 <script src="js/streak-ui.js?v=22f782af8c536e65" integrity="sha256-UvT6YPqdbuMfUVFQrHy2ihtZBh4zH7kew1y2NZQkO0Q= sha256-IveCr4xTbmW/6hqILoPCRLm5Tyx9RFJwjoDp8zcoFvY="></script>
@@ -436,4 +523,4 @@
 <script src="js/bookshop-ui.js?v=79fb487e96be0dad" integrity="sha256-eftIfpa+Da0fhFvpgjNUeM6ekJmGLXIGAFV8lSXcres= sha256-OYdntrYJE+b09TBh+K0RuP+aCSXqLDMo8sg6qKIxQpA="></script>
 <script src="js/book-voyage.js?v=3fd3af364f6b6550" integrity="sha256-P9OvNk9rZVAk3XYF77B53Vk5blDjPci050tToTxK+uM= sha256-ZYnOVO04yHIvz2fRBpYy+8xOb+z1AcXdF5YJkcl52jw="></script>
 <script src="js/starter-guide.js?v=e1e71c3a44b3c470" integrity="sha256-4eccOkSzxHDI9jbeM5B20bK7Cbdfoqho4WnLpl6u+44= sha256-+BRQQVhoUKB2XtPChDmQeGl1fJgXYPNBC50GpWjiY2Y="></script>
-<script src="js/app.js?v=26abe9cd50548504" integrity="sha256-JqvpzVBUhQQq1mX/14iYGcrlJNQ0nu/vVGTJ4ZE49cw= sha256-sn5WsNecNaFw8BN0c7dSrzQYRz2aIzbLwMWC6dFt1QY="></script></body></html>
+<script src="js/app.js?v=6ba44da9c9401620" integrity="sha256-a6RNqclAFiDkO9udaoCgA56nm1jsyh98mnZJ6pv3qmA= sha256-DCKbMhck6hnQWHE/nxIno0Fl2X011lgbKLnvlKLhFes="></script></body></html>
