@@ -2430,7 +2430,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
       difficulty:difficultyName(),location:locationName(),starterImage,trialMode:!town,showFloor:inDungeon(),open:openJournal,
       showEggs:Fragments.unlocked(story) || Boolean(story.eggs?.walking?.length || story.eggs?.waiting?.length)});
     if(story){
-      tickPlay();page.prepend(textNode('div',elapsedLabel({playMs,legacyTime}),'r-time'));
+      tickPlay();
+      const tools=textNode('div','','sg-tools');
+      tools.append(textNode('div',elapsedLabel({playMs,legacyTime}),'r-time'),StarterGuide.menuLink(()=>starterGuide(true)));
+      page.prepend(tools);
       page.append(RUI.button('マスターのメモ　'+(story.masterNotes?.length||0)+'件',()=>notesPage(menu),'jr-row-button'));
     }
     if(town)page.append(RUI.button('お知らせ履歴　'+notices.length,()=>sheet('news','お知らせ履歴','JOURNAL',
@@ -3521,7 +3524,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R46-9.sav');
+        exportFile(blob,'Seimyaku2_Save_R46-10.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
@@ -3722,6 +3725,25 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(currentPage()){note.classList.add('caution');note.textContent=readFailure;}
     }
   }
+
+  function starterGuide(fromMenu=false) {
+    if(saveAction||stopped||loading||battle||cinematic)return;
+    if(fromMenu?(!isPlaying()||!story||!modal.open||modal.dataset.panel!=='menu'):(screen!=='startScreen'||modal.open))return;
+    const scroll=el('dialogBody').scrollTop;
+    const state=fromMenu?{
+      gender:game.gender,hasPartner:story.flags.audienceComplete,hasTeam:story.party.length>0,
+      exploring:inDungeon(),alone:story.party.length===1,reserve:story.roster.length>story.party.length,
+      firstBreed:story.arenaWins===1&&!story.breedingHistory?.length,
+      firstArena:!story.arenaWins&&story.mineCleared,newcomer:!story.arenaWins
+    }:null;
+    const back=fromMenu?()=>{
+      menu();
+      el('dialogBody').scrollTop=scroll;
+      el('menuStarterGuide')?.focus({preventScroll:true});
+    }:null;
+    StarterGuide.open({sheet,state,back});
+  }
+  el('titleStarterGuide').onclick=()=>starterGuide();
 
   function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話・看板','相手や看板の隣でそちらを向き、中央の操作ボタン、Enter、Space。看板の前では「読む」と表示されます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。「現在の目的」の下に、次に通る出口が表示されます。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「冒険の書」→「ひらく」を選ぶと再開できます。']];
     const nodes=rows.map(([name,value])=>{const r=document.createElement('div');r.className='help-line';r.append(textNode('b',name),textNode('span',value));return r;});

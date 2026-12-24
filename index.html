@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b161c">
-<title>星脈の継ぎ手 Ⅱ ─ 星明の洞穴 R46-9</title>
+<title>星脈の継ぎ手 Ⅱ ─ 星明の洞穴 R46-10</title>
 <script>
 (()=>{
   function warn(){
@@ -197,6 +197,7 @@
 <link rel="stylesheet" href="css/r423.css?v=615394465aa4a24f" integrity="sha256-YVOURlqkok9obFjKvtWLOhHuUuBeSiyKgCarJZ7JW8I= sha256-5vgnhecyypB9gBNK2Qdi59EQvS6P6v2xPuJNY3onlOQ=">
 <link rel="stylesheet" href="css/bookshop.css?v=2fb9124786c3adbf" integrity="sha256-L7kSR4bDrb+6o1/iO+GkZEXOTybKHrwyaQFU2V9A4K8= sha256-rI2xtydetsLuQFiSwZQFoK4AGj5z+Vm/TS1hTMh4y2I=">
 <link rel="stylesheet" href="css/book-voyage.css?v=16468788eb723209" integrity="sha256-FkaHiOtyMgn16OCCAtmMi6WgijGPi0uo2zlN1F0PIS0= sha256-nOSx9A+oX38lbYSEUewKfg/jNYiNQeQM1uvjTbMbEbk=">
+<link rel="stylesheet" href="css/starter-guide.css?v=5009c3b9876442c2" integrity="sha256-UAnDuYdkQsIsAbZTdVYLtP5rUN7xsRAPTk9yHjMEDxw= sha256-JU9JJAAmDZoOT/wTsSBhnP+FHL4J+oRMm31neTwBrC4=">
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -220,7 +221,7 @@
 <header class="top"><div class="top-inner"><div class="brand"><svg aria-hidden="true"><use href="#i-crest"/></svg><span>星脈の継ぎ手 <b>Ⅱ</b></span></div><nav aria-label="ゲーム設定"><button id="sound" class="navbtn" aria-pressed="true"><svg class="icon"><use href="#i-sound"/></svg><span>効果音</span></button><button id="help" class="navbtn"><svg class="icon"><use href="#i-help"/></svg><span>操作方法</span></button></nav></div></header>
 <main class="wrap">
 <section id="startScreen" aria-label="タイトル画面">
-<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R46-9</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">夜明け前、灯台街に城の鐘が響いた。</p><div class="title-actions"><button id="resume" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>冒険の書<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="newGame" class="secondary"><svg class="icon"><use href="#i-book"/></svg>新しくつくる</button></div><div class="title-tools"><button type="button" id="titleSaveTransfer">セーブ引き継ぎ</button><button type="button" id="titleSaveRecovery" disabled>セーブ復元</button><button type="button" id="titleSoundSettings">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
+<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R46-10</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">夜明け前、灯台街に城の鐘が響いた。</p><div class="title-actions"><button id="resume" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>冒険の書<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="newGame" class="secondary"><svg class="icon"><use href="#i-book"/></svg>新しくつくる</button></div><div class="title-tools"><button type="button" id="titleSaveTransfer">セーブ引き継ぎ</button><button type="button" id="titleSaveRecovery" disabled>セーブ復元</button><button id="titleStarterGuide" type="button" aria-haspopup="dialog" aria-controls="modal"><svg class="sg-icon" aria-hidden="true"><use href="#i-book"/></svg>初心者ガイド</button><button type="button" id="titleSoundSettings">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
 <button type="button" id="titleJsonInfo" class="json-info" aria-haspopup="dialog" aria-controls="modal" disabled>
   <svg viewBox="0 0 24 24" class="json-info-mark" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 3h14M5 21h14M7 3v3c0 3 3 4 5 6-2 2-5 3-5 6v3m10 0v-3c0-3-3-4-5-6 2-2 5-3 5-6V3"/><path fill="currentColor" stroke="none" d="m8 6 4 4 4-4zm0 13 4-4 4 4z"/></svg>
   <span class="json-info-text"><strong>「ひらく」なら手続き不要</strong><span id="titleJsonLine">旧JSONの引き継ぎについて</span></span>
@@ -422,8 +423,8 @@
 <script src="js/save-transfer.js?v=afcef1abbc798feb" integrity="sha256-r87xq7x5j+uWM1t4PqZZWnIPrNuMe5Dr+zN5jpEMqbA= sha256-p7kANtrXWgJVgToc/fAucnLZaH52qAxH0G4wGkdB94E="></script>
 <script src="js/save-history.js?v=956fd3e22107535b" integrity="sha256-lW/T4iEHU1u6EaJftPakUAEkkAc/ClxRNaRNCovp368= sha256-/nCGjKzT2VV1E/aCmuv06DmnG6jvb9FfhC6nMia7o9k="></script>
 <script src="js/legacy-audit.js?v=608dabb803a1643e" integrity="sha256-YI2ruAOhZD6+xB2P/oeWoVHxn3Cu2cw5EvrBQ+2lcFc= sha256-SDNow+OuJK5LwJUKI2Rl7UErHF+sS4VeKiBtN+0cuk8="></script>
-<script src="js/save-vault.js?v=3406cf5f4d1dbffc" integrity="sha256-NAbPX00dv/x4Xf0Inrb4iFG6xXg5pksohWvomlR4q6M= sha256-AWCPm4hIc/VRQqxRumrHdSgBM5qi2+C2e5WOMZ26AaY="></script>
-<script src="js/runtime-diagnostics.js?v=5703ef37535f2ac4" integrity="sha256-VwPvN1NfKsTdxQVavngxz5onfk3BzbDDGUQRyNzuL4A= sha256-RnVcsHWe8DE+Z9IGYTyT1Ke44r9FQmkdjYtVG2kRaNg="></script>
+<script src="js/save-vault.js?v=be6029284bda452c" integrity="sha256-vmApKEvaRSwLMIubIv4fsy6lOk6f1BxX9SkCSPvv3j8= sha256-TCPdmRWh8abJ4FIE6aVSHQ7QBiJ8zBQw+jf3JZAfrLE="></script>
+<script src="js/runtime-diagnostics.js?v=2d1b0de2da646221" integrity="sha256-LRsN4tpkYiGF7hZLfCIYOsfljJsv8wFmV1Q6nLQRA4k= sha256-lifw6aXIf+n6g9Jk6pYc5u5IanhIqx0dbSB3kHwIZr8="></script>
 <script src="js/streak.js?v=57b100e6ea07ec5c" integrity="sha256-V7EA5uoH7FxmaKPPXPkKVXrGSRZIJKsXub4rlua3XSI= sha256-HTdbXqyGgs4k6+L5smvBjv//wGSXTdEQ4k88CWafySI="></script>
 <script src="js/streak-rewards.js?v=0075de9f32fc3273" integrity="sha256-AHXenzL8MnPE89BxS9qIbx3f3ypewAo3hPUz9k790iY= sha256-TJYlMtPJtqPGFz73eVYZ48MHrQZ6Hv4hlrhFsv/9QLI="></script>
 <script src="js/streak-ui.js?v=22f782af8c536e65" integrity="sha256-UvT6YPqdbuMfUVFQrHy2ihtZBh4zH7kew1y2NZQkO0Q= sha256-IveCr4xTbmW/6hqILoPCRLm5Tyx9RFJwjoDp8zcoFvY="></script>
@@ -434,4 +435,5 @@
 <script src="js/star-orb.js?v=6be78e8b9d079d1d" integrity="sha256-a+eOi50HnR2h3gwc6PFL/E/JqU+vfTnlhm5XFANojcQ= sha256-AxMMWzKWpMKPSNMTVmibS0VroN6pMYkfgz+Ga0c2Uts="></script>
 <script src="js/bookshop-ui.js?v=79fb487e96be0dad" integrity="sha256-eftIfpa+Da0fhFvpgjNUeM6ekJmGLXIGAFV8lSXcres= sha256-OYdntrYJE+b09TBh+K0RuP+aCSXqLDMo8sg6qKIxQpA="></script>
 <script src="js/book-voyage.js?v=3fd3af364f6b6550" integrity="sha256-P9OvNk9rZVAk3XYF77B53Vk5blDjPci050tToTxK+uM= sha256-ZYnOVO04yHIvz2fRBpYy+8xOb+z1AcXdF5YJkcl52jw="></script>
-<script src="js/app.js?v=2198d356c8e24d8a" integrity="sha256-IZjTVsjiTYolh+gH0iTs+bZHMcaq1iqwUJJRoGNT9kM= sha256-c0dYDnJhYCeliI2umLH9AKdzwgi5pDscOre/6eu5lWU="></script></body></html>
+<script src="js/starter-guide.js?v=e1e71c3a44b3c470" integrity="sha256-4eccOkSzxHDI9jbeM5B20bK7Cbdfoqho4WnLpl6u+44= sha256-+BRQQVhoUKB2XtPChDmQeGl1fJgXYPNBC50GpWjiY2Y="></script>
+<script src="js/app.js?v=26abe9cd50548504" integrity="sha256-JqvpzVBUhQQq1mX/14iYGcrlJNQ0nu/vVGTJ4ZE49cw= sha256-sn5WsNecNaFw8BN0c7dSrzQYRz2aIzbLwMWC6dFt1QY="></script></body></html>
