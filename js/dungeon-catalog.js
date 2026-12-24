@@ -62,14 +62,15 @@ window.DungeonDetailData = (() => {
     });
   }
 
-  function encounters(route,story,floors) {
+  function encounters(route,story,floors,cleared) {
     if(route.campaign) {
       const wild=groupFloors(floors,floor=>route.stages.has(floor)?[]:
         EnemyFormation.candidates(route.engine.wildPool(floor)),'通常出現');
-      const bosses=[...route.stages].filter(([floor])=>!route.starCave||floor===100).map(([floor,phases])=>({
-        label:depthLabel(floor,floor)+' 決戦',
-        ids:distinct(phases.flatMap(phase=>phase.enemies.map(enemy=>enemy.species)))
-      }));
+      const bosses=[...route.stages].filter(([floor])=>!route.starCave||floor===100).map(([floor,phases])=>{
+        const label=depthLabel(floor,floor)+' 決戦';
+        if(!cleared)return {label,sealed:true,ids:[]};
+        return {label,ids:distinct(phases.flatMap(phase=>phase.enemies.map(enemy=>enemy.species)))};
+      });
       return [...wild,...bosses];
     }
     if(route.observation)return observationEncounters(route,floors);
@@ -137,7 +138,7 @@ window.DungeonDetailData = (() => {
       ...(!chart && !route.campaign && !route.observation?
         {encounterNote:'通常出現とヌシ戦の候補です。探索中の特別な遭遇は現地で確認できます。'}:{}),
       ...(route.starCave?{encounterNote:'B10〜B90の守り手は、挑戦ごとに編成が変わります。'}:{}),
-      encounters:encounters(route,story,floors),reward:firstReward(route,story,cleared)
+      encounters:encounters(route,story,floors,cleared),reward:firstReward(route,story,cleared)
     };
   }
 

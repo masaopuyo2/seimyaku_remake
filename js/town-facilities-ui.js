@@ -772,6 +772,11 @@ window.TownFacilities = (() => {
         return input;
       }
       const ranks=Observation.visibleRanks(story);
+      // A sighting can reveal the size filter before the journal shows full stats.
+      const {SPECIES,SIZES}=BattleData;
+      const seenX=Observation.entries(story).some(row=>SIZES[SPECIES[row.id].size]==='X');
+      const sizes=SIZES.slice(1).map((v,i)=>[v,v+' '+(i+1)+'枠']).filter(([v])=>v!=='X'||seenX);
+      if(!seenX && ranchFilter.size==='X')ranchFilter.size=ranchDefaults.size;
       const families=[...new Set(story.roster.map(m=>BattleData.SPECIES[m.species].family))].sort((a,b)=>a.localeCompare(b,'ja'));
       const more=button('詳細条件','ranch-more',()=>{
         moreFilters=!moreFilters;showFilters();
@@ -793,7 +798,7 @@ window.TownFacilities = (() => {
       tools.append(query,field('party','ranchParty','出撃状態',[['reserve','控え'],['active','出撃中'],['','全員']]),
         field('sort','ranchSort','並べ替え',Object.entries(ranchOrder)),
         field('rank','ranchRank','ランク',[['','全ランク'],...ranks.map(v=>[v,v+'ランク'])]),
-        field('size','ranchSize','サイズ',[['','全サイズ'],...BattleData.SIZES.slice(1).map((v,i)=>[v,v+' '+(i+1)+'枠'])]),
+        field('size','ranchSize','サイズ',[['','全サイズ'],...sizes]),
         more,reset);
       advanced.append(field('family','ranchFamily','系統',[['','全系統'],...families.map(v=>[v,v])]),
         field('element','ranchElement','属性',[['','全属性'],...Object.entries(BattleData.ELEMENTS).map(([k,v])=>[k,v.name+'属性'])]),

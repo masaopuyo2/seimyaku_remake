@@ -2,8 +2,7 @@
 window.SpecialBreedingRecipes = (() => {
   'use strict';
 
-  const {RECIPES, SPECIES, RANKS} = BattleData;
-  const star = RANKS.indexOf('★');
+  const {RECIPES, SPECIES} = BattleData;
   const key = (a,b,child) => a<=b ? a+':'+b+':'+child : b+':'+a+':'+child;
   const canonical = new Map(RECIPES.map(recipe=>[key(...recipe),recipe]));
   const asArray = value => Array.isArray(value) ? value : [];
@@ -61,7 +60,7 @@ window.SpecialBreedingRecipes = (() => {
     const completed=completedRecipes(story),discovered=new Set(story.discoveredSpecialRecipes || []);
     const records=Observation.entries(story);
     const owned=new Set(records.filter(record=>record.owned).map(record=>record.id));
-    const named=new Set(records.filter(record=>record.owned || SPECIES[record.id].rank!==star).map(record=>record.id));
+    const observed=new Set(records.map(record=>record.id));
     const breeding=window.Breeding;
     const minLevel=breeding?.unlocked?.(story) ? breeding.SP_RULES.byLevel.at(-1)[0] : Infinity;
     const roster=new Map(), availableCount=new Map(), eligible=new Map(), counted=new Set();
@@ -92,7 +91,12 @@ window.SpecialBreedingRecipes = (() => {
     }
     function view(state,rank,child,a,b,ready=false) {
       const required=a!==null && a===b ? 2 : 1;
-      return {state,rank,ready,child,materials:[material(a,required),material(b,required)]};
+      const materials=[material(a,required),material(b,required)];
+      // A lead can reveal an unseen parent by name without creating a sighting.
+      if(state==='hint')for(const m of materials){
+        if(m.species!==null && !observed.has(m.species))m.nameOnly=true;
+      }
+      return {state,rank,ready,child,materials};
     }
 
     const available=new Map();
@@ -130,10 +134,8 @@ window.SpecialBreedingRecipes = (() => {
       // mere sighting is enough for a name, but not to open the recipe itself.
       if(!owned.has(a) && !owned.has(b) && !fromA && !fromB)continue;
       // Hide the result before grouping, sorting, filtering or painting.
-      // A clue item identifies the unowned side using a sighting already in
-      // the journal. Otherwise a material must have joined before it fills in.
-      const visibleA=owned.has(a) || (fromB?.partner===true && named.has(a));
-      const visibleB=owned.has(b) || (fromA?.partner===true && named.has(b));
+      const visibleA=owned.has(a) || fromB?.partner===true;
+      const visibleB=owned.has(b) || fromA?.partner===true;
       addAvailable(heldPair ? 'paired' : 'hint',null,null,
         visibleA ? a : null,visibleB ? b : null,heldPair && canCraft(a,b,child));
     }

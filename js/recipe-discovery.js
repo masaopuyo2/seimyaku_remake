@@ -27,9 +27,9 @@ window.RecipeDiscovery=(()=>{
   });
   const newManuals=['recipeAncient','recipeSecret'];
   ITEMS.recipeAncient=Object.freeze({kind:'recipeManual',name:'配合の古文書',icon:'▤',
-    desc:'G〜Aランクの特殊配合を1組発見する。B・Aが出やすい。候補がない時は消費しない。'});
+    desc:'親がいなくてもG〜Aの特殊配合を1組発見。未加入の完成先を優先し、B・Aが出やすい。候補がなければ消費しない。'});
   ITEMS.recipeSecret=Object.freeze({kind:'recipeManual',name:'配合の秘伝書',icon:'▤',
-    desc:'S〜★ランクの特殊配合を1組発見する。候補がない時は消費しない。'});
+    desc:'親がいなくてもS〜★の特殊配合を1組発見。冒険が進むと上位も対象に。未加入の完成先を優先し、候補がなければ消費しない。'});
   function stream(){
     const local={rng:SessionRandom.fresh()};
     return ()=>BattleCore.randomDraw(local);
@@ -72,9 +72,9 @@ window.RecipeDiscovery=(()=>{
     return available.filter(k=>{
       if(known.has(k))return false;
       const [a,b,c]=book.get(k),rank=SPECIES[c].rank;
-      if(rank>cap || source!=='chest' && chestOnly.has(c))return false;
+      if(rank>cap || source!=='chest' && source!=='manual' && chestOnly.has(c))return false;
       if(!ids && (rank===8&&!story.surfaceCleared || rank===9&&!story.reverseCleared))return false;
-      return rank<7 || (own.has(a)||own.has(b)) && parentKnown(a) && parentKnown(b);
+      return source==='manual' || rank<7 || (own.has(a)||own.has(b)) && parentKnown(a) && parentKnown(b);
     });
   }
   function award(s,choices,r){
@@ -112,13 +112,27 @@ window.RecipeDiscovery=(()=>{
     s.bag[id]=count+1;
     return '「'+name+'」を手に入れた！';
   }
+  // The two current books reveal a whole recipe. Recorded parent-only clues
+  // remain eligible until the result is learned. Rank-limited legacy books
+  // and non-book rewards keep their existing pool and draw rules.
+  function manualChoices(s,id){
+    const ancient=id==='recipeAncient';
+    const eligible=pool(s,'manual',ancient ? secretRank-1 : BattleData.RANKS.length-1);
+    const owned=Observation.ownedIds(s);
+    const groups=[[],[],[]];
+    for(const k of eligible){
+      const [a,b,c]=book.get(k);
+      if(!ancient && SPECIES[c].rank<secretRank)continue;
+      const priority=!owned.has(c) ? 0 : (!owned.has(a)||!owned.has(b)) ? 1 : 2;
+      groups[priority].push(k);
+    }
+    return groups.find(group=>group.length) ?? [];
+  }
   function readManual(s,id,preview=false){
     const index=oldManuals.indexOf(id),count=s?.bag?.[id];
     if((index<0&&!newManuals.includes(id))||!Number.isSafeInteger(count)||count<1)
       return {ok:false,message:'道具の所持数を確認してください。'};
-    const cap=index>=0 ? secretRank+index : id==='recipeAncient' ? secretRank-1 : BattleData.RANKS.length-1;
-    const eligible=pool(s,'chest',cap);
-    const choices=id==='recipeSecret' ? eligible.filter(k=>SPECIES[book.get(k)[2]].rank>=secretRank) : eligible;
+    const choices=index>=0 ? pool(s,'chest',secretRank+index) : manualChoices(s,id);
     if(!choices.length)return {ok:false,message:'今は発見できるレシピがありません。'};
     if(preview)return {ok:true};
     // One extra ticket per eligible B/A recipe, never an extra reward or RNG draw.

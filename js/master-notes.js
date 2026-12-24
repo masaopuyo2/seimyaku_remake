@@ -130,9 +130,13 @@ window.MasterNotes=(()=>{
    const root=el('div',null,'r-page'),line=el('div',null,'r-filters'),list=el('div',null,'r-page');
    const status=m=>m.vendor===3||m.vendor===4?'記録済み':m.done?'解明済み':'未解明';
    const bind=k=>val=>{st[k]=val;draw()};
+   const recorded=new Set((s.masterNotes||[]).map(m=>m.vendor));
+   const vendors=sellers.flatMap(([name],i)=>recorded.has(i)?[[String(i),name]]:[]);
+   st.vendor=String(st.vendor??'');
+   if(!vendors.some(([id])=>id===st.vendor))st.vendor='';
    const categories=[...new Set(sellers.map(a=>a[2]))];
    line.append(options('種類',[['','すべて'],...categories.map(x=>[x,x])],st.kind||'',bind('kind')),
-     options('提供者',[['','全員'],...sellers.map((x,i)=>[String(i),x[0]])],st.vendor||'',bind('vendor')),
+     options('提供者',[['','全員'],...vendors],st.vendor||'',bind('vendor')),
      options('状態',[['','すべて'],...['未解明','解明済み','記録済み'].map(x=>[x,x])],st.done||'',bind('done')));
    root.append(search('メモを検索',st.q,bind('q')),line,list);
    function draw(){

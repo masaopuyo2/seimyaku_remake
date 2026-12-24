@@ -4,9 +4,10 @@ window.RecipeClueItems = Object.freeze(Object.fromEntries([
   ['recipeClueMid','Ⅱ',4,6],
   ['recipeClueHigh','Ⅲ',7,9],
 ].map(([id,grade,minRank,maxRank])=>{
+  const ranks=BattleData.RANKS[minRank]+'〜'+BattleData.RANKS[maxRank];
   BattleData.ITEMS[id]=Object.freeze({
     name:'配合の手がかり'+grade,icon:'▤',kind:'recipeClue',
-    desc:'手持ちの仲間を片親とする特殊配合を一つ調べ、既に確認した相手を手引きに記録する。'
+    desc:'完成先が'+ranks+'の特殊配合。出撃中か控えの仲間を片親に、相方の名前だけを1組分記録する。未遭遇でも使える。'
   });
   return [id,Object.freeze({minRank,maxRank})];
 })));

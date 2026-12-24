@@ -101,7 +101,7 @@ window.DungeonDetail = (() => {
       body.append(note('解放後に出現モンスターを確認できます。'));
       return body;
     }
-    const groups = (data.encounters ?? []).filter(group=>group.ids?.length);
+    const groups = (data.encounters ?? []).filter(group=>group.sealed || group.ids?.length);
     if (!groups.length) {
       body.append(note('このダンジョンの出現記録はありません。'));
       return body;
@@ -137,7 +137,20 @@ window.DungeonDetail = (() => {
     const result = node('small',null,'dd-search-result');
     result.setAttribute('role','status');
 
+    const sealedNote = note('この先の記録はまだない。');
+    const detailNodes = [search,result,controls,list];
+    if (data.encounterNote) detailNodes.push(note(data.encounterNote));
     function render() {
+      if (groups[group].sealed) {
+        for (const part of detailNodes) part.remove();
+        input.value='';
+        result.textContent=pageSummary.textContent='';
+        list.replaceChildren();
+        body.append(sealedNote);
+        return;
+      }
+      sealedNote.remove();
+      if (!search.parentNode) body.append(...detailNodes);
       const ids = [...new Set(groups[group].ids)];
       const known = ids.flatMap(id=>evidence.has(id)?[evidence.get(id)]:[]);
       const query=foldName(input.value);
@@ -185,8 +198,6 @@ window.DungeonDetail = (() => {
     } else if (groups[0].label) {
       body.append(node('p',groups[0].label,'dd-encounter-zone'));
     }
-    body.append(search,result,controls,list);
-    if (data.encounterNote) body.append(note(data.encounterNote));
     render();
     return body;
   }

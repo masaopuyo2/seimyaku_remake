@@ -57,21 +57,20 @@ window.BreedingGuide = (() => {
     if(!story?.flags?.audienceComplete || !Object.hasOwn(RecipeClueItems,itemId))return [];
     const {minRank,maxRank}=RecipeClueItems[itemId];
     const completed=SpecialBreedingRecipes.completedRecipes(story);
-    const star=RANKS.indexOf('★');
-    const known=new Set(Observation.entries(story).filter(row=>
-      row.owned || SPECIES[row.id].rank!==star).map(row=>row.id));
-    const held=new Map();
-    for(const {species} of story.roster ?? [])held.set(species,(held.get(species) ?? 0)+1);
+    // A present parent starts the lead. An acquired partner is already named
+    // in the guide, even after it leaves the roster.
+    const owned=Observation.ownedIds(story);
+    const held=new Set((story.roster ?? []).map(mon=>mon.species));
+    const discovered=new Set(story.discoveredSpecialRecipes ?? []);
     const earned=new Set(story.recipeClues ?? []);
     return validClueRecipes.flatMap(([a,b,child])=>{
       const rank=SPECIES[child].rank;
       const recipe=a<=b?a+':'+b+':'+child:b+':'+a+':'+child;
-      if(rank<minRank || rank>maxRank || completed.has(recipe) || story.discoveredSpecialRecipes?.includes(recipe) ||
+      if(rank<minRank || rank>maxRank || completed.has(recipe) || discovered.has(recipe) ||
         earned.has(clueKey(a,b)) || earned.has(clueKey(b,a)))return [];
-      const countA=held.get(a) ?? 0, countB=held.get(b) ?? 0;
-      if(a===b ? countA!==1 : Boolean(countA)===Boolean(countB))return [];
-      const [anchor,partner]=countA?[a,b]:[b,a];
-      return known.has(partner)?[{key:clueKey(anchor,partner),anchor,partner}]:[];
+      if(held.has(a)===held.has(b))return [];
+      const [anchor,partner]=held.has(a)?[a,b]:[b,a];
+      return owned.has(partner)?[]:[{key:clueKey(anchor,partner),anchor,partner}];
     });
   }
 
@@ -170,7 +169,7 @@ window.BreedingGuide = (() => {
 
     function cardPortrait(entry) {
       return entry.rank!==null ? entry.child :
-        entry.routes[0].materials.find(material=>material.species!==null)?.species ?? null;
+        entry.routes[0].materials.find(m=>m.species!==null && !m.nameOnly)?.species ?? null;
     }
 
     function pill({state,ready}) {
@@ -189,7 +188,7 @@ window.BreedingGuide = (() => {
       const label=state==='hidden'?'未公開':state==='missing'?'未所持':
         locked===count?'保護中 ×'+count:locked?'所持'+count+'・保護'+locked:
         state==='partial'?count+' / '+required+'体':count===1?'所持中':'所持中 ×'+count;
-      row.append(portrait(id),element('strong','',displayName(id)),element('span','br-guide-stock',label));
+      row.append(portrait(id,!material.nameOnly),element('strong','',displayName(id)),element('span','br-guide-stock',label));
       return row;
     }
 

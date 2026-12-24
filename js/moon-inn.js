@@ -4370,16 +4370,17 @@ window.MoonInn=(()=>{
          '昨日、'+d.name+'から戻った船員が、地下'+n+'階で'+m.name+'に弁当を持っていかれたってさ。'][(t+Math.floor(t/places.length))%3]:'坑道で迷ったら、まず地図を広げな。帰り道まで忘れちゃいけねえ。'];
      }
      case 'rumorBreeder':{
-       const known=new Set(s.owned||[]);
-       const pool=RECIPES.filter(([a,b,c])=>!M[c]?.finalBook&&M[a]&&M[b]&&M[c] && M[c].rank<=Math.min(9,3+(s.arenaWins||0)));
-       const near=pool.filter(([a,b])=>known.has(a)||known.has(b));
-       const list=near.length && t%2===0?near:pool;
-       if(!list.length)return ['牧場の飼育係','旅の仲間が増えたら、また寄ってね。相性のいい子を探しておくよ。'];
-       const [a,b]=list[(near.length?Math.floor(t/2):t)%list.length];
-       const clue=ELEMENTS[M[b].element].name+'属性の'+M[b].family+'の仲間';
-       return ['牧場の飼育係',[M[a].name+'の相方を探してる？　うちの牧場じゃ、'+clue+'と、いつも隣り合って眠ってたよ。',
-        '聞いてよ。'+M[a].name+'が柵を抜け出してね。探し回ったら、'+clue+'と日なたぼっこしてたの。',
-        M[a].name+'と'+clue+'を一緒に育ててごらん。二匹の足音が揃うと、星の光が重なるんだよ。'][t%3]];
+       const known=Observation.ownedIds(s);
+       const cap=Math.min(9,3+(s.arenaWins||0));
+       const pool=RECIPES.filter(([a,b,c])=>M[a]&&M[b]&&M[c]&&!M[c].finalBook&&
+         M[c].rank<=cap&&(known.has(a)||known.has(b)));
+       if(!pool.length)return ['牧場の飼育係','まずは仲間を増やしてごらん。工房で組み合わせを試すうちに、思わぬ相性が見つかるよ。'];
+       const [a,b]=pool[t%pool.length];
+       const [parent,mate]=known.has(a)?[M[a],M[b]]:[M[b],M[a]];
+       const clue=ELEMENTS[mate.element].name+'属性の'+mate.family+'の仲間';
+       return ['牧場の飼育係',t%2?
+         parent.name+'と気が合うのは、'+clue+'らしいよ。魔物の観測帖に心当たりはないかい？':
+         parent.name+'の相方を探してるのかい？　'+clue+'を、工房に連れていってごらん。'];
      }
      case 'rumorTeacher':{
        if(s.arenaWins>=1&&t%6===0)return ['旅の師範','仲間全員に魔物ハンターを覚えさせたんだ。……一体分しか効かなかったよ。書代、返してくれんかなぁ。'];
