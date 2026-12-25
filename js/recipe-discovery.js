@@ -13,7 +13,14 @@ window.RecipeDiscovery=(()=>{
   // Restricted, unplaced SS/★ results. Existing X guardians are not new wild encounters.
   const chestOnly=new Set([844,1075,1076,1077,1078,1079,1080,1081,1082,1083,1084,1085,
     1086,1087,1088,1089,1090,1091,1093,1095,1096,1097,1098,1099]);
-  const hiddenSpecies=Object.values(SPECIES).filter(m=>m.id>=1057&&m.id<=1074&&m.specialOnly&&!m.scout);
+  // The original D–S pool also validates older checkpoints. Higher ranks
+  // use ordinary special synthesis X species, never prizes or sealed recipes.
+  const upperShadow=rank=>rank===8||rank===9;
+  const hiddenSpecies=Object.values(SPECIES).filter(m=>m.specialOnly&&!m.scout&&(
+    (m.id>=1057&&m.id<=1074) ||
+    (upperShadow(m.rank)&&m.size===BattleData.SIZES.indexOf('X')&&byChild.has(m.id)&&
+     !m.rewardOnly&&!m.finalBook&&!m.boss&&!m.trainingOnly)
+  ));
   const pick=(a,r)=>a[Math.floor(r()*a.length)];
   const notice='新しい特殊配合レシピを発見！　配合の手引きに記録した。';
   // Retain the rank caps of books already held, or waiting at the altar, in R39-2b.
@@ -144,7 +151,7 @@ window.RecipeDiscovery=(()=>{
     return {ok:true,message:'新しい特殊配合レシピを発見！　'+SPECIES[a].name+' × '+SPECIES[b].name+' → '+SPECIES[child].name};
   }
   function giants(chart){
-    return chart&&!chart.tutorial&&chart.rank>=3&&chart.rank<=7 ?
+    return chart&&!chart.tutorial&&chart.rank>=3&&chart.rank<=9 ?
       hiddenSpecies.filter(m=>m.rank===chart.rank&&m.element===chart.element).map(m=>m.id):[];
   }
   // Called before claim. The offered species is part of the winning checkpoint.
@@ -158,18 +165,22 @@ window.RecipeDiscovery=(()=>{
   }
   function openShadow(s,chart,id){
     if(!chart?.claimed||!giants(chart).includes(id))return null;
+    const route=FragmentDungeon.forRecord(chart,s);
+    if(!route)return null;
     const b=BattleCore.create(s,{kind:'boss',name:'謎の巨大な気配',firstClear:false,
-      dungeonId:FragmentDungeon.forRecord(chart).sourceId,floorNumber:chart.floors,
-      enemies:[{species:id,lv:chart.level,scale:1}]},SessionRandom.fresh());
+      dungeonId:route.sourceId,floorNumber:chart.floors,
+      enemies:[route.engine.shadowEnemy(id)]},SessionRandom.fresh());
     if(b)b.shadowChart=chart.id;
     return b;
   }
   function validShadow(s,b){
     const c=Fragments.find(s,b.shadowChart);
-    return !!c?.claimed&&b.kind==='boss'&&b.firstClear===false&&
-      (b.dungeonId===undefined || (b.dungeonId===FragmentDungeon.forRecord(c).sourceId&&b.floorNumber===c.floors))&&
-      !b.dungeonEvent&&b.shadowOffer===undefined&&b.enemies?.length===1&&
-      giants(c).includes(b.enemies[0]?.species)&&b.enemies[0].lv===c.level;
+    if(!c?.claimed||b.kind!=='boss'||b.firstClear!==false||b.dungeonEvent||
+       b.shadowOffer!==undefined||b.enemies?.length!==1||!giants(c).includes(b.enemies[0]?.species))return false;
+    if(b.dungeonId===undefined)return !upperShadow(c.rank)&&b.enemies[0].lv===c.level;
+    const route=FragmentDungeon.forRecord(c,s);
+    return !!route&&b.dungeonId===route.sourceId&&b.floorNumber===c.floors&&
+      b.enemies[0].lv===route.engine.shadowEnemy(b.enemies[0].species).lv;
   }
   function validCheckpoint(save,s){
     const b=save.battle;
@@ -227,8 +238,14 @@ window.RecipeDiscovery=(()=>{
     delete b.recipeRounds;
     if(hidden&&rounds[0].length){
       loot(s,b,r);
+      // Guaranteed prizes use the existing overflow queue and no extra draw.
+      const grade=Fragments.find(s,b.shadowChart).rank;
+      if(upperShadow(grade)){
+        b.reward.push(Fragments.deliver(s,{kind:'item',id:'recipeSecret',count:1}));
+        if(grade===9)b.reward.push(Fragments.deliver(s,{kind:'item',id:'mirror',count:1}));
+      }
       if(run?.bookVoyage===1){
-        const prize=BookVoyage.drop(s,run,b,{source:'shadow',grade:Fragments.find(s,b.shadowChart).rank});
+        const prize=BookVoyage.drop(s,run,b,{source:'shadow',grade});
         if(prize)b.reward.push(prize.text);
       }
     }

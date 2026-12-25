@@ -261,11 +261,21 @@ window.FragmentDungeon = (() => {
       return encounter && {...encounter,name:'魔物の巣',observationHidden:true,dungeonEvent:meta};
     }
 
+    const bossLevel=Math.min(99,level+record.floors+1);
+    const bossScale=scaled ? strength.bossScale : 1.18+record.rank*.027;
+    function shadowEnemy(species) {
+      // Old optional battles always use the chart's original level, even after retuning.
+      if(record.rank<RANKS.indexOf('SS'))return {species,lv:record.level,scale:1};
+      // The upper tiers follow this expedition's guardian curve. The standard
+      // X bonus is applied once by BattleCore after the HP override.
+      return {species,lv:bossLevel,scale:bossScale,hp:Math.ceil(minimum*.5)};
+    }
+
     function boss(run,game,story) {
       if(!isCurrent(run,game) || game.floorNumber!==record.floors || !atGuardian(game))return null;
-      const species=record.boss,lv=Math.min(99,level+record.floors+1);
+      const species=record.boss,lv=bossLevel;
       const monster=Companions.enemyMonster(species,lv);
-      const scale=scaled ? strength.bossScale : 1.18+record.rank*.027;
+      const scale=bossScale;
       const stats=Companions.battleStats(monster,scale,false);
       const hp=Math.max(minimum,Math.floor(stats.hp*(scaled ? strength.hpScale : 1.35+record.rank*.13)));
       const seed=Math.floor(BattleCore.randomDraw(run)*uintRange);
@@ -310,7 +320,7 @@ window.FragmentDungeon = (() => {
       prepareArt,drawRoom,isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction:Mine.fieldAction,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
       enter,canEnter,entryGate,atGuardian,onStep,boss,guardianEscort,returnTown,valid,
-      wildCandidates,frequencies,nestEncounter
+      wildCandidates,frequencies,nestEncounter,shadowEnemy
     });
     const route=Object.freeze({
       id,sourceId:numericId,fragment:true,power:legacy?null:effective,record,rank:record.rank,definition,engine,canEnter,
