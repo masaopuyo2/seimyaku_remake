@@ -15,6 +15,7 @@ window.BattleUI = (() => {
     items:'<path d="M8 3h8l-2 5c3 2 5 5 5 9 0 2-2 4-4 4H9c-2 0-4-2-4-4 0-4 2-7 5-9Zm1 5h6m-3 5v5m-2.5-2.5h5"/>',
     escape:'<path d="M10 4H5v16h5m1-8h10m-4-4 4 4-4 4"/>',
     log:'<path d="M5 4h14v17H5ZM8 8h8m-8 4h8m-8 4h5"/>',
+    speed:'<path d="m3 5 8 7-8 7Zm9 0 8 7-8 7Z"/>',
     skip:'<path d="m4 6 7 6-7 6Zm8 0 7 6-7 6Zm9 0v12"/>',
     back:'<path d="m13 5-7 7 7 7m-7-7h14"/>',
     check:'<path d="m4 13 5 5L20 6"/>',
@@ -359,6 +360,14 @@ window.BattleUI = (() => {
   // Keep only the selected command for ordinary encounters in this session.
   // It never initiates movement, a first turn, or a battle loaded from disk.
   const wildAuto=new WeakSet();
+  const lastPress=new WeakMap();
+  const autoSpeed=()=>window.BattleSettings?.speed||1;
+  const chainTime=(normal,double,triple)=>[normal,double,triple][autoSpeed()-1];
+  function speedLabel(b){
+    const n=autoSpeed();
+    b.querySelector('span').textContent='×'+n;
+    b.setAttribute('aria-label','オート速度 現在'+n+'倍、押すと'+(n%3+1)+'倍');
+  }
   function mount(host,options){
     const {story,battle}=options,core=window.BattleCore;
     if(!host||!battle||!core)throw new Error('戦闘画面を開くためのデータがありません。');
@@ -426,7 +435,10 @@ window.BattleUI = (() => {
       if(wild)wildAuto.delete(story);
       autoStop();renderDeck();
     }
-    const autoReady=async()=>!document.hidden && (!options.autoReady || await options.autoReady()) && !document.hidden;
+    async function autoReady(){
+      try{return !document.hidden && (!options.autoReady || await options.autoReady()) && !document.hidden;}
+      catch{return false;}
+    }
     function queueAuto(){
       if(!auto||dead||busy||battle.outcome||drawer||cue||phaseDialog)return;
       cancelAutoTimer();
@@ -435,7 +447,7 @@ window.BattleUI = (() => {
         const ready=await autoReady();
         if(dead||token!==generation||!auto||busy||drawer||battle.outcome)return;
         if(ready)commit({type:'round'});else stopAuto();
-      },540);
+      },540/autoSpeed());
     }
     function note(text){
       clearTimeout(bannerTimer);banner.textContent=text||'';banner.hidden=!text;
@@ -770,7 +782,7 @@ window.BattleUI = (() => {
     }
     function focusCommand(){
       if(dead||drawer||recruitPanel||growthPanel||cue)return;
-      const action=panel.querySelector('[data-bf-action]:not(:disabled),[data-bf-target]:not(:disabled),[data-bf-item]:not(:disabled),[data-bf="start"],[data-bf="finish"]:not(:disabled),[data-bf="skip"]');
+      const action=panel.querySelector('[data-bf-action]:not(:disabled),[data-bf-target]:not(:disabled),[data-bf-item]:not(:disabled),[data-bf="start"],[data-bf="finish"]:not(:disabled),[data-bf="skip"]:not(:disabled),[data-bf="speed"]');
       (action||root).focus({preventScroll:true});
     }
     // The run lives in the save. Automatic progression is a local preference
@@ -874,6 +886,21 @@ window.BattleUI = (() => {
     selectionObserver?.observe(panel);
     selectionObserver?.observe(field);
     const selectionOpen=()=>!busy&&!battle.outcome&&['actions','target','items','item-target','tactics'].includes(view);
+    let playback;
+    function showPlayback(){
+      deckHead(busy?'行動中':'次のターンへ',auto?'連続オート':'');
+      if(!playback || !!playback.querySelector('[data-bf=speed]')!==auto){
+        playback=node('div','bf-commands bf-playback');
+        const send=button('skip','演出を送る','skip');
+        send.setAttribute('aria-label','このターンの演出を送る');playback.append(send);
+        if(auto){
+          const rate=button('speed','','speed');speedLabel(rate);
+          playback.append(rate,button('auto','オート停止','pause','bf-primary'));
+        }
+      }
+      playback.firstElementChild.disabled=!busy;
+      panel.append(playback);
+    }
     function renderDeck(){
       if(dead)return;
       if(drawer&&selectionOpen())return;
@@ -881,16 +908,16 @@ window.BattleUI = (() => {
       box.classList.toggle('bf-choosing-target',selectionOpen()&&view==='target');
       box.classList.toggle('bf-choosing-tactics',selectionOpen()&&view==='tactics');
       box.classList.remove('bf-room-for-allies');
-      if(panel.contains(document.activeElement))queueMicrotask(()=>{if(document.activeElement===document.body)focusCommand();});
+      const focused=document.activeElement;
+      if(panel.contains(focused))queueMicrotask(()=>{
+        if(document.activeElement!==document.body)return;
+        if(panel.contains(focused)&&!focused.disabled)focused.focus({preventScroll:true});
+        else focusCommand();
+      });
       panel.scrollTop=0;
       field.querySelector('.bf-victory')?.remove();
       panel.replaceChildren();setTargets();
-      if(busy){
-        deckHead('行動中',auto?'連続オート':'');
-        const group=node('div','bf-commands');
-        if(auto)group.append(button('auto','オート停止','pause','bf-primary'));
-        group.append(button('skip','このターンの演出を送る','skip'));panel.append(group);return;
-      }
+      if(busy||auto){showPlayback();return;}
       if(battle.outcome){
         const outcome=battle.outcome;
         if(battle.streak)streakHead();else deckHead(outcome==='win'?'戦闘終了':resultNames[outcome]||'戦闘終了');
@@ -1065,7 +1092,12 @@ window.BattleUI = (() => {
     };
     async function playCue(kind){
       if(!fxAllowed()||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
-      const playback=window.BattleCues?.play(root,kind);
+      let duration;
+      if(battle.streak){
+        if(kind==='win'&&chained)duration=chainTime(520,300,300);
+        if(kind==='encounter'&&options.continueAuto&&auto)duration=chainTime(400,200,150);
+      }
+      const playback=window.BattleCues?.play(root,kind,duration);
       if(!playback)return false;
       cue=playback;box.inert=true;root.focus({preventScroll:true});
       try{await playback.finished;}
@@ -1247,7 +1279,7 @@ window.BattleUI = (() => {
           anim=new AbortController();
           try{
             formation.layout();
-            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:1,reduced,onResult,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup});
+            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:auto?autoSpeed():1,reduced,onResult,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup});
           }catch(error){if(!anim?.signal.aborted)console.warn('戦闘演出を終了しました。',error);}
           finally{anim=null;}
         }
@@ -1278,7 +1310,7 @@ window.BattleUI = (() => {
             const token=generation;
             timer=setTimeout(()=>{
               if(!dead && token===generation && chained)resultChoice('next');
-            },battle.streak?1600:1200);
+            },battle.streak?chainTime(1600,800,600):1200);
           }
         }
         const next=panel.querySelector('[data-bf="finish"]');
@@ -1401,9 +1433,27 @@ window.BattleUI = (() => {
       if(wild){if(auto)wildAuto.add(story);else wildAuto.delete(story);}
       commit({type:plan==='escape'?'escape':'round',orders:plan==='party'?{...orders}:{}});
     }
+    // Remember rapid taps across deck replacements, cues and subsequent fights.
+    // A held pointer must still belong to the exact same button on release.
+    function press(e){
+      if(!e.isPrimary)return;
+      const b=e.target.closest('button'),now=performance.now(),prev=lastPress.get(host);
+      const role=b?.dataset.bf==='auto'&&auto?'pause-chain':b?.dataset.bf;
+      const repeat=prev && now-prev.time<400 && Math.hypot(e.clientX-prev.x,e.clientY-prev.y)<24;
+      const origin=repeat?prev.origin:role;
+      const blocked=repeat && origin!==role && role!=='skip' &&
+        (['start','auto','skip','speed','pause-chain','finish','cashout','retire'].includes(origin) ||
+         ['cashout','retire','retire-yes','pause-chain','speed','finish'].includes(role));
+      lastPress.set(host,{x:e.clientX,y:e.clientY,time:now,origin,button:blocked||b?.disabled?null:b});
+    }
     function click(e){
       if(recruitPanel||growthPanel||cue||phaseDialog||finished)return;
       const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;
+      if(e.detail>0 && lastPress.get(host)?.button!==b)return;
+      if(b.dataset.bf==='speed'){
+        if(auto&&!drawer){BattleSettings.setSpeed(autoSpeed()%3+1);speedLabel(b);}
+        return;
+      }
       if(!busy){clearTimeout(bannerTimer);note('');}
       if(b.dataset.bf==='close'){dismissDrawer();return;}
       if(b.dataset.bf==='found-book' && battle.bookPrize && battle.outcome==='win' && !drawer && !busy){
@@ -1497,6 +1547,7 @@ window.BattleUI = (() => {
       recruitPanel?.destroy();recruitPanel=null;
       growthPanel?.destroy();growthPanel=null;
       document.removeEventListener('visibilitychange',pauseOnHide);
+      root.removeEventListener('pointerdown',press,true);
       root.removeEventListener('click',click);root.removeEventListener('keydown',keydown);
       selectionObserver?.disconnect();formation.destroy();root.remove();if(!document.querySelector('.bf-screen'))document.body.classList.remove('bf-active');
     }
@@ -1504,6 +1555,7 @@ window.BattleUI = (() => {
       if(document.hidden && (auto || chained || leaving))stopAuto();
     }
     document.addEventListener('visibilitychange',pauseOnHide);
+    root.addEventListener('pointerdown',press,true);
     root.addEventListener('click',click);root.addEventListener('keydown',keydown);
     sync();if(!presentRecruits())presentGrowth();renderDeck();
     if(battle.amaterasuSpeechPending){

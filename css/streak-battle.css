@@ -11,3 +11,10 @@
 .streak-recovery::backdrop{background:#0a141bd6}
 .streak-recovery button{width:100%;margin-top:10px}
 @media(max-width:600px){.bf-deck .streak-actions{gap:4px}.bf-deck .streak-actions .bf-btn{font-size:12px;padding:7px 4px;gap:3px;min-height:44px}}
+
+
+.bf-container.bf-endurance .bf-deck:has(.streak-actions) .streak-actions:has([data-bf=pause-chain]){
+  display:grid;grid-template-columns:1fr 1fr 1fr
+}
+.bf-container.bf-endurance .streak-actions:has([data-bf=pause-chain]) .bf-btn{min-height:44px;max-width:none}
+@media(max-width:360px){.bf-endurance .streak-actions:has([data-bf=pause-chain]) .bf-icon{display:none}}

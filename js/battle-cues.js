@@ -102,8 +102,7 @@ window.BattleCues = (() => {
       if(t>0&&t<1&&i%3!==0)rect(ctx,x-6-i%5,i*height+2,4+i%5,1,'#b7b893');
     }
   }
-  function play(screen,kind){
-    const time=durations[kind];
+  function play(screen,kind,time=durations[kind]){
     if(!time)return null;
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
     if(!ctx)return null;

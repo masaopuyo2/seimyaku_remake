@@ -278,3 +278,6 @@ dialog:has(.jr-page) #journalBack {
  #dialogBody:has(>.jr-party-scroll) .jr-party-heading{margin-bottom:4px}
 }
 .jr-school-next.jr-book-warning{color:#ffdb7a;line-height:1.55}
+
+#battleAutoSpeed{grid-template-columns:repeat(3,minmax(0,1fr))}
+#battleAutoSpeed .jr-fx-option{min-height:44px;text-align:center;justify-content:center}

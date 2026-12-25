@@ -3,7 +3,15 @@
   'use strict';
   const key='seimyaku2.battle-effects.v1';
   const modes={all:'通常演出',boss:'ボス戦のみ',off:'演出OFF'};
-  let mode='all';
+  const speedKey='seimyaku2.auto-speed.v1';
+  const speeds=[1,2,3];
+  let mode='all',speed=1;
+  try{const saved=localStorage.getItem(speedKey);if(/^[123]$/.test(saved))speed=Number(saved);}catch{}
+  function setSpeed(value){
+    speed=speeds.includes(value)?value:1;
+    try{localStorage.setItem(speedKey,String(speed));}catch{}
+    return speed;
+  }
   try{const saved=localStorage.getItem(key);if(Object.hasOwn(modes,saved))mode=saved;}catch{}
   function selector(){
     const field=document.createElement('fieldset');field.className='jr-fx-options';field.id='battleFxMode';
@@ -18,9 +26,20 @@
       field.append(button);
       return button;
     });
-    return field;
+    const rate=document.createElement('fieldset');rate.id='battleAutoSpeed';rate.className='jr-fx-options';
+    const title=document.createElement('legend');title.textContent='オート速度';rate.append(title);
+    const choices=speeds.map(n=>{
+      const b=document.createElement('button');b.type='button';b.className='jr-fx-option';
+      b.textContent='×'+n;b.setAttribute('aria-label',n+'倍');b.setAttribute('aria-pressed',String(speed===n));
+      b.onclick=()=>{
+        setSpeed(n);
+        for(const choice of choices)choice.setAttribute('aria-pressed',String(choice===b));
+      };
+      rate.append(b);return b;
+    });
+    const group=document.createDocumentFragment();group.append(field,rate);return group;
   }
-  window.BattleSettings=Object.freeze({get mode(){return mode;},selector});
+  window.BattleSettings=Object.freeze({get mode(){return mode;},get speed(){return speed;},setSpeed,selector});
 })();
 
 /* Audio controls shared by the title and exploration menus. */
