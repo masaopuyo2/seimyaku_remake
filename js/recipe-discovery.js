@@ -55,6 +55,12 @@ window.RecipeDiscovery=(()=>{
   // Protect every new campaign write, including manual saves and JSON exports.
   function saveFormat(save){
     if(!save?.story)return 1;
+    // Protect records that depend on the R46-16 inventory or expedition rules.
+    const s=save.story,fr=s.fragments;
+    if(save.mine?.grandMarket||save.mine?.eldora||fr?.anomalyEntered||
+       fr?.pieces?.some(p=>p.type==='eldora')||fr?.routes?.some(c=>c.types?.includes('eldora'))||
+       Object.keys(s.weapons||{}).some(id=>s.weapons[id]&&BattleData.WEAPONS[id]?.grand)||
+       s.roster?.some(m=>BattleData.WEAPONS[m.weapon]?.grand))return 22;
     // Older clients cannot resume an enhanced X fight or validate HP above the old cap.
     const b=save.battle;
     // R46-7 still understands native S stats, but not an orb-upgraded battle

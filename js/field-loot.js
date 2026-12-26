@@ -104,6 +104,7 @@ window.FieldLoot = (() => {
       chestCount=layout===2 ? 1+Number(roll<.5) : Number(roll>=.5)+Number(roll>=.9);
     }
     if(profile.fx?.spark&&rng(['spark',seed,floor.floorNumber])()<.35*profile.fx.spark)chestCount=Math.min(3,chestCount+1);
+    if(profile.fx?.eldora)chestCount*=Eldora.config.chests;
     if(ancient)chestCount=0;
     const groundRate=vault || ancient ? 0 : lucky ? GROUND_RATE*2 : EARLIER_GROUND_RATES[layout] ?? GROUND_RATE;
     // Keep all legacy floor draws and receipt coordinates. Among tiles left
@@ -228,8 +229,9 @@ window.FieldLoot = (() => {
     }
     return {kind:'item',id:item};
   }
-  function receiveReward(story,outcome) {
+  function receiveReward(story,outcome,ledger,multiplier=1) {
     if(outcome.kind==='gold'){
+      if(ledger)return {kind:'gold',amount:Eldora.add(story,ledger,outcome.gain*multiplier),name:'G'};
       const amount=Math.min(outcome.gain,Number.MAX_SAFE_INTEGER-story.gold);
       story.gold+=amount;
       return {kind:'gold',amount,name:'G'};
@@ -441,7 +443,7 @@ window.FieldLoot = (() => {
     }
     return bundle;
   }
-  function open(run,game,story) {
+  function open(run,game,story,confirmed=null) {
     if(!story?.bag || !story.weapons || !run || game?.seed!==run.seed || game.paused)return null;
     const site=chestAt(game);
     const profile=floorProfiles.get(game.floor);
@@ -449,14 +451,42 @@ window.FieldLoot = (() => {
     const seed=lootSeed(run,profile);
     const roll=rng(['chest',profile.key,String(seed),site.id]);
     const depth=contentDepth(game,site);
-    const reward=receiveReward(story,sampleChest(story,profile,depth,roll,site));
+    const d=run.eldora;
+    if(d){
+      const trap=Eldora.chest(run,site),boundary=Eldora.tier(d.opened)!==Eldora.tier(d.opened+1);
+      if((trap||boundary||Eldora.room(story,d)<1000000)&&confirmed!==site.id)return {confirm:true,site,trap,text:Eldora.chestText(story,run,site)};
+      if(trap){
+        const encounter=Eldora.ambush(run,site)?game.mapSystem.trap(run,game.floorNumber,site):null;
+        const battle=encounter&&BattleCore.create(story,encounter,encounter.seed);
+        if(encounter&&!battle)return null;
+        state(run).opened.push(site.id);d.opened++;
+        if(battle)return {battle:Eldora.prepare(battle,run,encounter),site};
+        const amount=Eldora.add(story,d,Eldora.config.coins);
+        return {site,text:'宝箱の奥から '+amount.toLocaleString('ja-JP')+' G！　帰還時に受取'}
+      }
+    }
+    const reward=receiveReward(story,sampleChest(story,profile,depth,roll,site),d,d?Eldora.tier(d.opened+1)[2]:1);
     if(!reward)return null;
     state(run).opened.push(site.id);
+    if(d)d.opened++;
     const label=site.upper ? '上位宝箱' : '宝箱';
     const text=reward.kind==='gold' ? label+'から '+reward.amount.toLocaleString('ja-JP')+' G を手に入れた！'
       : reward.capped ? '「'+reward.name+'」は所持上限で入手できなかった。'
         : label+'から「'+reward.name+'」を手に入れた！';
     const extras=extraDrops(story,profile,seed,site,!!run.loot45);
+    if(d){
+      const draw=rng(['eldora-bonus',seed,site.id]);
+      if(draw()<Eldora.config.seed){
+        const gift=awardItem(story,pick(seeds,draw));
+        if(gift.amount)extras.push({...gift,text:gift.name+' ×1'})
+      }
+      if(draw()<Eldora.config.piece){
+        const [lo,hi]=Fragments.qualityBand(profile,site.upper);
+        const type=pick(Fragments.NORMAL,draw),rank=Fragments.rewardRank(profile);
+        const piece=Fragments.gain(story,type.id,Math.min(8,rank),1,{band:[Math.ceil((lo+hi)/2),hi],origin:['eldora',seed,site.id]});
+        if(piece)extras.push({kind:'fragment',id:type.id,rank:piece.rank,amount:1,points:piece.points,name:type.name+'の断片',text:type.name+'の断片 '+FragmentPoints.display(piece.points)+' pt'})
+      }
+    }
     const manual=RecipeDiscovery.chest(story,profile,!!site.upper);
     return {...reward,site,text:withExtras(text,extras)+(manual?'　'+manual:''),...(extras.length?{extras}:{})};
   }
@@ -468,7 +498,7 @@ window.FieldLoot = (() => {
     if(!site || hasReceipt(run,site,'picked'))return null;
     if(site.kind==='gold'){
       const roll=rng(['gold-bag',profile.key,String(lootSeed(run,profile)),site.id]);
-      const reward=receiveReward(story,{kind:'gold',gain:baseGold(profile,contentDepth(game,site),roll)});
+      const reward=receiveReward(story,{kind:'gold',gain:baseGold(profile,contentDepth(game,site),roll)},run.eldora);
       if(!reward.amount)return {...reward,site,text:'所持金の上限で金袋をその場に残した。'};
       state(run).picked.push(site.id);
       return {...reward,site,text:'金袋を拾った！ '+reward.amount.toLocaleString('ja-JP')+' G を手に入れた。'};
@@ -491,7 +521,7 @@ window.FieldLoot = (() => {
       const floor=Number(id.split('/',1)[0]);
       return floor<=maxFloors && floor<=deepest;
     });
-    return validIds(loot.opened,maxFloors*3) && validIds(loot.picked,maxFloors*4096) &&
+    return validIds(loot.opened,maxFloors*3*(run.eldora?Eldora.config.chests:1)) && validIds(loot.picked,maxFloors*4096) &&
       (loot.guideFloor===undefined || (Number.isSafeInteger(loot.guideFloor) && loot.guideFloor>=1 &&
         loot.guideFloor<maxFloors && loot.guideFloor<=deepest));
   }
@@ -652,6 +682,7 @@ window.FieldLoot = (() => {
     for(const site of items.chests){
       const openedAlready=site.floorNumber===floorNumber && hasReceipt(run,site,'opened');
       const x=offsetX+site.x*TILE,y=offsetY+site.y*TILE;
+      if(run?.eldora&&!openedAlready&&Eldora.chest(run,site)&&Eldora.box.naturalWidth){ctx.drawImage(Eldora.box,x,y,16,16);continue}
       if(window.DungeonRemaster?.item(ctx,room,site.upper?'upperChest':'chest',x,y,time,openedAlready))continue;
       if(site.upper && window.DungeonEventArt?.drawUpperChest)DungeonEventArt.drawUpperChest(ctx,x,y,openedAlready,time);
       else sprite(ctx,openedAlready ? opened : closed,x,y);

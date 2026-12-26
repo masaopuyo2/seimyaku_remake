@@ -193,6 +193,10 @@ window.BattleUI = (() => {
         art.classList.add('bf-creature');art.setAttribute('aria-hidden','true');fig.dataset.bfSide=side;
         const fx=node('span','bf-values');fig.append(shadow,art,fx);card.append(fig);row.append(card);
         const title=node('span','bf-unit-title'),name=node('strong','bf-name',formationName(battle,u));
+        if(u.golden){
+          art.style.filter='sepia(1) saturate(3.4) drop-shadow(0 0 4px #ffce46)';
+          const seal=node('b','','◆ 呪');seal.style.color='#ffda64';seal.style.whiteSpace='nowrap';title.append(seal)
+        }
         if(u.nestPlus){
           const plus=node('strong','nest-plus','＋'+u.nestPlus);
           plus.style.cssText='color:#ffe789;flex:none;font-size:11px;white-space:nowrap';
@@ -392,7 +396,7 @@ window.BattleUI = (() => {
     let view='home',notice='',drawer='',busy=false,auto=false,dead=false,finished=false;
     let orders={},source=null,choice=null,groupIndex=0,roundSkip=false,plan='party';
     const wild=battle.kind==='wild' && !battle.dungeonEvent && !battle.shadowChart && !battle.campaignPhase;
-    if(wild && !options.resumed && !battle.outcome && wildAuto.has(story))plan='auto';
+    if(wild && !Eldora.locked(battle) && !options.resumed && !battle.outcome && wildAuto.has(story))plan='auto';
     let nextStartAt=0,recruitPanel=null,growthPanel=null,cue=null;
     let timer=null,anim=null,bannerTimer=null,finishTimer=null,finishReady=true,displayLog=battle.log?.slice()||[];
     const growthView=window.BattleGrowth;
@@ -1045,6 +1049,10 @@ window.BattleUI = (() => {
             itemButton.disabled=true;
             itemButton.title='格闘場では道具と肉を使えません。';
           }
+          if(Eldora.locked(battle)){
+            escapeButton.disabled=true;escapeButton.title='呪われた魔物を倒すまで逃げられない';
+            if(battle.turn===1)panel.append(node('small','bf-notice','黄金の呪いが発動した！　呪われた魔物を倒すまで逃げられない。'))
+          }
           group.append(button('start','行動開始','check','bf-primary'),ordersButton,autoButton,itemButton,escapeButton);
           if(options.onTactic)group.append(button('tactics','作戦','command'));
           if(options.onSuspend)group.append(button('suspend','中断','back'));
@@ -1520,7 +1528,7 @@ window.BattleUI = (() => {
           panel.querySelector('[role="tab"][aria-selected="true"]')?.focus({preventScroll:true});
           break;
         }
-        case 'escape':autoStop();plan=plan==='escape'?'party':'escape';renderDeck();break;
+        case 'escape':if(Eldora.locked(battle))return;autoStop();plan=plan==='escape'?'party':'escape';renderDeck();break;
         case 'back':goBack();break;
         case 'suspend':autoStop();options.onSuspend?.();break;
       }

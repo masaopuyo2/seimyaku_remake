@@ -204,6 +204,9 @@ window.PeopleArt = (() => {
     }
   }
   function draw(ctx,id,dir,x,y,frame=0) {
+    if(id==='grandMerchant'&&window.GrandMarket?.sprite.naturalWidth){
+      ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(GrandMarket.sprite,Math.round(x)-14,Math.round(y)-28,28,28);ctx.restore();return
+    }
     const role=Object.hasOwn(roles,id)?id:(aliases[id]||'resident');
     const face=['up','left','right'].includes(dir)?dir:'down';
     const phase=((Math.floor(frame)%3)+3)%3;

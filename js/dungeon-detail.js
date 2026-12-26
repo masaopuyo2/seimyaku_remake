@@ -59,6 +59,16 @@ window.DungeonDetail = (() => {
       ['再踏破報酬',data.reward?.repeat?'毎回、抽選で1枠':null],
       ['使用した断片',data.materials?.join(' ＋ ')]
     ]));
+    const phase=data.chartStar;
+    if(phase?.level>=0){
+      const dd=[...body.querySelectorAll('dt')].find(x=>x.textContent===(rank==='★'?'ランク':'実効ポイント'))?.nextElementSibling;
+      if(dd){
+        const icon=ChartStar.mark(phase.level,rank==='★'?32:16);
+        if(rank==='★'){icon.onerror=()=>dd.textContent=rank;dd.replaceChildren(icon)}
+        else dd.prepend(icon);
+      }
+      if(phase.level>0)body.prepend(node('p',phase.level===5?'黄金の呪い　稼ぐほど敵が強くなる。呪いの間は逃走不可。全滅で今回の稼ぎを失う。縛りによる喪失にも注意。':'星の異変　'+phase.name+'が見える。星はまだ震えている。','r-warn'));
+    }
     const summary = (data.identifier && section) || data.description || data.hint;
     if (summary) body.append(note(summary));
     if (reason) body.append(note(reason));

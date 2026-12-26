@@ -125,7 +125,7 @@
       ...(mon.awakened?{orbTrait:mon.awakened.trait}:{}), traits:[...traitsOf(mon)], perks:[...perksOf(mon)], tactic:mon.tactic, stats,
       hp:mon.uid > 0 ? Math.min(stats.hp,mon.hp ?? stats.hp) : stats.hp,
       mp:mon.uid > 0 ? Math.min(stats.mp,mon.mp ?? stats.mp) : stats.mp,
-      effects:{}, ...(recovery ? {recovery} : {}),
+      effects:{}, ...(WEAPONS[mon.weapon]?.grand?{grandWeapon:mon.weapon}:{}), ...(recovery ? {recovery} : {}),
       ...(WEAPONS?.[mon.weapon]?.opening ? {openingWeapon:mon.weapon} : {})
     };
   }
@@ -476,6 +476,8 @@
     const defense = target.stats.def * (target.effects.weak ? .62 : 1) * (1 - (action.pierce ?? 0));
     let incoming = Math.max(attack * .24, attack * power - defense * (physical ? .49 : .38));
     incoming *= elementFactor(action, target);
+    if(action.el && WEAPONS[unit.grandWeapon]?.attribute===action.el)incoming*=1.15;
+    if(physical&&target.grandWeapon==='voyager9')incoming*=.90;
     if (action.el === SPECIES[unit.species].element) incoming *= elementRates.match;
     if (physical && has(unit, 'feral')) incoming *= 1.12;
     if (!physical && has(unit, 'conduct')) incoming *= 1.16;
@@ -497,6 +499,7 @@
 
   function healingEstimate(unit, action, target, power = powerFor(unit,target,action), wasAfflicted) {
     let amount = (unit.stats.wis * power + 8) * (has(unit, 'calm') ? 1.25 : 1);
+    if(unit.grandWeapon==='voyager7'&&action.kind==='heal')amount*=1.15;
     if (has(target, 'r6_risk')) amount *= .80;
     if (has(unit, 'star827') && target.effects.shield) amount *= 1.2;
     if (has(unit, 'star856') && fraction(target) <= .5) amount *= 1.22;
@@ -720,7 +723,7 @@
     return best;
   }
 
-  const evasionOf = unit => .025 + (has(unit,'small') ? .05 : 0) + (has(unit,'nimble') ? .08 : 0);
+  const evasionOf = unit => .025 + (unit.grandWeapon==='voyager8'?.05:0) + (has(unit,'small') ? .05 : 0) + (has(unit,'nimble') ? .08 : 0);
 
   // Compare single and double attacks against the same hit/miss/critical
   // outcomes. Limit the damage to actual HP and pay the KO premium only once.
@@ -804,7 +807,8 @@
       const moves = Array.from({ length: count }, (_, actionIndex) => {
         const request = side || actionIndex ? null : orders[unit.key];
         const priority = colossal ? 0 : (request?.action === 'guard' ? 10000000000 : ACTIONS[request?.action]?.priority ?? 0);
-        const initiative = speed * (1 - actionIndex * .08) + priority;
+        const rush=battle.eldora?.first&&battle.turn===1&&!colossal;
+        const initiative = speed * (1 - actionIndex * .08) + priority+(rush?(priority>0?2000000:side?1000000:0):0);
         return { unit, request, side, initiative, actionIndex, count, colossal, extraMoves };
       });
       // A triple belongs to one action opportunity in this edition. Initiative
@@ -1176,8 +1180,10 @@
           }
           if(primary)directLoss+=Math.min(enemy.hp,rolled);
           applied += Math.min(enemy.hp,rolled);
+          const drain=unit.grandWeapon==='voyager11'?Math.floor(Math.min(enemy.hp,rolled)*.05):0;
           damage += rolled;
           damageUnit(enemy,rolled,{critical,...hit,affinity});
+          if(drain)recover(unit,drain,0,'voyager11');
           devour(unit,enemy);
           if(action.rebate&&!rebated&&directLoss>0){rebated=true;recover(unit,0,action.rebate,'final1241')}
           note(enemy.name + 'に ' + rolled.toLocaleString('ja') + ' ダメージ' +
@@ -1401,6 +1407,7 @@
     }
     const recoveryTeam = battle.kind === 'duel' ? teams.flat() : battle.allies;
     for (const unit of interrupt() ? [] : alive(recoveryTeam)) {
+      if(unit.grandWeapon==='voyager10')recover(unit,0,Math.ceil(unit.stats.mp*.03),'voyager10');
       if (!unit.recovery) continue;
       unit.hp += afterTheft(unit,Math.ceil(unit.stats.hp * unit.recovery));
       unit.mp = Math.min(unit.stats.mp, unit.mp + Math.ceil(unit.stats.mp * unit.recovery));
@@ -1482,7 +1489,7 @@
     battle.reward.push(ITEMS[id].name+' ×'+received);
   }
 
-  function settle(story,battle,random) {
+  function settle(story,battle,random,ledger) {
     if (battle.outcome) delete battle.fullBelly;
     // The optional challenge uses a detached party, like an exhibition match.
     if(battle.shadowChart)return;
@@ -1492,9 +1499,13 @@
         battle.reward.push(battle.royal?'使った道具以外の損失はありません。':battle.streak?'敗退による損失はありません。':'参加費以外の損失はありません。');
         return;
       }
-      const before=story.gold;
-      story.gold=Math.floor(before/2);
-      battle.reward.push('所持金 −'+(before-story.gold).toLocaleString('ja')+' G');
+      if(ledger){
+        battle.reward.push('今回の稼ぎ −'+ledger.pending.toLocaleString('ja')+' G');ledger.pending=0
+      }else{
+        const before=story.gold;
+        story.gold=Math.floor(before/2);
+        battle.reward.push('所持金 −'+(before-story.gold).toLocaleString('ja')+' G');
+      }
       if (story.difficultyId!=='normal') {
         for (const id of Object.keys(story.bag)) if (ITEMS[id]?.kind!=='key') delete story.bag[id];
         battle.reward.push('重要品以外の道具を喪失');
@@ -1510,9 +1521,9 @@
       if (battle.kind === 'training') return;
       const baseGold=Math.floor(battle.enemies.reduce((sum,enemy)=>sum+13+enemy.lv*2.8,0)*
         (battle.kind==='boss'?3.9:.5)*(1+.25*fragmentBonus(story,battle,'rock')));
-      const gold=SkillBooks.rules.rewards(battle,0,baseGold).gold;
-      const received=Math.min(gold,Number.MAX_SAFE_INTEGER-story.gold);
-      story.gold+=received;
+      const gold=battle.eldora?.trap?Eldora.config.bounty:Math.floor(SkillBooks.rules.rewards(battle,0,baseGold).gold*(battle.eldora?.rate||1));
+      const received=ledger?Eldora.add(story,ledger,gold):Math.min(gold,Number.MAX_SAFE_INTEGER-story.gold);
+      if(!ledger)story.gold+=received;
       battle.reward.push(received+' G'+(received<gold?'（所持上限）':''));
       if (battle.kind==='boss') {
         const guardian=window.OriginalRoutesData?.guardians?.[battle.dungeonId];
@@ -1649,7 +1660,9 @@
     delete battle.pendingItem;
   }
 
-  function step(story,battle,command={type:'round'}) {
+  function step(story,battle,command={type:'round'},ledger=null) {
+    if(command.type==='escape'&&Eldora.locked(battle))return {ok:false,advanced:false,events:[],reason:'黄金の呪いで逃げられない。'};
+    if(battle?.eldora&&!ledger)return {ok:false,advanced:false,events:[],reason:'探索の記録を確認してください。'};
     const events=[];
     if (!battle || !story || battle.outcome) return {ok:false,advanced:false,events,reason:'戦闘は終了しています。'};
     if (battle.amaterasuSpeechPending)return {ok:false,advanced:false,events,reason:'神巫女の言葉を聞いてください。'};
@@ -1675,7 +1688,7 @@
     if(!Number.isSafeInteger(battle.turn+1))return {ok:false,advanced:false,events,reason:'ターン数が上限に達しました。以前の記録を確認してください。'};
     if(triggerAccord(battle,events)){
       battle.turn++;
-      settle(story,battle,()=>randomDraw(battle));
+      settle(story,battle,()=>randomDraw(battle),ledger);
       return {ok:true,advanced:true,events};
     }
     const reserved = battle.pendingItem;
@@ -1708,17 +1721,17 @@
     const random=()=>randomDraw(battle);
     if (battle.outcome==='win' || battle.amaterasuSpeechPending){
       if(battle.amaterasuSpeechPending)battle.turn++;
-      settle(story,battle,random);
+      settle(story,battle,random,ledger);
       return {ok:true,advanced:true,events};
     }
     if (command.type==='escape') {
       if (random()<.5) {
         battle.outcome='escape';
         delete battle.fullBelly;
-        const lost=!battle.shadowChart && random()<.2?Math.floor(story.gold/10):0;
-        story.gold-=lost;
+        const lost=!battle.shadowChart && random()<.2?Math.floor((ledger?ledger.pending:story.gold)/10):0;
+        if(ledger)ledger.pending-=lost;else story.gold-=lost;
         const text=lost?'逃げる途中で '+lost.toLocaleString('ja')+' G を落とした。':'無事に逃げ切った。';
-        if (lost) battle.reward.push('所持金 −'+lost.toLocaleString('ja')+' G');
+        if (lost) battle.reward.push((ledger?'今回の稼ぎ −':'所持金 −')+lost.toLocaleString('ja')+' G');
         logEvent(battle,text,lost?'note':'good'); events.push({type:'escape',success:true,text});
         if (!battle.shadowChart && battle.kind !== 'arena') syncMembers(story,battle);
         return {ok:true,advanced:true,events};
@@ -1735,7 +1748,7 @@
     if (!reserved) logEvent(battle, battle.turn + 'ターン目', 'round');
     const orders = battle.kind === 'arena' && !battle.royal ? {} : command.orders || {};
     resolveRound(battle,orders,random,events,faint,command.type==='escape',story.difficultyId);
-    settle(story,battle,random);
+    settle(story,battle,random,ledger);
     return {ok:true,advanced:true,events};
   }
 
@@ -1752,6 +1765,7 @@
         !Object.values(unit.effects).every(n=>Number.isSafeInteger(n)&&n>0) ||
         typeof unit.tactic!=='string' || !Object.hasOwn(window.BattleData.TACTICS,unit.tactic) ||
         (!isAlly && unit.tactic==='holdFire')) return false;
+    if(unit.grandWeapon!==undefined&&(!isAlly||!WEAPONS[unit.grandWeapon]?.grand))return false;
     if(unit.openingWeapon!==undefined && (!isAlly || typeof unit.openingWeapon!=='string' ||
         !WEAPONS[unit.openingWeapon]?.opening))return false;
     if(unit.xRanked!==undefined && (unit.xRanked!==true || !isColossal(unit)))return false;

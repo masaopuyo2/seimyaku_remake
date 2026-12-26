@@ -97,7 +97,8 @@ window.FragmentDungeon = (() => {
     // Resolve only the visual variant. Never change record.artId or definition.id.
     const selected=window.R45FragmentArtKey?.(record);
     const fragmentArt=["mugen","senya","seiki"].includes(selected)?selected:null;
-    const art=fragmentArt?'r45-'+fragmentArt:'route-'+String(artId).padStart(2,'0');
+    const gold=selected==='eldora';
+    const art=gold?'eldora':fragmentArt?'r45-'+fragmentArt:'route-'+String(artId).padStart(2,'0');
     const modern=record.generation>=2;
     const pointValue=effective,scaled=modern||effective!==Retune.base(record);
     const strength=legacy?FragmentPoints.strength(pointValue):Retune.strength(pointValue);
@@ -118,7 +119,7 @@ window.FragmentDungeon = (() => {
     const definition={fx,
       id:artId,routeId:id,key:id,name,theme:record.theme,element:record.element,
       fragmentRank:record.rank,fragmentTutorial:record.tutorial,
-      ...(fragmentArt?{fragmentArt}:{}),
+      ...(gold?{fragmentArt:'eldora'}:fragmentArt?{fragmentArt}:{}),
       ...(scaled?{fragmentPoints:pointValue}:{}),
       level,levelSpan:record.floors-1,boss:record.boss,floors:record.floors,
       unlock:record.rank,deep:record.rank>=RANKS.indexOf('B')
@@ -203,7 +204,7 @@ window.FragmentDungeon = (() => {
         expeditionSeed=SessionRandom.fresh();
       }
       const seed=record.seed;
-      const run={version:1,loot45:true,dungeonId:id,seed,fragmentPower:effective,expeditionSeed,rng:seedState(id+'/encounters',expeditionSeed),
+      const run={version:1,grandMarket:1,...(gold?{eldora:Eldora.fresh()}:{}),loot45:true,dungeonId:id,seed,fragmentPower:effective,expeditionSeed,rng:seedState(id+'/encounters',expeditionSeed),
         steps:0,fights:0,lastStep:null,
         returnWorld:game.snapshot()};
       heal(story);
@@ -301,13 +302,16 @@ window.FragmentDungeon = (() => {
       if(reason==='exit' && !entryGate(game) || reason==='clear' && !atGuardian(game) ||
         reason==='stone' && !(story.bag.return>0))return false;
       const destination=reason==='exit' ? run.returnWorld : Mine.safeTown(game.snapshot(),run);
+      if(gold&&!Eldora.valid(run,story.gold))return false;
       if(!game.restore(destination))return false;
+      if(gold)Eldora.settle(story,run.eldora,reason);
       if(reason==='stone')story.bag.return--;
       heal(story);
       return true;
     }
 
     function valid(run,world) {
+      if(gold ? !Eldora.valid(run,story?.gold) : run?.eldora!==undefined)return false;
       return Boolean((legacy?run?.fragmentPower===undefined:run?.fragmentPower===effective) && run?.dungeonId===id && run.seed===record.seed && (run.floorEvents===undefined || run.eventPolicy!==undefined) &&
         (run.expeditionSeed===undefined || isUint32(run.expeditionSeed)) &&
         Mine.valid({...run,loot:undefined}) && FieldLoot.valid(run,world,record.floors) &&
@@ -320,7 +324,15 @@ window.FragmentDungeon = (() => {
       prepareArt,drawRoom,isWalkable:Mine.isWalkable,arrival:Mine.arrival,fieldAction:Mine.fieldAction,
       drawForeground:(ctx,room,x,y,left,top)=>RouteArt.drawForeground(ctx,room,x,y,left,top,definition),
       enter,canEnter,entryGate,atGuardian,onStep,boss,guardianEscort,returnTown,valid,
-      wildCandidates,frequencies,nestEncounter,shadowEnemy
+      wildCandidates,frequencies,nestEncounter,shadowEnemy,
+      trap(run,n,site){
+        const r=DungeonEvents.rng(['treasury',run.expeditionSeed,site.id]);
+        const encounter=wildEncounter(n,r,true);
+        if(!encounter)return null;
+        encounter.eldoraTrap=site.id;encounter.name='呪われた宝箱';
+        for(const unit of encounter.enemies)unit.scale*=1.25;
+        return encounter
+      }
     });
     const route=Object.freeze({
       id,sourceId:numericId,fragment:true,power:legacy?null:effective,record,rank:record.rank,definition,engine,canEnter,

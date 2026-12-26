@@ -32,6 +32,7 @@
   const harbor=Object.freeze({id:'story-harbor',name:'灯台街',theme:'town',detail:'灯台と港町の海辺',art:'harbor'});
   const terrace=Object.freeze({id:'story-terrace',name:'星灯城周辺',theme:'shrine',detail:'石造りの高台',focus:.6,floor:.8,art:'route-19'});
   const catalog=Object.freeze([...routes,arena,ancient,harbor,terrace,
+    Object.freeze({id:'eldora',name:'黄金郷エルドラ',theme:'ruin',detail:'金をあしらった列柱と青緑の石床',focus:.5,floor:.8,art:'eldora'}),
     Object.freeze({id:'r45-mugen',name:'果てなき螺旋回廊',theme:'ruin',detail:'青い星空に浮かぶ螺旋回廊と古代の石床',focus:.49,floor:.80,art:'r45-mugen'}),
     Object.freeze({id:'r45-senya',name:'時忘れの戦野',theme:'ruin',detail:'夕映えの廃城と荒れた古戦場',focus:.49,floor:.80,art:'r45-senya'}),
     Object.freeze({id:'r45-seiki',name:'始祖の聖域',theme:'shrine',detail:'生命の結晶と白大理石の聖域',focus:.49,floor:.80,art:'r45-seiki'})
@@ -121,7 +122,7 @@
   const loads=new Map();
   function loadPainting(art) {
     if(!loads.has(art)){
-      const src=document.getElementById('routeIntroImages')?.content
+      const src=art==='eldora'?DungeonIntro.illustration(art).src:document.getElementById('routeIntroImages')?.content
         .querySelector('[data-dungeon-art="'+art+'"]')?.getAttribute('src');
       loads.set(art,new Promise(resolve=>{
         if(!src){resolve(null);return;}

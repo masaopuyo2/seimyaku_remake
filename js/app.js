@@ -510,10 +510,18 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(event.id==='mineExit' && activeDungeon()?.engine.entryGate(g)){askWithdrawal('exit');return true;}
       if(event.id==='dungeonChest' && lootActive()){
         if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return true;}
-        const reward=FieldLoot.open(mine,g,story);
-        if(reward){
-          mapSignature='';hud();persist();say('select');showToast(reward.text);
-        }else if(FieldLoot.opened(mine,FieldLoot.chestAt(g)))showToast('この宝箱は開けたあとだ');
+        const trip=mine;
+        function chest(confirmed){
+          if(trip!==mine||battle||staleDisk(campaignKey)||confirmed&&FieldLoot.chestAt(g)?.id!==confirmed)return;
+          const reward=FieldLoot.open(mine,g,story,confirmed);
+          if(reward?.confirm){
+            sheet('goldChest',reward.trap?'呪われた宝箱':'宝箱を開ける前に','黄金郷エルドラ',
+              [textNode('p',reward.text,'r-note')],[{label:'立ち去る'},{label:'開ける',primary:true,run:()=>chest(reward.site.id)}]);
+          }else if(reward?.battle){battle=reward.battle;mountCombat()}
+          else if(reward){mapSignature='';hud();persist();say('select');showToast(reward.text)}
+          else if(FieldLoot.opened(mine,FieldLoot.chestAt(g)))showToast('この宝箱は開けたあとだ');
+        }
+        chest();
         return true;
       }
       return false;
@@ -766,7 +774,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     }
     state.status='active';
     if(rounds)opening.recipeRounds=rounds;
-    battle=opening;
+    battle=Eldora.prepare(opening,mine,encounter);
     mountCombat({continueAuto});
     return true;
   }
@@ -882,10 +890,14 @@ function libraryMove(key,x=9,y=11,dir='up'){
       campaignPhase && !mine?.campaignWins?.includes(campaignPhase.phaseId) ?
         campaignPhase.title+'へ進み、目印を調べよう':observationHall?(route.modern?(interaction?.id==='observationDoor'?route.gateList[interaction.gate].name+'　調べて行き先を確認':interaction?.id==='mineExit'?'南階段から観測碑へ戻る':'菱形を調べるか、八星門から選ぼう'):'9つの扉から探したい種族を選ぼう'):site?.kind==='treasure'?'宝箱を調べ、奥の出口から次の階へ':
       site?.kind==='den'&&eventState()?.status==='ready'?'危険！ 赤い巣に入ると魔窟の強敵が襲ってくる':
-      site?.kind==='merchant'?'旅商人に話しかけると、品物を見られる':
+      site?.kind==='merchant'?(site.grand?'星渡りの大商人に話しかけよう':'旅商人に話しかけると、品物を見られる'):
       site?.kind==='elite'&&eventState()?.status==='ready'?'エリートマスターに話しかけて挑戦できる':
       site?.kind==='ancient'?'古戦場に挑戦するか、奥の出口から次の階へ':
       atFinalFloor(game,route)?'最奥の守護獣に近づこう':canDescend?'「降りる」で次のフロアへ':'下り階段を探して、次のフロアへ';
+    if(mine?.eldora){
+      const d=mine.eldora,[,power,multiple]=Eldora.tier(d.opened);
+      el('objective').textContent='今回 '+d.earned.toLocaleString('ja')+' G　箱 '+d.opened+'　敵×'+power+'　金×'+multiple+(Eldora.room(story,d)<1000000?'　上限注意':'')
+    }
     const mira=town&&FrontStory.pending(story,'gateGuard');
     const report=town&&story.arenaWins>=5&&FrontStory.pending(story,'sailor');
     const lead=mira?.id==='c-dragon'?mira:report?.id==='c-tide'?report:town && !CampaignStory.objective(story)?FrontStory.next(story):null;
@@ -1704,7 +1716,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
 
   function startEncounter(encounter) {
     if(!encounter || battle || !mine)return;
-    battle=BattleCore.create(story,encounter,encounter.seed);
+    battle=Eldora.prepare(BattleCore.create(story,encounter,encounter.seed),mine,encounter);
     if(!battle)return;
     mountCombat();
   }
@@ -1764,7 +1776,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
           return streakWrite(()=>BattleCore.step(story,owner,command),result=>result?.ok).then(
             result=>result||{ok:false,reason:'勝ち抜きの記録を確認してください。'});
         }
-        const result=BattleCore.step(story,battle,command);
+        const result=BattleCore.step(story,battle,command,mine?.eldora);
         if(result.ok){
           if(result.advanced)guide?.turn();
           grantDungeonBattlePrize(owner);
@@ -2436,6 +2448,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       page.prepend(tools);
       page.append(RUI.button('マスターのメモ　'+(story.masterNotes?.length||0)+'件',()=>notesPage(menu),'jr-row-button'));
     }
+    if(mine?.eldora){const note=textNode('div',Eldora.info(story,mine.eldora),'r-panel');note.style.whiteSpace='pre-line';page.prepend(note)}
     if(town)page.append(RUI.button('お知らせ履歴　'+notices.length,()=>sheet('news','お知らせ履歴','JOURNAL',
      (notices.length?notices:['冒険中に表示された通知を、ここで読み返せます。']).map(line=>textNode('p',line,'r-panel')),[backButton(menu)],menu),'jr-row-button'));
     if(town&&game.area==='town'){
@@ -3524,7 +3537,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R46-15.sav');
+        exportFile(blob,'Seimyaku2_Save_R46-16.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

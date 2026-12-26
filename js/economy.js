@@ -32,6 +32,7 @@ window.TownEconomy = (() => {
     return '';
   }
   function weaponImage(id) {
+    if(WEAPONS[id]?.grand)return GrandMarket.art[WEAPONS[id].art];
     const image=definition(window.WeaponArt || {},id);
     return image?'data:image/png;base64,'+image:'';
   }

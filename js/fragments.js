@@ -48,8 +48,9 @@ window.Fragments = (() => {
     ].map(([id,name,list,artId,theme,label])=>({id,name,families:list.split(' '),artId,theme,label,element:'dawn'})),
     ...[['mugen','無窮','果てなき螺旋回廊',9,'sky'],['senya','波乱','時忘れの戦野',13,'ember'],['seiki','系譜','始祖の聖域',10,'moss']]
       .map(([id,name,label,artId,theme])=>({id,name,label,artId,theme,special:true,element:'dawn'}))
+    ,{id:'eldora',name:'黄金',label:'黄金郷エルドラ',artId:17,theme:'sky',element:'dawn',special:true}
   ].map(Object.freeze));
-  const NORMAL=TYPES.slice(0,8), FAMILY=TYPES.slice(8,20), SPECIAL=TYPES.slice(20);
+  const NORMAL=TYPES.slice(0,8), FAMILY=TYPES.slice(8,20), SPECIAL=TYPES.slice(20,23);
   const TUNING = Object.freeze([
     {id:'fragmentTuning1',name:'調律Ⅰ',unlock:2,cost:850,upOne:15,upTwo:3},
     {id:'fragmentTuning2',name:'調律Ⅱ',unlock:5,cost:2600,upOne:23,upTwo:7},
@@ -104,6 +105,7 @@ window.Fragments = (() => {
   }
   function recordEntry(story,id){
     if(!unlocked(story) || !find(story,id))return;
+    if(ChartStar.read(story,find(story,id)).pt>=110)story.fragments.anomalyEntered=true;
     const {entries}=management(story), count=entries[id] ?? 0;
     const m=management(story);m.history=[id,...(m.history||[]).filter(v=>v!==id)];
     if(count<Number.MAX_SAFE_INTEGER)entries[id]=count+1;
@@ -120,6 +122,7 @@ window.Fragments = (() => {
   const gifts=s=>s?.arenaWins>=5 && s.frontStoryRead?.includes('c-tide') && s.frontStoryRead.includes('c-dragon');
   const available=(s,id)=>NORMAL.includes(byType.get(id))||!!(FAMILY.includes(byType.get(id))?gifts(s):byType.get(id)?.special&&Retune.canRetune(s));
   const descriptions={
+    eldora:'黄金郷へ通じる。稼ぐほど呪いが強まる',
     spark:'光属性・宝箱が増える',forest:'葉属性・回復の泉が増える',tide:'水属性・卵が手に入りやすい',
     ember:'火属性・獲得経験値が増える',rock:'岩属性・獲得金が増える',mist:'影属性・魔物の巣が増える',
     storm:'雷属性・希少な魔物に出会いやすい',ruins:'全属性・マスターが訪れる',
@@ -137,6 +140,7 @@ window.Fragments = (() => {
   }
   function paletteFor(chart){
     const list=chart.ordered.map(row=>byType.get(row.type)),special=list.filter(t=>t.special);
+    if(list.includes(byType.get('eldora')))return byType.get('eldora');
     if(special.length===1)return special[0];
     return list[chart.ordered[0].points===chart.ordered[1].points?Math.floor(seeded(chart.seed)()*2):0];
   }
@@ -149,7 +153,7 @@ window.Fragments = (() => {
     const base=p<120000?floorCounts[points.rank(p)]:10+Math.floor((p-120000)/10000);
     return base*2**count(types,'mugen');
   }
-  const summary=types=>[...new Set(types)].map(id=>desc(id)+(types[0]!==types[1]?'':byType.get(id).families?'・希少個体を優遇':id==='mugen'?'（計４倍）':'（重ねて強化）'));
+  const summary=types=>[...new Set(types)].map(id=>desc(id)+(types[0]!==types[1]?'':id==='eldora'?'':byType.get(id).families?'・希少個体を優遇':id==='mugen'?'（計４倍）':'（重ねて強化）'));
   const specialChildren=new Set(BattleData.RECIPES.map(row=>row[2]));
   function affinity(types,mon){
     const n=types.filter(id=>NORMAL.includes(byType.get(id))&&id!=='ruins'&&byType.get(id).element===mon.element).length;
@@ -576,6 +580,7 @@ window.Fragments = (() => {
       !data.pieces.every(row=>points.validPiece(row) && byType.has(row.type) && row.id<data.nextPieceId) ||
       new Set(data.pieces.map(row=>row.id)).size!==data.pieces.length ||
       data.routes.some(row=>[2,3].includes(row.generation) && row.materials.some(material=>material.id>=data.nextPieceId)))return null;
+    if(data.anomalyEntered!==undefined&&data.anomalyEntered!==true)return null;
     if(!unlocked(rawStory)){
       if((legacy ? stacks.length : data.pieces.length) || data.routes.length)return null;
       // Only single master prizes can wait here between G clear and E clear.

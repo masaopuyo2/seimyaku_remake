@@ -130,7 +130,7 @@ window.DungeonDetailData = (() => {
     const chart=route.record;
     return {
       name:route.name,unlocked,cleared,floors,art:route.introArt,description:route.description,
-      ...(chart?{identifier:Fragments.chartNumber(chart),rank:RANKS[chart.rank],
+      ...(chart?{chartStar:ChartStar.read(story,chart),identifier:Fragments.chartNumber(chart),rank:RANKS[chart.rank],
         materials:chart.types.map((type,i)=>Fragments.TYPES.find(row=>row.id===type).name+
           (chart.materials ? ' '+FragmentPoints.display(chart.materials[i].points)+' pt' : '')),
         points:(chart.generation>=2?'':'換算 ')+FragmentPoints.display(Retune.value(story,chart))}:{}),

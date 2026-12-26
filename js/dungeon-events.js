@@ -106,7 +106,8 @@ window.DungeonEvents = (() => {
   }
   const eventKey=(run,route)=>route.fragment?[run.seed,run.expeditionSeed]:route.observation?(route.modern?[run.seed,2,run.observationGate]:[run.seed,run.observationGate]):run.seed;
   function floorRoll(run,route,number,story,layout) {
-    return roll(route,number,story,rng(['exploration-event',route.id,eventKey(run,route),number]),layout,run.eventPolicy);
+    const kind=roll(route,number,story,rng(['exploration-event',route.id,eventKey(run,route),number]),layout,run.eventPolicy);
+    return kind==='spring'&&run.eldora?'none':kind;
   }
   function eventSeed(run,route,number,kind) {
     return Math.floor(rng(['exploration-event-run',route.id,eventKey(run,route),number,kind])()*4294967296);
@@ -147,6 +148,7 @@ window.DungeonEvents = (() => {
       !!run.floorEvents && typeof run.floorEvents==='object' && !Array.isArray(run.floorEvents);
   }
   function valid(run,world,route,story) {
+    if(run?.grandMarket!==undefined&&(run.grandMarket!==1||!route.fragment||run.bookVoyage!==1))return false;
     if(run?.bookVoyage!==undefined && run.bookVoyage!==1)return false;
     const records=run?.floorEvents;
     const extended=route.campaign || route.observation;
@@ -181,7 +183,7 @@ window.DungeonEvents = (() => {
       const kind=state.kind;
       if (kind!==floorRoll(run,route,number,story,layout)) return false;
       if(state.stall!==undefined && (!marketSpot(run,route,number,story,layout) ||
-          !BookVoyage.validStock(state.stall,story,route)))return false;
+          state.stall?.v!==marketKind(run,route,number)||!BookVoyage.validStock(state.stall,story,route,run,number)))return false;
       if (kind==='none') return state.status==='done';
       if (state.seed!==eventSeed(run,route,number,kind)) return false;
       if (kind==='ancient') {
@@ -295,10 +297,13 @@ window.DungeonEvents = (() => {
 
   // Overlay a stationary actor only after all normal geometry and loot are final.
   // Never use the topology-changing event fallbacks for this visitor.
+  function marketKind(run,route,n){
+    return GrandMarket.classify(rng(['route-stall',route.id,eventKey(run,route),n])(),GrandMarket.rate(run,route))
+  }
   function marketSpot(run,route,number,story,layout){
     return run?.bookVoyage===1 && get(run,number)?.kind==='none' &&
       eligible(route,number,story,layout) &&
-      rng(['route-stall',route.id,eventKey(run,route),number])()<.06;
+      marketKind(run,route,number)>0;
   }
   function afterLoot(floor,run,route,layout,story){
     const n=floor.floorNumber;
@@ -318,7 +323,7 @@ window.DungeonEvents = (() => {
     if(places.length){
       const random=rng(['route-stall-site',route.id,eventKey(run,route),n]);
       const {room,x,y}=places[Math.floor(random()*places.length)];
-      floor.event=room.event={kind:'merchant',roomId:room.id,x,y,radius:0};
+      floor.event=room.event={kind:'merchant',...(marketKind(run,route,n)===2?{grand:true}:{}),roomId:room.id,x,y,radius:0};
     }
     return floor;
   }
@@ -330,7 +335,7 @@ window.DungeonEvents = (() => {
   function masterActor(room,run,number,tick=run?.steps ?? 0,avoid=null) {
     if(room?.event?.kind==='merchant' && run?.bookVoyage===1 && get(run,number)?.kind==='none'){
       const {x,y}=room.event;
-      return {id:'dungeonEvent',kind:'merchant',role:'merchant',x,y,dir:'down'};
+      return {id:'dungeonEvent',kind:'merchant',role:room.event.grand?'grandMerchant':'merchant',x,y,dir:'down'};
     }
     if (!['master','elite'].includes(room?.event?.kind) || get(run,number)?.kind!==room.event.kind) return null;
     const path=room.event.path;
@@ -358,5 +363,5 @@ window.DungeonEvents = (() => {
   }
   const label=kind=>kind==='merchant'?'旅商人':kind==='den'?'魔物の魔窟':kind==='elite'?'エリートマスター':definitions.find(def=>def.kind===kind)?.label ?? '';
 
-  return Object.freeze({definitions,beginExtended,extendedFloor,extendedRun,eligible,choices,roll,rng,get,enterFloor,valid,apply,afterLoot,reserved,masterActor,interaction,stepped,label});
+  return Object.freeze({marketKind,definitions,beginExtended,extendedFloor,extendedRun,eligible,choices,roll,rng,get,enterFloor,valid,apply,afterLoot,reserved,masterActor,interaction,stepped,label});
 })();

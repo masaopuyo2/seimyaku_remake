@@ -24,6 +24,7 @@ window.ChartDesk=(()=>{
    return literal.includes(v)
   })
  }
+ const knownMaterial=(s,t)=>t.id!=='eldora'||F.stock(s).some(p=>p.type===t.id)||s.fragments?.routes?.some(c=>c.types.includes(t.id));
  const tunings=s=>[null,...F.TUNING.filter(t=>t.id!=='fragmentTuning5'||T.unlocked(s))];
  function estimate(a,b,t){
    const {min,max}=P.estimate(a,b,t),lo=P.rank(min),hi=P.rank(max);
@@ -59,7 +60,7 @@ window.ChartDesk=(()=>{
    if(working)return;working=true;
    try{
     const ok=await commit(change);
-    if(ok)redraw();
+    if(ok)await redraw();
     if(!ok||success)scroll().prepend(el('p',ok?success:'処理できませんでした。所持品・結晶は変更していません。記録を確認してください。',ok?'r-note':'r-warn'))
    }finally{working=false}
   }
@@ -87,7 +88,12 @@ window.ChartDesk=(()=>{
      confirm('強化',check,()=>enhance(id),()=>write(d=>{
        const again=T.quote(d,id,q.cost);
        return again?.before===q.before&&again?.after===q.after&&T.boost(d,id,q.cost)
-     },saved,'強化した。次の出発から有効。'))
+     },async()=>{
+       const updated=F.find(s,id);
+       if(ChartStar.read(s,updated).level!==ChartStar.read(s,updated,q.before).level){
+         await ChartStar.reveal(s,updated,q.before);routeDetails(updated,saved)
+       }else saved()
+     },'強化した。次の出発から有効。'))
    },gold);
    function preview(){
     const q=T.quote(s,id,+input.value);send.disabled=!q?.cost;
@@ -132,7 +138,7 @@ window.ChartDesk=(()=>{
    const group=x=>x.kind==='egg'?'卵':x.kind==='fragment'?'断片':x.kind==='weapon'?'装備':
       x.id.startsWith('fragmentTuning')?'調律':x.id.startsWith('recipeClue')?'手がかり':x.id.startsWith('statSeed')?'種':'そのほか';
    const types=el('div',null,'r-choices');
-   for(const t of F.TYPES.filter(t=>F.available(s,t.id))){
+   for(const t of F.TYPES.filter(t=>F.available(s,t.id)&&knownMaterial(s,t))){
     const btn=button(t.name,()=>{query.value=(query.value.trim()+' '+t.name).trim();change('q')(query.value)});
     btn.prepend(stone(t.id,22));types.append(btn)
    }
@@ -170,7 +176,10 @@ window.ChartDesk=(()=>{
      });star.disabled=batch.has(id);
      head.append(el('strong',title(r)),star);
      const count=F.entryCount(s,id);
-     card.append(head,el('div',r.types.map(type).join('＋')+'　元 '+rank(r.rank)+'　'+(r.generation==null?'換算 ':'')+fmt(T.value(s,r))+'・全'+r.floors+'階'),
+     const stat=el('div',r.types.map(type).join('＋')+'　元 '+rank(r.rank)+'　'+(r.generation==null?'換算 ':''));
+     const {level}=ChartStar.read(s,r);if(level>=0)stat.append(ChartStar.mark(level,16));
+     stat.append(fmt(T.value(s,r))+'・全'+r.floors+'階');
+     card.append(head,stat,
       el('small',(r.claimed?'踏破済み':'未踏破')+'　'+(count==null?'探索記録なし':'探索 '+count+'回')+(T.recent(s,id)===0?'　前回':'')),
       el('small','初回　'+r.rewards.map(F.rewardName).join('／')+(extras(r)?' ＋ '+extras(r)+' ×'+T.config.fixed[T.tier(T.value(s,r))]:'')));
      if(T.high(T.value(s,r)))card.append(el('small','再踏破報酬あり　毎回抽選 1枠','r-note'));
@@ -204,7 +213,7 @@ window.ChartDesk=(()=>{
    const ranges=line(),lo=search('最低pt',filter.lo,change('lo'),'number'),hi=search('最高pt',filter.hi,change('hi'),'number');
    lo.step=hi.step='1';lo.min=hi.min=0;lo.max=hi.max=80;
    ranges.append(lo,el('small','〜'),hi,button('解除',()=>{filter.lo=filter.hi=lo.value=hi.value='';filter.page=0;draw()}));
-   const groups=[F.NORMAL,F.FAMILY,F.SPECIAL],group=filter.group||0;
+   const groups=[F.NORMAL,F.FAMILY,F.TYPES.filter(t=>t.special&&knownMaterial(s,t))],group=filter.group||0;
    const selected=groups[group].find(t=>t.id===filter.type&&F.available(s,t.id));
    const resetType=()=>{delete filter.type;filter.page=filter.y=0;pieces(index)};
    if(other)page.append(el('small','選択中　'+type(other.type)+' #'+other.id+'　'+fmt(other.points),'r-note'));

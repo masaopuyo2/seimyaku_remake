@@ -798,7 +798,7 @@ window.DungeonRoutes = (() => {
 
   function validBattle(run,world,battle,story) {
     const route=forRun(run,story);
-    if(!route || !battle || battle.kind==='arena')return false;
+    if(!route || !battle || battle.kind==='arena'||!Eldora.validFight(run,battle))return false;
     if((route.campaign || route.observation) && battle.dungeonEvent){
       const event=battle.dungeonEvent,state=window.DungeonEvents?.get(run,world.floorNumber);
       if(!state || state.status!=='active' || state.kind!==event.kind || state.seed!==event.seed ||
@@ -825,7 +825,7 @@ window.DungeonRoutes = (() => {
       if(battle.shadowChart!==undefined)
         return finalFloor && battle.shadowChart===route.id && RecipeDiscovery.validShadow(story,battle);
       return battle.kind==='boss' ? finalFloor && validGuardianTeam(route,battle.enemies,story) :
-        battle.kind==='wild' && !finalFloor &&
+        battle.kind==='wild' && (!finalFloor||!!battle.eldora?.trap) &&
         (event&&event.kind!=="nest"||battle.enemies.every(unit=>FragmentDungeon.isWildSpecies(route.record,unit?.species)));
     }
     if (event) {
