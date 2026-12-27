@@ -117,7 +117,7 @@ window.EggPresentation = (() => {
     row.dataset.eggResult=type;
     const caption=phase==='waiting'?'受け取り待ち':'控えに加入';
     const text=element('div','ep-result-text');
-    text.append(element('strong','',speciesName(species)+(result.denPlus?' ＋'+result.denPlus+'（巣窟産）':'')+(count>1?' ×'+count:'')));
+    text.append(element('strong','',speciesName(species)+(result.denPlus?' ＋'+result.denPlus:'')+(count>1?' ×'+count:'')));
     if(skill)text.append(element('span','',skillName(skill)));
     if(showcase){
       // Egg admission uses Companions.newMonster without a level argument (Lv.1).
@@ -186,7 +186,7 @@ window.EggPresentation = (() => {
         const progress=element('progress','ep-progress');
         progress.max=def.steps;progress.value=row.steps;
         progress.setAttribute('aria-label',def.name+'の孵化までの進み具合');
-        text.append(element('strong','',(row.denPlus?'巣窟産・':'')+def.name+(row.count>1?' ×'+row.count:'')),
+        text.append(element('strong','',def.name+(row.denPlus?'（＋付き）':'')+(row.count>1?' ×'+row.count:'')),
           progress,element('small','','あと '+steps(def.steps-row.steps)));
         card.append(icon(row.type),text);list.append(card);
       }

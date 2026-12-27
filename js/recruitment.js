@@ -212,7 +212,7 @@
     let text;
     if (success) {
       const baseCap = window.Companions.levelCap({plus: 0});
-      const level = Math.min(target.lv, ['master','elite'].includes(scoutKind(battle)) ? baseCap : 99);
+      const level = Math.min(target.lv, 99);
       const mon = window.Companions.newRecruit(story.nextUid,target.species,level,target.nestPlus||0);
       if (level > baseCap) mon.caughtLevel = level;
       mon.origin = 'scout';
