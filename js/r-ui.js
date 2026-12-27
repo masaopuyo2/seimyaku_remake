@@ -7,7 +7,10 @@ window.RUI=(()=>{
  function button(label,fn,css='r-btn'){const a=el('button',label,css);a.type='button';a.onclick=fn;return a}
  function search(label,value,change,type='search'){
   const a=el('input',null,'r-search');a.type=type;a.placeholder=label;a.value=value??'';a.setAttribute('aria-label',label);
-  a.oninput=e=>{if(!e.isComposing)change(a.value)};a.oncompositionend=()=>change(a.value);return a
+  let composing=false;
+  a.addEventListener('compositionstart',()=>composing=true);
+  a.oninput=e=>{if(!composing&&!e.isComposing)change(a.value)};
+  a.addEventListener('compositionend',()=>{composing=false;change(a.value)});return a
  }
  function choice(rows,current,change,css='r-choices'){
   const host=el('div',null,css);
@@ -49,8 +52,12 @@ window.RUI=(()=>{
     box.replaceChildren(options(label,Array.from(sel.options,a=>[a.value,a.text,a.disabled]),sel.value,v=>{
       sel.value=v;sel.dispatchEvent(new Event('change',{bubbles:true}))
     }));
+    if(sel.closest('.ranch-tools')){
+      const summary=box.querySelector('summary');
+      summary.replaceChildren(el('small',label),el('strong',sel.selectedOptions[0]?.text||''));
+    }
    };
-   sel.addEventListener('change',sync);new MutationObserver(sync).observe(sel,{childList:true});sync();
+   sel.addEventListener('r-sync',sync);sel.addEventListener('change',sync);new MutationObserver(sync).observe(sel,{childList:true});sync();
   }
  }
  const name=m=>m.nickname||M[m.species].name;
@@ -61,7 +68,7 @@ window.RUI=(()=>{
   keys.forEach((k,i)=>{const cell=el('span',labels[i]+' ');cell.append(el('b',a[k]));row.append(cell)});
   return row
  }
- function grid(s,roster,state,onPick,caption,reason=()=>'',highlight=[],{parentNames=false}={}){
+ function grid(s,roster,state,onPick,caption,reason=()=>'',highlight=[],{parentNames=false,emptyText='該当なし。条件を解除してみよう。'}={}){
   const page=el('div',null,'r-grid-page'),party=new Set(s.party);
   const scroller=()=>page.closest('#dialogBody');
   const controls=el('div',null,'r-tools'),filters=el('div',null,'r-filters');
@@ -85,19 +92,24 @@ window.RUI=(()=>{
   }
   function reset(){Object.keys(state).forEach(k=>delete state[k]);q.value='';tools();update()}
   const cached=new Map(),profile=m=>{if(!cached.has(m.uid))cached.set(m.uid,Companions.battleStats(m));return cached.get(m.uid)};
-  let results=[];
+  let results=[],visible=[],initial=true;
   function update(resetPage=true){
     if(resetPage)state.page=0;
-    const query=norm(state.query),id=/^#0*(\d+)$/.exec(query);
+    const query=state.query;
     const sort=state.sort||'roster';
     results=roster.filter(m=>{
       const d=M[m.species];
       return (!state.species||m.species===state.species)&&['rank','size','family','element'].every(k=>!state[k]||String(d[k])===state[k])&&m.lv>=Number(state.level||0)&&
        [['party',party.has(m.uid)],['favorite',m.favorite],['lock',m.breedProtected]].every(([k,v])=>!state[k]||!!v===(state[k]==='on'))&&
-       (id?m.uid===Number(id[1]):norm(name(m)+' '+d.name+' '+m.uid).includes(query))
+       Individual.matches(m,s,{query})
     });
     const score=m=>keys.includes(sort)?profile(m)[sort]:sort==='new'?m.uid:sort==='rank'||sort==='size'?M[m.species][sort]:m[sort]||0;
     if(sort!=='roster')results.sort((a,b)=>(sort==='name'?name(a).localeCompare(name(b),'ja'):score(b)-score(a))||a.uid-b.uid);
+    if(initial&&state.uid){
+      const index=results.findIndex(m=>m.uid===state.uid);
+      if(index>=0)state.page=Math.floor(index/30);
+    }
+    initial=false;
     const pages=Math.max(1,Math.ceil(results.length/30));state.page=Math.min(pages-1,Math.max(0,state.page||0));
     status.replaceChildren(el('strong',results.length+'体　'+(state.page+1)+' / '+pages),button(orders.find(row=>row[0]===sort)?.[1]+' ▾',()=>panel.open=!panel.open),button('解除',reset));
     cells.replaceChildren();nav.replaceChildren();
@@ -108,8 +120,9 @@ window.RUI=(()=>{
       const jump=search('ページ',state.page+1,()=>{},'number');jump.min=1;jump.max=pages;jump.onchange=()=>turn(Math.floor(+jump.value)-1-state.page);
       nav.append(prev,jump,next);status.append(button('‹',()=>{if(!prev.disabled)turn(-1)}),button('›',()=>{if(!next.disabled)turn(1)}));
     }
-    if(!results.length)cells.append(el('p','該当なし。条件を解除してみよう。','r-empty'));
-    for(const m of results.slice(state.page*30,state.page*30+30)){
+    if(!results.length)cells.append(el('p',roster.length?'該当なし。条件を解除してみよう。':emptyText,'r-empty'));
+    visible=results.slice(state.page*30,state.page*30+30);
+    for(const m of visible){
       const d=M[m.species],b=button('',()=>{state.uid=m.uid;state.more=false;preview()},'r-tile');
       b.dataset.uid=m.uid;
       const stamp=(party.has(m.uid)?'出':'')+(m.favorite?'♥':'')+(m.breedProtected?'保':'');
@@ -123,12 +136,18 @@ window.RUI=(()=>{
     preview();
   }
   function preview(){
-   const m=results.find(m=>m.uid===state.uid);
+   const m=visible.find(m=>m.uid===state.uid);
+   if(!m){delete state.uid;delete state.more;delete state.scroll}
    for(const a of cells.querySelectorAll('button'))a.setAttribute('aria-pressed',String(Number(a.dataset.uid)===m?.uid));
    peek.replaceChildren();
    if(!m){peek.append(el('small','絵をタップして能力を比較。決定するまで変更されません。'));return}
    const why=reason(m),d=Companions.details(m);
-   const ok=button(caption,()=>{if(page.isConnected&&!reason(m)){state.scroll=scroller()?.scrollTop||0;onPick(m)}},'r-btn r-gold');ok.disabled=!!why;
+   const ok=button(caption,()=>{if(!ok.isConnected||!peek.contains(ok)||state.uid!==m.uid||!visible.includes(m))return;
+     const live=s.roster.find(x=>x.uid===m.uid);
+     if(live!==m||party.has(m.uid)!==s.party.includes(m.uid)||reason(m)||!Individual.matches(m,s,{query:state.query})){
+       delete state.uid;preview();peek.prepend(el('p','仲間の状態が変わりました。一覧を開き直してください。','r-warn'));return
+     }
+     state.scroll=scroller()?.scrollTop||0;onPick(m)},'r-btn r-gold');ok.disabled=!!why;
    const line=el('div',null,'r-line');
    line.append(el('strong',name(m)+' #'+m.uid),el('small',actions(m)));
    if(m.awakened){StarOrb.mark(line.firstChild);line.append(el('small','星昇覚醒済','orb-frame'))}
@@ -170,9 +189,25 @@ window.RUI=(()=>{
    }
    draw();return panel
  }
- function filterList(host,query,selector,placeholder){
-   const input=search(placeholder,'',v=>{for(const item of host.querySelectorAll(selector))item.hidden=!norm(item.textContent).includes(norm(v))});
-   query.prepend(input);return input
+ function filterList(host,query,selector,placeholder,memo={},after){
+   const input=search(placeholder,memo.query||'',v=>{memo.query=v;apply()});
+   const empty=el('div',null,'r-empty');empty.append(el('span','該当なし　'),button('検索を解除',()=>{input.value=memo.query='';apply()}));
+   function apply(){
+     const words=Individual.text(input.value).trim().split(/\s+/u);
+     let count=0,group;
+     for(const item of host.children){
+       if(item.classList.contains('town-shop-grade')){group=item;group.hidden=true;continue}
+       if(!item.matches(selector))continue;
+       const text=Individual.text(item.textContent);
+       item.hidden=!words.every(term=>/^#\d+$/.test(term)&&item.dataset.owners!==undefined
+        ?item.dataset.owners.split(' ').includes(String(Number(term.slice(1)))):text.includes(term));
+       if(!item.hidden){count++;if(group)group.hidden=false}
+     }
+     empty.hidden=count>0||!input.value.trim();
+     if(host.parentNode)host.after(empty);
+     after?.();
+   }
+   query.prepend(input);input.applyFilter=apply;return input
  }
  return {el,button,norm,search,choice,options,fold,upgrade,grid,tactics,filterList}
 })();

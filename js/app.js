@@ -619,7 +619,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         }
       });
   }
-  function openFacility(kind,atCounter=()=>true,uid,back) {
+  function openFacility(kind,atCounter=()=>true,uid,back,direct=false) {
     const owner=story, area=game.area;
     const readOnly=kind==='equipment' && area==='mine';
     const isHere=()=>owner && owner===story && isPlaying() && game.area===area && (area==='town'||readOnly) && atCounter();
@@ -628,7 +628,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
     TownFacilities.open(kind,owner,{
       show:(id,title,body,buttons,goBack)=>sheet(id,title,readOnly?'装備':'灯台街ルノ',[body],buttons,goBack),
       image:starterImage, save:persist, canCommit:()=>!readOnly&&isHere()&&!staleDisk(campaignKey),
-      isHere,uid,back,readOnly,rename:editNickname
+      commitGear:change=>commitTown(owner,draft=>!readOnly&&isHere()&&change(draft),true),
+      isHere,uid,back,readOnly,direct,rename:editNickname
     });
   }
   function performApproach() {
@@ -1038,8 +1039,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
   // Publish only after the existing revision-checked IndexedDB transaction succeeds.
   // Use the same indexed transaction for the book, wallet, learner and optional run stock.
   const commitBooks=(owner,change)=>commitTown(owner,change,true,null,true);
-  async function commitTown(owner,change,whole=false,renameUid=null,books=false){
-    if(owner!==story||!modal.open||!isPlaying()||(mine&&renameUid===null&&!books)||battle||saveAction||saveBlocked||!vault)return false;
+  async function commitTown(owner,change,whole=false,renameUid=null,books=false,seed=null){
+    if(owner!==story||!modal.open||!isPlaying()||(mine&&renameUid===null&&!books&&!seed)||battle||saveAction||saveBlocked||!vault)return false;
     const panel=modal.dataset.panel;
     saveAction=true;modal.inert=true;
     try{
@@ -1055,11 +1056,23 @@ function libraryMove(key,x=9,y=11,dir='up'){
       tickPlay();
       const value={version:2,world:game.snapshot(),story:draft,mine:run,battle:null};
       const raw=JSON.stringify(value),data=validateCampaign(raw);
+      // Commit only the one stack and the one member. Preserve live dungeon references.
+      const grown=seed&&draft.roster.find(m=>m.uid===seed.uid);
+      const target=seed&&owner.roster.find(m=>m.uid===seed.uid);
+      if(seed){
+        const restored=data?.story.roster.find(m=>m.uid===seed.uid);
+        if(!grown||!target||!restored||data.story.bag[seed.id]!==draft.bag[seed.id]||
+          !sameData(grown.seedStats,restored.seedStats)||grown.hp!==restored.hp||grown.mp!==restored.mp)
+          throw Error(CampaignVault.corrupt);
+      }
       if(!data || !nonRegressing(value)|| !sameData(draft.masterNotes,data.story.masterNotes) ||
           books && (!sameData(draft.skillBooks,data.story.skillBooks)||!sameData(run,data.mine)||
            !sameData(draft.roster.map(m=>[m.skills,m.reserveSkills]),data.story.roster.map(m=>[m.skills,m.reserveSkills]))))throw Error(CampaignVault.corrupt);
       const entry=await vault.save(raw,data,head,playMs,legacyTime);
-      if(renameUid!==null){
+      if(seed){
+        owner.bag[seed.id]=draft.bag[seed.id];
+        target.seedStats=grown.seedStats;target.hp=grown.hp;target.mp=grown.mp;
+      }else if(renameUid!==null){
         const mon=owner.roster.find(m=>m.uid===renameUid);
         const savedName=draft.roster.find(m=>m.uid===renameUid).nickname;
         if(savedName)mon.nickname=savedName;
@@ -2535,6 +2548,21 @@ function libraryMove(key,x=9,y=11,dir='up'){
         tactics.append(textNode('strong','作戦を変える'),textNode('span','現在　'+member.tactic.name));
         tactics.onclick=()=>openPartyTactics(selected.uid);
         body.push(tactics);
+        if(town&&!battle&&game.area==='town'){
+          const gear=textNode('button','装備を変更','jr-rename');
+          gear.type='button';gear.id='partyGear';
+          gear.onclick=()=>{
+            if(!gear.isConnected||!canCommitJournal('party'))return;
+            const scroll=gear.closest('.jr-party-scroll')?.scrollTop||0;
+            openFacility('equipment',()=>true,selected.uid,()=>{
+              openJournal('party',selected.uid);
+              const pane=el('partyGear')?.closest('.jr-party-scroll');
+              if(pane)pane.scrollTop=scroll;
+              el('partyGear')?.focus({preventScroll:true});
+            },true);
+          };
+          body.push(gear);
+        }
         if(!battle){
           const nameButton=textNode('button',selected.nickname?'名前を変える':'名前をつける','jr-rename');
           nameButton.type='button';nameButton.id='partyRename';
@@ -2908,7 +2936,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
           const verify=textNode('p',(m.nickname||BattleData.SPECIES[m.species].name)+' #'+m.uid+'　Lv.'+m.lv+' → '+cap+'\n'+def.name+'　'+count+'個 → '+(count-1)+'個','r-note');
           let done=false;
           sheet('elixir-check','この仲間に使いますか？','INVENTORY',[verify],[backButton(pick),{label:'1個使う',primary:true,stay:true,run:()=>{
-            if(done||!verify.isConnected||story!==owner||count!==owner.bag[id]||!canCommitJournal('elixir-check')||!itemTargetStatus(id,m).ok)return;
+            if(done||!verify.isConnected||story!==owner||!owner.roster.includes(m)||count!==owner.bag[id]||!canCommitJournal('elixir-check')||!itemTargetStatus(id,m).ok)return;
             done=true;applyFieldSelection(id,m.uid,exit);
           }}],pick);
         },'使用前に確認',m=>m.lv>=Companions.levelCap(m)?'レベル上限です。':'');
@@ -2919,14 +2947,83 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const targets=itemPool(def.kind).map(mon=>({member:MenuCards.companion(mon),status:itemTargetStatus(id,mon)}));
     const page=Journal.itemTargets(item,targets,starterImage,uid=>{
       if(owner!==story || !page.isConnected || !modal.open || modal.dataset.panel!=='itemTargets')return;
-      if(targets.some(row=>row.member.uid===uid && row.status.ok))applyFieldSelection(id,uid,exit);
+      if(!targets.some(row=>row.member.uid===uid && row.status.ok))return;
+      if(def.kind==='seed')return chooseSeedCount(id,uid,exit);
+      applyFieldSelection(id,uid,exit);
     },feedback);
-    const body=el('dialogBody'),scroll=feedback?body.scrollTop:0;
+    const body=el('dialogBody'),scroll=feedback&&def.kind!=='seed'?body.scrollTop:0;
     sheet('itemTargets','使う仲間を選ぶ','INVENTORY',[page],[backButton(back)],back);
     body.scrollTop=scroll;
     const cards=[...page.querySelectorAll('[data-member-uid]:not(:disabled)')];
     (cards.find(card=>Number(card.dataset.memberUid)===focusUid)||cards[0]||el('journalBack'))
       .focus({preventScroll:focusUid===undefined});
+  }
+
+  function fitSeedCount(){
+    const v=window.visualViewport;
+    if(!v||!modal.open||modal.dataset.panel!=='seed-quantity')return;
+    const compact=v.scale===1 && v.height+8<innerHeight;
+    modal.classList.toggle('seed-compact',compact);
+    if(!compact)return;
+    modal.style.setProperty('--seed-top',Math.round(v.offsetTop+4)+'px');
+    modal.style.setProperty('--seed-room',Math.floor(v.height-8)+'px');
+    if(document.activeElement===el('seedQuantity'))document.activeElement.scrollIntoView({block:'nearest'});
+  }
+  window.visualViewport?.addEventListener('resize',fitSeedCount);
+  window.visualViewport?.addEventListener('scroll',fitSeedCount);
+
+  function chooseSeedCount(id,uid,exit){
+    const owner=story,area=game.area,run=mine,def=BattleData.ITEMS[id];
+    const mon=Companions.activeParty(owner).find(m=>m.uid===uid);
+    const count=owner.bag[id],panel='seed-quantity';
+    const back=()=>owner===story&&owner.bag[id]?showItemTargets(id,exit,uid):openInventory(exit,id);
+    if(!mon||def?.kind!=='seed'||!Number.isSafeInteger(count)||count<1||!itemTargetStatus(id,mon).ok)return back();
+    const member=MenuCards.companion(mon);
+    const key=['hp','mp','atk','def','spd','wis'][def.stat];
+    const label=['最大HP','最大MP','攻撃力','守備力','素早さ','賢さ'][def.stat];
+    const before=Companions.battleStats(mon)[key];
+    let busy=false,chosen=0;
+    const form=Journal.seedQuantity(member,starterImage,count,label,before,n=>{
+      chosen=n;
+      const use=el('useSeeds');
+      use.disabled=busy||!n;
+      use.textContent=n?n.toLocaleString('ja-JP')+'個使う':'個数を確認';
+    });
+    const here=()=>owner===story&&form.node.isConnected&&modal.open&&modal.dataset.panel===panel&&
+      isPlaying()&&!battle&&area===game.area&&run===mine;
+    const changed='所持数か仲間が変わりました。戻って選び直してください。';
+    async function use(){
+      if(busy||!here()||!canCommitJournal(panel))return;
+      const n=form.quantity();
+      if(!n||n!==chosen){form.update();return;}
+      if(owner.bag[id]!==count||!Companions.activeParty(owner).includes(mon)||!itemTargetStatus(id,mon).ok){
+        form.warn(changed);return;
+      }
+      busy=true;el('useSeeds').disabled=true;
+      let result;
+      const ok=await commitTown(owner,draft=>{
+        if(!here()||draft.bag[id]!==count||n>count||!Companions.activeParty(owner).includes(mon)||
+           !Companions.activeParty(draft).some(m=>m.uid===uid))return false;
+        result=TownEconomy.useGrowth(draft,id,uid,n,Math.random,area);
+        return result.ok&&draft.bag[id]===count-n;
+      },false,null,false,{id,uid});
+      if(!here())return;
+      if(!ok){
+        busy=false;form.update();
+        form.warn(saveBlocked||(!result?changed:!result.ok?result.message:'保存できなかったため、種は使っていません。'));
+        return;
+      }
+      const after=Companions.battleStats(mon)[key];
+      const text=member.name+' #'+uid+' に'+def.name+'を'+n+'個使った。'+label+' '+before+' → '+after+
+        '（＋'+(after-before)+'）　残り '+owner.bag[id]+'個';
+      hud();say('select');
+      if(owner.bag[id])return showItemTargets(id,exit,uid,text);
+      openInventory(exit,id);itemFeedback(text);
+      const notice=el('itemUseResult');notice.tabIndex=-1;notice.focus({preventScroll:true});el('dialogBody').scrollTop=0;
+    }
+    sheet(panel,def.name,'INVENTORY',[form.node],[backButton(back),
+      {id:'useSeeds',label:'1個使う',primary:true,stay:true,run:use}],back);
+    form.update();fitSeedCount();el('journalBack').focus({preventScroll:true});
   }
 
   function applyFieldSelection(id,uid,exit){
@@ -3537,7 +3634,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R46-17.sav');
+        exportFile(blob,'Seimyaku2_Save_R46-18.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

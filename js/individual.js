@@ -13,8 +13,8 @@ window.Individual = (() => {
         (state.party && (state.party==='active')!==story.party.includes(mon.uid))) return false;
     if (!state.query) return true;
     const haystack=text([mon.nickname,def.name,RANKS[def.rank]+'ランク',SIZES[def.size]+'サイズ',
-      def.family,ELEMENTS[def.element]?.name].join(' '));
-    return text(state.query).trim().split(/\s+/u).every(term=>/^#\d+$/.test(term) ? term==='#'+mon.uid : haystack.includes(term));
+      def.family,ELEMENTS[def.element]?.name,mon.uid].join(' '));
+    return text(state.query).trim().split(/\s+/u).every(term=>/^#\d+$/.test(term) ? Number(term.slice(1))===mon.uid : haystack.includes(term));
   }
   function node(style,value) {
     const span=document.createElement('span');
@@ -50,5 +50,5 @@ window.Individual = (() => {
     card.append(layout);
     return card;
   }
-  return Object.freeze({card,matches});
+  return Object.freeze({card,matches,text});
 })();

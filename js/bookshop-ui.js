@@ -197,21 +197,21 @@ window.BookshopUI=(()=>{
       show('detail',shop?(feedback&&!error?'購入完了':'書の購入'):'書の内容',body,buttons,list);
       document.getElementById('bookBack')?.focus({preventScroll:true});
     }
-    function targets(id){
-      const state={},returnToBook=()=>view(id);
+    function targets(id,state={}){
+      const returnToBook=()=>view(id);
       function pick(){
         const party=Companions.activeParty(owner);
         const roster=field?party:[...party,...owner.roster.filter(m=>!party.includes(m))];
         const why=m=>SkillBooks.plan(m,id)?'':'すでにこのスキルを覚えています。';
         const grid=RUI.grid(owner,roster,state,m=>{
-          if(active(grid)&&held(owner,id)>0&&!why(m))confirm(id,m,pick);
+          if(active(grid)&&held(owner,id)>0&&!why(m))confirm(id,m,pick,state);
         },'使用前に確認',why,[],{parentNames:true});
         if(field)grid.prepend(el('small','探索中は出撃中の仲間に使えます。','bk-note'));
         show('target',name(id)+' ×'+fmt(held(owner,id)),grid,[backTo(returnToBook)],returnToBook);
       }
       pick();
     }
-    function confirm(id,m,pick){
+    function confirm(id,m,pick,state){
       const plan=SkillBooks.plan(m,id);
       if(!plan)return pick();
       const count=held(owner,id),wait=pending(owner,id);
@@ -240,7 +240,9 @@ window.BookshopUI=(()=>{
           receipt.append(who,msg(member(m)+'は「'+BattleData.SKILLS[id].name+'」を'+(reserve?'保留系統として':'')+'覚えました。'),
             el('p','残り '+fmt(held(owner,id))+'冊'+(pending(owner,id)?'　受取待ち '+fmt(pending(owner,id))+'冊':''),'bk-note'));
           const actions=[action('bookReturn',shop?'書房に戻る':'一覧に戻る',list,true)];
-          if(held(owner,id))actions.push(action('bookAgain','他の仲間に使う',()=>targets(id)));
+          if(held(owner,id))actions.push(action('bookAgain','他の仲間に使う',()=>{
+            const {uid,more,scroll,...filters}=state;targets(id,filters);
+          }));
           if(!shop&&!held(owner,id)&&!discovered().some(k=>held(owner,k)))records=true;
           show('learned','スキル習得',receipt,actions,list);
         });

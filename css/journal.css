@@ -208,6 +208,27 @@ dialog:has(.jr-page) #journalBack {
 .jr-item-category-title { margin:6px 0;color:var(--jr-gold);font-size:.85rem; }
 .jr-item-icon[data-kind="seed"] { color:#b8dc9d; }
 .jr-item-flow .jr-item-prompt { min-height:1.5em;margin:10px 0;font-size:.85rem;color:var(--jr-gold); }
+.jr-seeds { display:grid;gap:9px;font-variant-numeric:tabular-nums; }
+.jr-seed-head { display:flex;justify-content:space-between;gap:6px;color:var(--jr-muted);margin-top:3px; }
+.jr-seed-head label { color:var(--jr-ink);font-weight:700; }
+.jr-seed-steps,.jr-seed-quick { display:grid;gap:6px;grid-template-columns:minmax(48px,1fr) minmax(75px,2fr) minmax(48px,1fr); }
+.jr-seed-quick { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.jr-seeds .jr-row-button { justify-content:center;min-height:46px;min-width:0;margin:0;padding:5px 1px;font-size:15px; }
+.jr-seeds .jr-row-button:disabled { opacity:.45; }
+.jr-seeds input { width:100%;min-width:0;min-height:46px;text-align:center;font:700 20px var(--sans),sans-serif;
+  border:1px solid #9f9470;border-radius:0;background:#10252b;color:var(--jr-gold);padding:4px;user-select:text; }
+.jr-seeds input:focus-visible { outline:2px solid var(--jr-gold);outline-offset:1px; }
+.jr-seeds input[aria-invalid=true] { border-color:#eca784; }
+.jr-seed-estimate { display:grid;gap:2px;border-left:3px solid #d5ba80;background:#203b3a;padding:9px 12px; }
+.jr-seed-estimate strong { color:var(--jr-gold); }
+.jr-seed-warning { color:#ffbea3; }
+.jr-seed-warning:empty { display:none; }
+dialog[data-panel="seed-quantity"] #modalBtns button { font-size:clamp(14px,4vw,17px);padding:6px 3px; }
+#modal[data-panel="seed-quantity"].seed-compact {
+  top:var(--seed-top);bottom:auto;margin-block:0;max-height:var(--seed-room);padding-block:7px;
+}
+#modal[data-panel="seed-quantity"].seed-compact :is(#dialogTitle,#modalBtns) { margin-block:3px; }
+#modal[data-panel="seed-quantity"].seed-compact .jr-seeds { gap:5px; }
 .jr-roster-pages { display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0 0;color:var(--jr-muted);font-size:.81rem; }
 .jr-skill-options { margin:9px 0 12px; }
 .jr-skill-options h4 { margin:0 0 6px;font-size:.88rem;color:var(--jr-muted); }

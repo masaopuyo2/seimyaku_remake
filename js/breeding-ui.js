@@ -636,12 +636,13 @@ window.BreedingWorkshop = (() => {
       const state=fromNote?{query:SPECIES[fromNote.id].name,species:fromNote.id}:pickers[i],mate=story.roster.find(m=>m.uid===parents[1-i]);
       const why=m=>m.breedProtected?'配合保護中':m.lv<10?'Lv.10から配合できます':m===mate?'もう片方の親です':'';
       const rows=story.roster.filter(m=>m.lv>=10 && m!==mate);
-      if(!state.uid)state.uid=parents[i];
+      if(!Object.hasOwn(state,'initialized')){state.uid=parents[i];state.initialized=true}
+      const emptyText=mate&&mate.lv>=10?'もう片方の親は選べません。ほかにLv.10以上の仲間が必要です。':'Lv.10以上の仲間が必要です。';
       const panel=RUI.grid(story,rows,state,m=>{
         if(!isHere()||why(m)||!story.roster.includes(m))return;
         if(parents[i]!==m.uid){parents[i]=m.uid;stage='result';refreshCandidates()}
         if(!parents[1-i])pickParent(1-i);else selectParents('',i)
-      },parentSide(i)+'に指定',why,[],{parentNames:true});
+      },parentSide(i)+'に指定',why,[],{parentNames:true,emptyText});
       const back=fromNote?.back||(()=>selectParents('',i));
       if(mate)panel.prepend(RUI.button(parentSide(1-i)+'　'+nameOf(mate)+' #'+mate.uid+'を選び直す',()=>pickParent(1-i)));
       show('breed-parent-picker',parentSide(i)+'を選ぶ',panel,[{label:fromNote?'メモへ戻る':'工房へ戻る',stay:true,run:back}],back);
@@ -653,6 +654,13 @@ window.BreedingWorkshop = (() => {
         '）は効果がなく、子に継承できません。引き継ぐ場合は親のスキル育成で入れ替えてください。'));
     }
 
+    function parentWeapons(a,b,done=false){
+      const weapon=m=>BattleData.WEAPONS[m.weapon]?.name;
+      if(!a.weapon&&!b.weapon)return null;
+      const what=a.weapon&&a.weapon===b.weapon?'親A・親Bの「'+weapon(a)+'」計2本':
+        [a.weapon&&'親Aの「'+weapon(a)+'」',b.weapon&&'親Bの「'+weapon(b)+'」'].filter(Boolean).join('と');
+      return element('p','r-note',what+'は未装備に戻り'+(done?'ました。':'ます。')+'子は装備なしです。');
+    }
     function confirm(scroll) {
       const [a,b]=parents.map(uid=>story.roster.find(mon=>mon.uid===uid));
       if(!a||!b||!plan)return;
@@ -670,6 +678,8 @@ window.BreedingWorkshop = (() => {
         const tile=element('div','br-confirm-parent');tile.append(Individual.card(m,story,image));donors.append(tile);
       }
       body.append(donors);reserveWarning(body);
+      const equipment=parentWeapons(a,b);
+      if(equipment)body.append(equipment);
       body.append(
         element('p','br-warning',nameOf(a)+'（#'+a.uid+'）と'+nameOf(b)+'（#'+b.uid+'）は配合後、手元からいなくなります。'),
         element('p','br-confirm-skills','子の系統　'+forecast.rows.map(r=>skillName(r.id)+skillPoints(r.id,r.points)).join('・')),
@@ -727,7 +737,7 @@ window.BreedingWorkshop = (() => {
             if(!create(story)){reset();selectParents('親や継承条件が変わりました。もう一度選んでください。');return}
             save();
           }
-          result(child,solved);
+          result(child,solved,!child.weapon&&parentWeapons(a,b,true));
         }}
       ],back);
       if(check){
@@ -737,7 +747,7 @@ window.BreedingWorkshop = (() => {
       document.getElementById('breed-cancel').focus({preventScroll:true});
     }
 
-    function result(child,solved) {
+    function result(child,solved,equipment) {
       statusOf=MonsterStatus.read(story);
       const body=page();body.dataset.breedChild=child.uid;
       if(solved)body.append(element('p','r-note','マスターのメモの謎が解けた！'));
@@ -761,6 +771,7 @@ window.BreedingWorkshop = (() => {
       }
       body.append(routeTags(selected.tags,selected.bodySides?.join('・親')),details,
         element('p','br-confirm-skills','継承スキル　'+child.skills.map(row=>SKILLS[row.id].name).join('・')));
+      if(equipment)body.append(equipment);
       show('breed-done',child.awakened?'星昇覚醒':'新しい仲間が生まれた！',body,[{id:'breed-done',label:'工房を出る',primary:true},
         {id:'breed-next',label:'次の配合',stay:true,run:()=>{
           reset();selectParents();

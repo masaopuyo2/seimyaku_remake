@@ -559,3 +559,41 @@ dialog:has(.ranch-detail) #modalBtns #townBack { text-wrap: balance; }
 #modal.store-compact:has(.town-store) #modalBtns{margin-top:4px}
 #modal.store-compact .town-order{padding:6px;gap:4px}
 #modal.store-compact .town-store>.town-facility-banner{padding-block:4px}
+
+/* Individual equipment and transfer preview */
+.town-facility .town-stock{font-size:13px;color:#e8d29e;font-variant-numeric:tabular-nums}
+.town-holders{font-size:13px;overflow-wrap:anywhere}
+.town-holders summary{padding:7px 0;cursor:pointer;color:#bfe5da}
+.town-holder{display:flex;gap:9px;align-items:center;min-width:0;text-align:left;padding:6px 0}
+button.town-holder{width:100%;padding:10px;border:1px solid #62827a;border-radius:6px;background:#1f3439;color:#f3edda}
+.town-holder img{width:44px;height:44px;flex:none;object-fit:contain;image-rendering:pixelated}
+.town-holder span,.town-holder small,.town-holder strong{display:block;min-width:0;overflow-wrap:anywhere;line-height:1.5}
+.town-holder small{color:#b3cdc4}
+.gear-review-card{border:1px solid #657868;background:#192d33;border-radius:6px;padding:10px;line-height:1.55;overflow-wrap:anywhere}
+.gear-review-card p{margin:4px 0;font-size:14px}
+.gear-review-card>strong{display:block;color:#efd69a}
+.gear-review-card .town-gear-reason{color:#ffc19f}
+.gear-review-card button{margin-top:6px;width:100%}
+.town-facility .town-gear-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.town-gear-row .town-product-price{max-width:none;font-size:14px;padding-inline:8px}
+.town-facility .ranch-pagination{grid-template-columns:1fr 46px auto 1fr;gap:4px}
+#ranchJump{box-sizing:border-box;width:100%;padding:6px 0;text-align:center;font:inherit;font-size:16px;color:#fff0ca;background:#102025;border:1px solid #60776e;border-radius:4px}
+#ranchGear{margin-top:6px}
+#dialogBody .town-product[hidden],#dialogBody .town-shop-grade[hidden],.town-facility .r-empty[hidden],#swapSkillReserve[hidden]{display:none!important}
+#modal .ranch-tools .r-select-wrap summary{display:grid;gap:2px;grid-template-columns:1fr auto;align-items:center;line-height:1.3;padding:5px 6px;min-height:47px;overflow-wrap:anywhere}
+#modal .ranch-tools .r-select-wrap summary::after{content:"▾";color:#dcc998;font-size:11px;grid-column:2;grid-row:1}
+#modal .ranch-tools .r-select-wrap details[open] summary::after{content:"▴"}
+#modal .ranch-tools .r-select-wrap summary small{color:#bbcec3;font-size:11px}
+#modal .ranch-tools .r-select-wrap summary strong{font-size:13px;grid-column:1/-1}
+#modal .ranch-tools{align-items:stretch}
+#modal .ranch-tools.ranch-advanced{grid-template-columns:repeat(4,minmax(0,1fr))}
+#modal .ranch-tools .r-select-wrap{display:grid}
+#modal .ranch-tools .r-select-wrap:has(details[open]){grid-column:1/-1}
+#modal .town-gear-detail .gear-toast{position:sticky;top:0;z-index:1;background:#183932;box-shadow:0 2px 6px #0004;pointer-events:none}
+@media(max-width:520px){
+ #modal .ranch-tools.ranch-advanced{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #modal .town-gear-row{grid-template-columns:1fr;gap:4px}
+ #modal .town-gear-row .town-product-price{width:100%;min-height:40px}
+ #modal .town-gear-row .town-product-copy{width:100%}
+ #modal .town-gear-change{font-size:13px;line-height:1.55}
+}

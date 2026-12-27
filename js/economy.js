@@ -110,19 +110,63 @@ window.TownEconomy = (() => {
     return accept(row.name+' ×'+quantity+(selling?'を売った。':'を買った。'),{quantity,total});
   }
 
+  function gearBlock(story) {
+    if(!acquired(story))return '星灯城での謁見後に装備できます。';
+    if(story.streak?.run)return '勝ち抜きバトルの精算後に装備を変更できます。';
+    const counts=new Map();
+    for(const m of story.roster)if(m.weapon)counts.set(m.weapon,(counts.get(m.weapon)||0)+1);
+    if(!story.weapons||[...new Set([...counts.keys(),...Object.keys(story.weapons)])].some(id=>
+      !definition(WEAPONS,id)||!number(story.weapons[id],counts.get(id)||0,MAX_ITEMS)))return '武器の所持数と装備数が一致しません。';
+    return '';
+  }
+  // Snapshot the exact two individuals and the stock shown in the confirmation.
+  function gearPlan(story,uid,id,from=null){
+    const reason=gearBlock(story);
+    if(reason)return reject(reason);
+    const target=story.roster.find(m=>m.uid===uid);
+    const donor=from===null?null:story.roster.find(m=>m.uid===from);
+    const changed=()=>reject('装備の状態が変わりました。選び直してください。');
+    if(!target||target.weapon===id||(id!==null&&!definition(WEAPONS,id)))return changed();
+    const stock=id===null?null:ownership(story,id);
+    if(from!==null ? !donor||from===uid||!id||donor.weapon!==id||stock.stock!==0 : id!==null&&!stock.stock)return changed();
+    const members=[];
+    for(const [m,next] of (donor?[[donor,null],[target,id]]:[[target,id]])){
+      const before=Companions.battleStats(m),after=Companions.battleStats({...m,weapon:next});
+      if(!Companions.safeStats(after))return reject('装備後の能力値が上限を超えます。');
+      members.push({uid:m.uid,species:m.species,name:m.nickname||BattleData.SPECIES[m.species].name,lv:m.lv,
+        active:story.party.includes(m.uid),old:m.weapon,next,before,after,hp:m.hp,mp:m.mp,
+        newHp:Math.min(m.hp,after.hp),newMp:Math.min(m.mp,after.mp)});
+    }
+    return {ok:true,uid,id,from,stock,holders:id?story.roster.filter(m=>m.weapon===id).map(m=>m.uid):[],members};
+  }
+  function applyGear(story,plan){
+    if(!plan?.ok)return reject('装備を選んでください。');
+    const current=gearPlan(story,plan.uid,plan.id,plan.from);
+    if(!current.ok)return current;
+    if(JSON.stringify(current)!==JSON.stringify(plan))return reject('装備の状態が変わりました。選び直してください。');
+    const updates=new Map(current.members.map(v=>[v.uid,{weapon:v.next,hp:v.newHp,mp:v.newMp}]));
+    const roster=story.roster.map(m=>updates.has(m.uid)?{...m,...updates.get(m.uid)}:m);
+    const reason=gearBlock({...story,roster});
+    if(reason)return reject(reason);
+    for(const m of story.roster)if(updates.has(m.uid))Object.assign(m,updates.get(m.uid));
+    return accept(current.from?'武器を付け替えました。':current.id?'武器を装備しました。':'武器を外しました。');
+  }
+
   function gear(story,uid) {
     const mon=story?.roster.find(row=>row.uid===uid);
     if (!mon) return null;
-    const current=Companions.battleStats(mon);
+    const current=Companions.battleStats(mon),blocked=gearBlock(story);
     const rows=Object.entries(WEAPONS).flatMap(([id,def])=>{
       const {count,stock}=ownership(story,id);
       const equipped=mon.weapon===id;
-      if (!count&&!equipped) return [];
+      const owners=story.roster.filter(m=>m.weapon===id);
+      if (!count&&!owners.length) return [];
+      const reason=blocked||(!stock&&!equipped&&!owners.length?'所持していません。':'');
       const next=Companions.battleStats({...mon,weapon:equipped?null:id});
       const deltas=Object.entries(statNames).flatMap(([key,label])=>next[key]!==current[key]
         ? [{key,label,before:current[key],after:next[key],delta:next[key]-current[key]}] : []);
       return [{id,name:def.name,description:weaponSummary(def),effect:def.effect,stats:def.stats,count,stock,equipped,
-        enabled:acquired(story)&&!story.streak?.run&&(equipped||stock>0),image:weaponImage(id),score:weaponScore(def),deltas}];
+        owners,reason,enabled:!reason,image:weaponImage(id),score:weaponScore(def),deltas}];
     });
     const {name,hp,mp,weapon}=Companions.details(mon);
     return {member:{uid,name,hp,mp,weapon},rows,current:mon.weapon};
@@ -283,6 +327,6 @@ window.TownEconomy = (() => {
     return (story?.roster ?? []).filter(mon=>fieldUseStatus(story,id,mon.uid,area).ok);
   }
 
-  return Object.freeze({MAX_ITEMS,items,weapons,trade,gear,equip,weaponImage,weaponScore,
+  return Object.freeze({MAX_ITEMS,items,weapons,trade,gear,equip,gearPlan,applyGear,weaponImage,weaponScore,
     restStatus,rest,capacity,expansion,expand,party,fieldUseStatus,useFieldItem,growthTargets,useGrowth});
 })();

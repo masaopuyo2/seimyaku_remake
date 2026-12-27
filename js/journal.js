@@ -316,12 +316,50 @@
       const outgoing=skillOptions('代わりに保留にする系統','reserveSkillOut',member.skills);
       const swap=tag('button','jr-row-button','この2系統を入れ替える');
       swap.type='button';swap.id='swapSkillReserve';
-      swap.disabled=!member.skills.length;
-      swap.onclick=()=>{
-        if(swap.isConnected && !swap.disabled)swapSchool(outgoing.selected(),incoming.selected());
+      const preview=tag('section','gear-review-card');preview.setAttribute('aria-live','polite');
+      const accept=tag('button','jr-row-button','現在値の減少を確認して入れ替える');
+      const cancel=tag('button','jr-row-button','戻る');
+      cancel.type=accept.type='button';accept.id='swapSchoolApply';
+      let quote=null;
+      function project(){
+        const mon=story.roster.find(x=>x.uid===member.uid);
+        if(!mon||!incoming.selected()||!outgoing.selected())return null;
+        const clone=structuredClone(mon);
+        const a=mon.skills.find(x=>x.id===outgoing.selected()),b=mon.reserveSkills?.find(x=>x.id===incoming.selected());
+        if(!a||!b||!Companions.swapReserveSkill({roster:[clone]},mon.uid,a.id,b.id))return null;
+        return {a,b,old:Companions.battleStats(mon),next:Companions.battleStats(clone),hp:mon.hp,mp:mon.mp,
+          newHp:clone.hp,newMp:clone.mp,loss:mon.hp>clone.hp||mon.mp>clone.mp};
+      }
+      function draw(){
+        quote=project();swap.disabled=!quote;swap.hidden=false;
+        preview.replaceChildren();
+        if(!quote){preview.textContent=incoming.selected()&&outgoing.selected()?'現在の条件では入れ替えできません。':'保留と活動中から1系統ずつ選んでください。';return}
+        const {a,b,old,next,hp,mp,newHp,newMp}=quote;
+        const label=row=>BattleData.SKILLS[row.id].name+'（'+row.points+' SP）';
+        preview.append(tag('p','','保留へ　'+label(a)),tag('p','','活動へ　'+label(b)));
+        const diff=Object.entries({hp:'最大HP',mp:'最大MP',atk:'攻撃力',def:'守備力',spd:'素早さ',wis:'賢さ'})
+          .filter(([k])=>old[k]!==next[k]).map(([k,title])=>title+' '+old[k]+' → '+next[k]);
+        preview.append(tag('p','town-stats',diff.join('　')||'能力値は変わりません。'));
+        if(hp>newHp)preview.append(tag('p','town-gear-reason','現在HP '+hp+' → '+newHp));
+        if(mp>newMp)preview.append(tag('p','town-gear-reason','現在MP '+mp+' → '+newMp));
+        swap.textContent=quote.loss?'減少を確認する':'この2系統を入れ替える';
+      }
+      incoming.node.addEventListener('school-choice',draw);outgoing.node.addEventListener('school-choice',draw);
+      const apply=()=>{
+        if(!box.isConnected||!quote||JSON.stringify(quote)!==JSON.stringify(project()))return draw();
+        swapSchool(outgoing.selected(),incoming.selected());
       };
+      swap.onclick=()=>{
+        if(!swap.isConnected||swap.disabled||swap.hidden)return;
+        if(!quote.loss)return apply();
+        swap.hidden=true;
+        preview.append(tag('p','','入れ替えを戻しても、減った現在HP・MPは回復しません。'),cancel,accept);
+        cancel.focus();
+      };
+      cancel.onclick=()=>{draw();swap.focus()};accept.onclick=()=>{if(accept.isConnected)apply()};
+      draw();
       box.append(tag('p','jr-description','保留中も投入SPは残ります。保留中は効果がなく、配合で継承できません。活動中の系統と入れ替えて使えます。'),
-        incoming.node,outgoing.node,swap);
+        incoming.node,outgoing.node,preview,swap);
       node.append(box);
     }
     return node;
@@ -340,7 +378,10 @@
           const container=node.parentElement;
           const open=new Set(Array.from(node.querySelectorAll('details[data-skill][open]'),fold=>fold.dataset.skill));
           const scroll=container.scrollTop;
+          const term=node.querySelector('.r-search')?.value||'';
           if(!spendSP(skill.id,amount))return;
+          const search=container.querySelector('.jr-skill-detail .r-search');
+          if(search&&term){search.value=term;search.dispatchEvent(new Event('input'))}
           for(const fold of container.querySelectorAll('details[data-skill]')) {
             fold.open=open.has(fold.dataset.skill);
             if(fold.dataset.skill===skill.id) {
@@ -359,7 +400,7 @@
     const node=tag('div','jr-skill-options'), list=MenuCards.group(label);
     node.id=id;
     node.append(tag('h4','',label),list);
-    let value=schools[0]?.id;
+    let value=null;
     const buttons=schools.map(school=>{
       const button=tag('button','jr-skill-option');
       button.type='button';
@@ -368,6 +409,7 @@
       button.onclick=()=>{
         value=school.id;
         for(const pick of buttons)pick.setAttribute('aria-pressed',String(pick===button));
+        node.dispatchEvent(new Event('school-choice'));
       };
       list.append(button);
       return button;
@@ -577,12 +619,65 @@
   function itemTargets(item,targets,image,select,feedback){
     const node=page('jr-item-flow');
     const list=rosterList(targets,'使用対象',({member,status})=>MenuCards.member(member,{
-      image,reason:status.ok?'':status.text,onSelect:(_row,button)=>{if(button.isConnected)select(member.uid);}
+      image,detail:item.kind==='seed'?'#'+member.uid:'',reason:status.ok?'':status.text,onSelect:(_row,button)=>{if(button.isConnected)select(member.uid);}
     }));
-    const notice=tag('p','jr-item-prompt',feedback||'仲間を選ぶとすぐに使います。');
+    const notice=tag('p','jr-item-prompt',feedback||(item.kind==='seed'?'使う仲間を選んでから、個数を決めます。':'仲間を選ぶとすぐに使います。'));
     notice.setAttribute('role','status');
     node.append(itemSummary(item),notice,list);
     return node;
+  }
+  // A quantity changes only the preview. The application owns the final action.
+  function seedQuantity(member,image,count,stat,current,onChange){
+    const node=page('jr-confirm jr-seeds');
+    const maximum=Math.min(count,TownEconomy.MAX_ITEMS);
+    const fmt=n=>n.toLocaleString('ja-JP');
+    const target=tag('div','jr-summary'),copy=tag('div','jr-summary-copy');
+    const portrait=picture({...member,elementId:BattleData.SPECIES[member.speciesId].element},image);
+    copy.append(tag('strong','',member.name+'　#'+member.uid),
+      tag('small','','Lv. '+member.level+'　'+stat+' '+fmt(current)));
+    target.append(portrait,copy);
+    const head=tag('div','jr-seed-head');
+    const label=tag('label','','使う個数');label.htmlFor='seedQuantity';
+    head.append(label,tag('span','','所持 '+fmt(count)+'個'));
+    const input=tag('input');input.type='text';input.inputMode='numeric';input.autocomplete='off';
+    input.id='seedQuantity';input.value='1';input.setAttribute('aria-describedby','seedEstimate');
+    const estimate=tag('div','jr-seed-estimate');estimate.id='seedEstimate';
+    estimate.setAttribute('role','status');estimate.setAttribute('aria-atomic','true');
+    const message=tag('p','jr-seed-warning');message.setAttribute('role','alert');
+    const steps=tag('div','jr-seed-steps'),shortcuts=tag('div','jr-seed-quick');
+    const controls=[];
+    function quantity(){
+      const raw=input.value.trim().replace(/[０-９]/g,x=>String.fromCharCode(x.charCodeAt(0)-0xfee0));
+      const n=/^[0-9]+$/.test(raw)?Number(raw):0;
+      return Number.isSafeInteger(n)&&n>=1&&n<=maximum?n:0;
+    }
+    function control(label,change,aria,at){
+      const btn=tag('button','jr-row-button',label);btn.type='button';
+      btn.setAttribute('aria-label',aria);
+      btn.onclick=()=>{
+        if(!node.isConnected||btn.disabled)return;
+        input.value=String(Math.min(maximum,Math.max(1,change(quantity()||1))));update();
+      };
+      controls.push({btn,at});return btn;
+    }
+    const step=n=>control((n>0?'＋':'−')+Math.abs(n),v=>v+n,Math.abs(n)+'個'+(n>0?'増やす':'減らす'),n>0?maximum:1);
+    steps.append(step(-1),input,step(1));
+    shortcuts.append(control('最小',()=>1,'1個にする',1),step(-10),step(10),control('最大',()=>maximum,'最大の'+maximum+'個にする',maximum));
+    function update(){
+      const n=quantity();message.textContent='';
+      for(const {btn,at} of controls)btn.disabled=n===at;
+      input.setAttribute('aria-invalid',String(!n));
+      estimate.replaceChildren();
+      if(n)estimate.append(tag('span','','使用後の残り　'+fmt(count-n)+'個'),
+        tag('strong','',stat+' ＋'+fmt(2*n)+'〜'+fmt(4*n)+'（補正前）'));
+      else estimate.append(tag('span','','1〜'+fmt(maximum)+'個の整数を入力してください。'));
+      onChange(n);
+    }
+    input.oninput=update;
+    input.onfocus=()=>input.select();
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();input.blur();}};
+    node.append(target,head,steps,shortcuts,estimate,message);
+    return {node,quantity,update,warn:text=>{message.textContent=text;message.scrollIntoView({block:'nearest'});}};
   }
   function record({location,difficulty,objective,savedAt,save,load,hasManual,manualLabel,transfer,goodStorage=true}) {
     const node=page('jr-record');
@@ -610,5 +705,5 @@
     if(title)node.append(rowButton('toTitle','タイトルへ',null,'home',title));
     return node;
   }
-  window.Journal=Object.freeze({home,elements,artOptions,party,starter,items,equipment,settings,record,memberPicker,itemTargets,skillRoster,skillDetail,townShortcuts});
+  window.Journal=Object.freeze({home,elements,artOptions,party,starter,items,equipment,settings,record,memberPicker,itemTargets,seedQuantity,skillRoster,skillDetail,townShortcuts});
 })();

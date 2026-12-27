@@ -223,7 +223,7 @@ window.Recommendations = (() => {
         const panel=RUI.grid(story,list,memo.picker??={},m=>{
           if(!eligible(m)||!story.roster.includes(m))return;
           state.fixed=m.uid;memo.pairPage=childPage=0;memo.pairScroll=childScroll=0;view()
-        },'片親に固定',()=>'',parents.map(uid=>list.find(m=>m.uid===uid)).filter(Boolean));
+        },'片親に固定',m=>!eligible(m)||(!state.party&&story.party.includes(m.uid))?'候補外です。':'',parents.map(uid=>list.find(m=>m.uid===uid)).filter(Boolean));
         show('breed-parent-picker','片親を固定',panel,[{label:'戻る',stay:true,run:view}],view);
       });
       fixed.id='rc-fixed';
