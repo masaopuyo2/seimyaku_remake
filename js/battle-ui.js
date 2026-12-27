@@ -460,6 +460,7 @@ window.BattleUI = (() => {
       const v=views.get(key);if(!v||!text||roundSkip)return;
       const n=node('b','bf-float bf-float-'+tone,text);
       if(hitIndex)n.dataset.hitIndex=hitIndex;
+      if(hitIndex===3&&window.BattleData.ACTIONS[skill]?.thirdHitChance)n.classList.add('bf-third');
       const signature=!!field.querySelector('canvas[data-fx06]');
       if(skill==='item'||signature){
         // The illustrated foreground can cover a whole portrait. Keep its one
@@ -1273,28 +1274,32 @@ window.BattleUI = (() => {
         const actor=unit(e.actor),action=window.BattleData?.ACTIONS?.[e.skill],namedSkill=action?.name;
         const legacyCleanse=legacyCleansed(action,e,turn);
         const count=e.actionCount>1?'　'+e.actionIndex+' / '+e.actionCount+'回行動':'';
-        if(!roundSkip)note((namedSkill?(actor?.name?actor.name+'の':'')+namedSkill:e.text||'')+count);
+        if(!roundSkip)note((namedSkill?(actor?.name?actor.name+'の':'')+namedSkill:e.text||'')+(action?.thirdHitChance&&e.hitCount?'　'+e.hitCount+'連撃':'')+count);
         applyEvent(e);
         const applied=new Set();
         const onResult=i=>{if(!dead&&!applied.has(i)){applied.add(i);applyEvent(outcomes[i]);}};
         const second=outcomes.findIndex(o=>o.hitIndex===2);
         const applyUntil=end=>{for(let i=0;i<end;i++)onResult(i);};
-        const impact=()=>applyUntil(second<0?outcomes.length:second);
-        const followup=()=>applyUntil(outcomes.length);
+        // Resolve per target, display per swing. Keep incidental effects with their strike.
+        let swing=1;
+        const beats=action?.thirdHitChance&&e.hitCount ? outcomes.map(o=>swing=o.hitIndex||o.beat||swing) : null;
+        const showBeat=n=>beats?.forEach((beat,i)=>{if(beat===n)onResult(i)});
+        const impact=()=>beats?showBeat(1):applyUntil(second<0?outcomes.length:second);
+        const followup=()=>beats?showBeat(2):applyUntil(outcomes.length);
         if(flash&&!roundSkip&&window.BattleFX?.play){
           const keys=e.targets?.length?e.targets:[...new Set(outcomes.filter(t=>['damage','heal','miss','state','faint'].includes(t.type)).map(t=>t.target).filter(Boolean))];
           const targets=keys.map(unit).filter(Boolean);
           anim=new AbortController();
           try{
             formation.layout();
-            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:auto?autoSpeed():1,reduced,onResult,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup});
+            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:auto?autoSpeed():1,reduced,onResult,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup,onThird:()=>showBeat(3)});
           }catch(error){if(!anim?.signal.aborted)console.warn('戦闘演出を終了しました。',error);}
           finally{anim=null;}
         }
         if(!flash&&!roundSkip&&!enhanced){
           window.HealingSound?.play(window.HealingSound.kind({kind:action?.kind,action,all:action?.all},outcomes,{legacyCleanse}));
         }
-        followup();
+        applyUntil(outcomes.length);
         const pursuit=outcomes.find(event=>event.type==='pursuit');
         if(!roundSkip&&pursuit)note(pursuit.text);
       }

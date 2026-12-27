@@ -106,6 +106,7 @@ window.BattleFXScore = (() => {
     const n=d.frameCount,k=Math.min(n-1,Math.floor(t*n));
     const strikes=[Math.round(d.impact*n)];
     if(d.followup)strikes.push(Math.round(d.followup*n));
+    if(d.third)strikes.push(Math.round(d.third*n));
     let begin=0;
     for(const end of [...strikes,n]){
       if(k<end){

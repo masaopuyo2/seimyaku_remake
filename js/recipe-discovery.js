@@ -55,7 +55,9 @@ window.RecipeDiscovery=(()=>{
   // Protect every new campaign write, including manual saves and JSON exports.
   function saveFormat(save){
     if(!save?.story)return 1;
-    // Protect records that depend on the R46-16 inventory or expedition rules.
+    // A pre-update client cannot interpret this cached action in battle.
+    if(save.battle?.allies?.some(u=>u.perks?.includes('r7u03Rebirth')))return 23;
+    // Protect records that depend on the expanded inventory or expedition rules.
     const s=save.story,fr=s.fragments;
     if(save.mine?.grandMarket||save.mine?.eldora||fr?.anomalyEntered||
        fr?.pieces?.some(p=>p.type==='eldora')||fr?.routes?.some(c=>c.types?.includes('eldora'))||

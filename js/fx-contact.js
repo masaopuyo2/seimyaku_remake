@@ -399,12 +399,13 @@ window.PixelContact = (() => {
     const first=d.impact??.3,second=d.followup??.66,ice=d.elementMaterial==='ice'||d.id==='fin_signature825';
     const thunder=d.elementMaterial==='storm'||d.id==='nx_storm_double'||d.id==='fin_signature855';
     const indexed=outcomes.some(o=>Number.isInteger(o.hitIndex));
-    for(let i=0;i<2;i++){
+    const beats=d.third?[first,second,d.third]:[first,second];
+    for(let i=0;i<beats.length;i++){
       const outcome=outcomes.find(o=>o.hitIndex===i+1);
       if(indexed&&!outcome)continue;
-      const at=i?second:first,from=i?(first+second)/2:0,to=i?1:(first+second)/2;
+      const at=beats[i],from=i?(beats[i-1]+at)/2:0,to=i+1<beats.length?(at+beats[i+1])/2:1;
       if(t<=from||t>=to)continue;
-      const local=track(t,from,to),u=contactPhase(local,track(at,from,to)),v=i?-dir:dir;
+      const local=track(t,from,to),u=contactPhase(local,track(at,from,to)),v=i%2?-dir:dir;
       const miss=outcome?.type==='miss';
       const pen=miss?g.child(v*6,-5):g;
       if(ice || d.id==='fin_signature855'){

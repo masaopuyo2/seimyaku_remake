@@ -466,7 +466,9 @@ window.BattleFX = (() => {
     let impacted=false,followed=false;
     const impact=()=>{if(!impacted){impacted=true;opts.onImpact?.();}};
     const followup=()=>{if(!followed){followed=true;opts.onFollowup?.();}};
-    const settle=()=>{impact();followup();};
+    let thirdDone=false;
+    const third=()=>{if(!thirdDone){thirdDone=true;opts.onThird?.();}};
+    const settle=()=>{impact();followup();third();};
     if(!field?.isConnected||opts.signal?.aborted||document.hidden){settle();return Promise.resolve();}
     const key=event.skill||event.id||'hit',actor=opts.actor||event.actor||{};
     if(event.type==='action' && window.LiveSkillFX?.has(key)){
@@ -479,6 +481,11 @@ window.BattleFX = (() => {
     const cut=signatureCut(key);
     const scored=!cut&&!isMeat&&!itemKind;
     const outcomes=Array.isArray(event.outcomes)?event.outcomes:[];
+    if(desc.action?.thirdHitChance && outcomes.some(o=>o.hitIndex===3)){
+      desc.frameCount=Math.ceil(desc.frameCount*1.35);
+      desc.duration=Math.round(desc.frameCount*1000/desc.fps);
+      desc.impact=.23;desc.followup=.5;desc.third=.77;
+    }
     const restorative=desc.kind==='heal'||desc.kind==='revive';
     const recovery=scored && window.HealingSound?.kind(desc,outcomes,{legacyCleanse:opts.legacyCleanse});
     let targets=Array.isArray(opts.targets)?opts.targets.slice():[];
@@ -549,6 +556,7 @@ window.BattleFX = (() => {
           if(desc.followup&&t>=desc.followup&&!followed){
             followup();
           }
+          if(desc.third&&t>=desc.third&&!thirdDone)third();
           if(t>=1){finish();return;}
           // Reduced motion holds one legible pixel illustration rather than moving the target.
           if(cut){

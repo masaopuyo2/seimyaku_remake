@@ -592,7 +592,10 @@
           if(spread && enemy===target)primaryDamage=Math.min(enemy.hp,potential*(action.hits||1));
           const knockoutValue = 7 + enemy.stats.hp * .16;
           if (sure || action.hits >= 2 || (compareLethalHits && potential * 1.7 >= enemy.hp)) {
-            return sum + attackOpportunity(unit,enemy,potential,action.hits || 1,knockoutValue,sure);
+            const baseScore=attackOpportunity(unit,enemy,potential,action.hits || 1,knockoutValue,sure);
+            if(!action.thirdHitChance)return sum+baseScore;
+            const extraScore=attackOpportunity(unit,enemy,potential,3,knockoutValue,sure);
+            return sum + baseScore*(1-action.thirdHitChance) + extraScore*action.thirdHitChance;
           }
           return sum + Math.min(potential, enemy.hp) + (potential >= enemy.hp ? knockoutValue : 0);
         }, 0);
@@ -996,7 +999,11 @@
       const spread=xSpread(unit,action);
       const affected=directTargets(allocation,target,action,spread);
       unit.mp -= action.mp;
-      cue('action',target,{targets:affected.map(target => target.key), actorMp:unit.mp, text:unit.name+'の'+actionName+'。'});
+      // One roll per paid cast, before selecting any hit or resolving any target.
+      const hitCount=action.thirdHitChance ? (random()<action.thirdHitChance?3:2) : (action.hits??1);
+      const countLabel=action.thirdHitChance ? '（'+hitCount+'連撃）' : '';
+      cue('action',target,{targets:affected.map(target => target.key), actorMp:unit.mp,
+        ...(action.thirdHitChance?{hitCount}:{}),text:unit.name+'の'+actionName+countLabel+'。'});
 
       if (action.kind === 'guard') {
         unit.effects.guard = 1;
@@ -1136,7 +1143,7 @@
       let landed = false;
       let colossalDamage = 0, colossalTargets = 0;
       usedAttacks.get(unit).add(order.action);
-      note(unit.name + 'の' + actionName + '。', side ? '' : 'action');
+      note(unit.name + 'の' + actionName + countLabel + '。', side ? '' : 'action');
       for (const enemy of affected) {
         if (!unit.hp || !enemy.hp) continue;
         const primary=!spread || enemy===target;
@@ -1144,25 +1151,26 @@
         const affinity = affinityLabel(elementFactor(action, enemy));
         const power = powerFor(unit,enemy,action,battle.turn)*multiplier;
         const selfBarrier = primary && action.selfBarrierWhen && conditionMet(action.selfBarrierWhen,unit,enemy);
-        const hitCount = action.hits ?? 1;
         const sure = !!action.sure || action === ACTIONS.hit && has(unit,'r6_aim');
         let damage=0,applied=0,contacts=0;
         const hadWall=!!enemy.effects.shield,hadBuff=hadWall||!!enemy.effects.might;
         for (let hitIndex = 1; hitIndex <= hitCount && enemy.hp > 0; hitIndex++) {
+          const hitLabel=action.thirdHitChance ? hitIndex+'撃目　' : '';
           const hit = hitCount > 1 ? {hitIndex,hitCount} : {};
           if (random() < evasionOf(enemy) && !sure) {
             cue('miss',enemy,{...hit,text:enemy.name+'はかわした。'});
-            note(enemy.name + 'はかわした。');
+            note(hitLabel+enemy.name + 'はかわした。');
             continue;
           }
           if (direct.breakGuard && clearEffects(enemy,['guard'])) {
             note(enemy.name+'の防御を崩した。','note');
             cue('state',enemy,{cleared:true,effects:{...enemy.effects}});
           }
-          if(direct.purge&&dawnFruit.has(enemy.fruit)){delete enemy.fruit;cue('expire',enemy)}
-          if (direct.purge && clearEffects(enemy, action.keepGuard ? purgeExceptGuard : HELPFUL_EFFECTS)) {
+          const purgeNow=direct.purge&&(!action.thirdHitChance||!contacts);
+          if(purgeNow&&dawnFruit.has(enemy.fruit)){delete enemy.fruit;cue('expire',enemy,action.thirdHitChance?{beat:hitIndex}:{})}
+          if (purgeNow && clearEffects(enemy, action.keepGuard ? purgeExceptGuard : HELPFUL_EFFECTS)) {
             note(enemy.name + 'の強化を打ち消した。', 'note');
-            if (action.expanded || action.keepGuard || action.special) cue('state',enemy,{cleared:true,effects:{...enemy.effects}});
+            if (action.expanded || action.keepGuard || action.special) cue('state',enemy,{cleared:true,effects:{...enemy.effects},...(action.thirdHitChance?{beat:hitIndex}:{})});
           }
           const critical = random() < (.045 + (has(unit, 'keen') ? .1 : 0)) && !sure;
           contacts++;
@@ -1186,7 +1194,7 @@
           if(drain)recover(unit,drain,0,'voyager11');
           devour(unit,enemy);
           if(action.rebate&&!rebated&&directLoss>0){rebated=true;recover(unit,0,action.rebate,'final1241')}
-          note(enemy.name + 'に ' + rolled.toLocaleString('ja') + ' ダメージ' +
+          note(hitLabel+enemy.name + 'に ' + rolled.toLocaleString('ja') + ' ダメージ' +
             (critical ? '・会心！' : affinity === 'weak' ? '・弱点！' : affinity === 'resist' ? '・耐性' : '。'), side ? 'damage' : 'hit');
           if(interrupt())break moves;
         }
@@ -1840,6 +1848,16 @@
       (['win','enemy-fled'].includes(raw.outcome) ? liveEnemies : raw.outcome!=='lose' && !liveEnemies))return null;
     const restored = JSON.parse(JSON.stringify(raw));
     if (dungeonEvent) Object.assign(restored,{dungeonEvent,observationHidden:true});
+    // A suspended legacy fight keeps an independent copy of the learned moves.
+    // Only migrate an exact legacy loadout. Other trees can also confer Pulse.
+    for(const u of restored.allies){
+      if(!u.perks.includes('r7nmPulse')||u.perks.includes('r7u03Rebirth'))continue;
+      const mon=story?.roster?.find(m=>m.uid===u.uid);
+      if(!mon?.skills.some(s=>s.id==='r7u03'&&s.points>=196))continue;
+      const current=[...perksOf(mon)];
+      const legacy=new Set(current.map(k=>k==='r7u03Rebirth'?'r7nmPulse':k));
+      if(legacy.size===u.perks.length && new Set(u.perks).size===legacy.size && u.perks.every(k=>legacy.has(k)))u.perks=current;
+    }
     const fitted = fitFormation(restored.allies);
     if (story?.difficultyId === 'iron' && fitted.length !== restored.allies.length) {
       // Fallen iron-mode members leave the roster immediately. In an old
@@ -1897,6 +1915,7 @@
         const ids=new Set(m.skills.flatMap(s=>BattleData.SKILLS[s.id].tiers.filter(t=>t.points<=s.points).map(t=>t.id)));
         const spells=[...ids].filter(id=>{
           const a=ACTIONS[id];
+          if((id==='r7u03Rebirth'||id==='r7nmPulse')&&story.difficultyId==='iron')return false;
           return a&&(a.kind==='heal'||a.kind==='revive'||(canTargetAlly(a)&&(a.cleanse||a.partial)));
         });
         return {...u,spells,index:i};

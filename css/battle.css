@@ -507,3 +507,5 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-deck>.bf-playback>.bf-btn[data-bf=skip]{grid-column:1;justify-self:stretch;padding-inline:2px}
 .bf-deck>.bf-playback>.bf-btn[data-bf=speed]{font-size:clamp(15px,4vw,18px);font-variant-numeric:tabular-nums;color:var(--bf-gold)}
 @media(max-width:350px){.bf-deck>.bf-playback>.bf-btn:not([data-bf=speed]) .bf-icon{display:none}}
+
+.bf-values .bf-float.bf-third{left:45%;top:52%}

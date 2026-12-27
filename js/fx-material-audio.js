@@ -238,6 +238,7 @@
       strike(impact,1,volume*(!short && d.followup ? .9 : 1),rate);
       if (!short && d.followup && outcomes.some(o=>o.hitIndex===2)) {
         strike(seconds*d.followup,2,volume,rate*1.065);
+        if(d.third)strike(seconds*d.third,3,volume,rate*1.13);
       }
       active=stop;
       document.addEventListener('visibilitychange',changed);
