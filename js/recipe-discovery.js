@@ -55,6 +55,13 @@ window.RecipeDiscovery=(()=>{
   // Protect every new campaign write, including manual saves and JSON exports.
   function saveFormat(save){
     if(!save?.story)return 1;
+    // Earlier readers discard unhatched X results and cannot validate revised offers.
+    const eggs=save.story.eggs,chart=save.story.fragments;
+    const giant=row=>row?.type==='chaos'&&BattleData.SPECIES[row.species]?.size===BattleData.SIZES.indexOf('X');
+    const revised=r=>r?.kind==='egg'&&giant(r.result);
+    if([eggs?.walking,eggs?.waiting,eggs?.notices].some(rows=>rows?.some(giant))||
+       chart?.routes?.some(c=>c.rewards?.some(revised))||chart?.pending?.some(revised)||
+       Object.values(save.mine?.floorEvents||{}).some(e=>e?.stall?.eggRev!==undefined))return 24;
     // A pre-update client cannot interpret this cached action in battle.
     if(save.battle?.allies?.some(u=>u.perks?.includes('r7u03Rebirth')))return 23;
     // Protect records that depend on the expanded inventory or expedition rules.

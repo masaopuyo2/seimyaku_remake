@@ -52,7 +52,7 @@ window.BookVoyage=(()=>{
   const cap=(story,route)=>Math.max(0,Math.min(grade(route),story.arenaWins-1));
   function validStock(stock,story,route,run,n){
     if(stock?.v===2)return GrandMarket.valid(story,run,n,stock);
-    if(!stock || stock.v!==1 || !Array.isArray(stock.rows) || stock.rows.length!==3 ||
+    if(!stock || stock.v!==1 || Object.hasOwn(stock,'eggRev') || !Array.isArray(stock.rows) || stock.rows.length!==3 ||
        stock.grade!==grade(route) || stock.cap!==cap(story,route) || !(story.arenaWins>=1))return false;
     const seen=new Set();
     for(const [slot,row] of stock.rows.entries()){
@@ -252,10 +252,15 @@ window.GrandMarket=(()=>{
    const id=pick(r()<.5?limited:normal,r),w=BattleData.WEAPONS[id];
    return {kind:'weapon',id,gold:w.grand?w.cost:w.cost*2}
  }
+ // The stall format identifies the merchant. Egg revisions are independent.
+ const eggRev=1;
  function make(s,run,n,found){
+   return {...compose(s,run,n,found,Eggs.roll),eggRev};
+ }
+ function compose(s,run,n,found,rollEgg){
    const r=DungeonEvents.rng(['great-stall',run.dungeonId,run.seed,run.expeditionSeed,n]);
    const [item,num,gold]=pick(supplies,r);
-   const u=r(),[type,plus,price]=eggs[u<.4?0:u<.75?1:u<.95?2:3],result=Eggs.roll(type,r);
+   const u=r(),[type,plus,price]=eggs[u<.4?0:u<.75?1:u<.95?2:3],result=rollEgg(type,r);
    if(plus)result.denPlus=plus;
    const unseen=rare.filter(id=>!found.includes(id));
    const book=pick(unseen.length&&r()<rates.unseen?unseen:rare,r);
@@ -270,9 +275,11 @@ window.GrandMarket=(()=>{
      {kind:'book',id:book,gold:book==='db46_12'?120000:50000},piece,weapon(r)].map(x=>({...x,sold:false}))}
  }
  function valid(s,run,n,sale){
-   if(!run?.grandMarket||!Array.isArray(sale.found)||sale.found.length>5||!sale.found.every(x=>rare.includes(x)&&SkillBooks.found(s).has(x))||
+   if(!run?.grandMarket||sale?.v!==2||!Array.isArray(sale.found)||sale.found.length>5||!sale.found.every(x=>rare.includes(x)&&SkillBooks.found(s).has(x))||
      !Array.isArray(sale.rows)||sale.rows.length!==5)return false;
-   const expected=make(s,run,n,sale.found);
+   const legacy=!Object.hasOwn(sale,'eggRev');
+   if(!legacy&&sale.eggRev!==eggRev)return false;
+   const expected=compose(s,run,n,sale.found,legacy?Eggs.replayOldOffer:Eggs.roll);
    return expected.rows.every((x,i)=>{
      const row=sale.rows[i];return typeof row?.sold==='boolean'&&Object.keys(x).every(k=>k==='sold'||JSON.stringify(x[k])===JSON.stringify(row[k]))&&
        (!row.sold||x.kind!=='book'||SkillBooks.found(s).has(x.id))

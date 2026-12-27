@@ -23,11 +23,31 @@ window.Eggs = (() => {
   const specialChildren=new Set(RECIPES.map(([, , child])=>child));
   const pool=Object.values(SPECIES).filter(def=>def.rank<RANKS.indexOf('★') && def.size!==xSize &&
     !def.rewardOnly && !def.trainingOnly && (specialChildren.has(def.id) || (def.scout && !def.boss)));
-  const pools=Object.fromEntries(Object.entries(ordinary).map(([type,def])=>[
+  const legacyPools=Object.fromEntries(Object.entries(ordinary).map(([type,def])=>[
     type,pool.filter(species=>species.rank>=def.min && species.rank<=def.max).map(species=>species.id),
   ]));
-  pools.chaos=Retune.pool;
-  const membership=Object.fromEntries(Object.entries(pools).map(([type,list])=>[type,new Set(list)]));
+  // Preserve the ordered pre-update tables for signed inventories already on disk.
+  // Retune.pool also drives encounters. Never filter it in place.
+  legacyPools.chaos=Retune.pool.slice();
+  const rewardChildren=new Set([848,849,850]);
+  const restricted=new Set([778,779,780,808,809,845,846,847,844,851,1101,1102,1103,1235,1236,1237,1238,1239,1240,1241]);
+  const eligible=id=>{
+    const m=SPECIES[id];
+    return m&&!m.finalBook&&!m.rewardOnly&&!m.trainingOnly&&!restricted.has(id)&&!rewardChildren.has(id);
+  };
+  const pools=Object.fromEntries(Object.entries(legacyPools).map(([type,list])=>[type,list.filter(eligible)]));
+  const extra=Object.values(SPECIES).filter(m=>m.size===xSize&&!m.boss&&eligible(m.id)&&
+    (specialChildren.has(m.id)||(m.scout&&!m.specialOnly))).map(m=>m.id).sort((a,b)=>a-b);
+  pools.chaos=[...new Set([...pools.chaos,...extra])];
+  // A result stored in an egg, notice, chart, pending reward or stall is final.
+  // Only the two historical tables that actually contained these IDs can accept them.
+  const membership=Object.fromEntries(Object.entries(pools).map(([type,list])=>{
+    const ids=new Set(list);
+    if(type==='mystic'||type==='chaos'){
+      for(const id of rewardChildren)if(legacyPools[type].includes(id))ids.add(id);
+    }
+    return [type,ids];
+  }));
   const empty=()=>({walking:[],waiting:[],notices:[]});
   const state=story=>story.eggs ??= empty();
   const entries=list=>Array.isArray(list)?list:[];
@@ -57,13 +77,18 @@ window.Eggs = (() => {
   }
   const resultFields=({type,species,skill,denPlus})=>({type,species,skill,...(denPlus?{denPlus}:{})});
 
-  function roll(type,random=Math.random) {
-    if(!hasType(type) || !pools[type].length)return null;
-    const species=pick(pools[type],random);
+  function draw(table,type,random) {
+    if(!hasType(type) || !table[type].length)return null;
+    const species=pick(table[type],random);
     const tier=weightedIndex(types[type].tiers,100,random);
     const skills=BattleData.EGG_SKILLS?.[tier];
     if(!skills?.length)return null;
     return {type,species,skill:pick(skills,random)};
+  }
+  const roll=(type,random=Math.random)=>draw(pools,type,random);
+  // Only used when reproducing an unversioned merchant offer for validation.
+  function replayOldOffer(type,random){
+    return (type==='mystic'||type==='chaos')&&typeof random==='function'?draw(legacyPools,type,random):null;
   }
   function add(story,result) {
     if(!story || !validResult(result))return null;
@@ -161,5 +186,5 @@ window.Eggs = (() => {
     ).map(row=>({...resultFields(row),phase:row.phase}));
     return walking.length || waiting.length || notices.length ? {eggs:{walking,waiting,notices}} : {};
   }
-  return Object.freeze({types,typeIds,typeWeights,drawType,validResult,roll,add,grant,grantMystery,advance,collect,notifications,acknowledge,restore});
+  return Object.freeze({types,typeIds,typeWeights,drawType,validResult,roll,replayOldOffer,add,grant,grantMystery,advance,collect,notifications,acknowledge,restore});
 })();
