@@ -25,29 +25,39 @@
   // Preserve formation order. A legacy over-capacity save may have only one
   // conscious member behind a full front row of fallen units. Retain that
   // survivor so loading a settled turn cannot change the battle's outcome.
-  function fitFormation(units) {
+  function fitFormation(units, costOf = unit => speciesSlots(unit.species)) {
     const fitted = [];
     let remaining = CAPACITY;
     for (const unit of units) {
-      const cost = speciesSlots(unit.species);
+      const cost = costOf(unit);
       if (cost !== null && cost <= remaining) {
         fitted.push(unit);
         remaining -= cost;
       }
     }
     if (fitted.length === units.length || fitted.some(unit => unit.hp > 0)) return fitted;
-    const survivor = units.find(unit => unit.hp > 0 && speciesSlots(unit.species) !== null);
+    const survivor = units.find(unit => unit.hp > 0 && costOf(unit) !== null);
     if (!survivor) return fitted;
-    remaining = CAPACITY - speciesSlots(survivor.species);
+    remaining = CAPACITY - costOf(survivor);
     return units.filter(unit => {
       if (unit === survivor) return true;
-      const cost = speciesSlots(unit.species);
+      const cost = costOf(unit);
       if (cost === null || cost > remaining) return false;
       remaining -= cost;
       return true;
     });
   }
 
+  // Only battle snapshots carry traits. A pre-R46-21 participant finishes
+  // that encounter at its saved cost. The roster always uses the current cost.
+  const formerS = u => u?.species===857 && u.traits?.[2]==='small';
+  const battleSlots = u => formerS(u) ? 1 : speciesSlots(u.species);
+  const fitBattle = team => fitFormation(team,battleSlots);
+  function battleTraits(mon,unit){
+    const result=traitsOf(mon);
+    if(mon.species===857 && formerS(unit))result[2]='small';
+    return result;
+  }
   function activeParty(story, uids = story?.party) {
     if (!Array.isArray(story?.roster) || !Array.isArray(uids)) return [];
     const byUid = new Map(story.roster.map(mon => [mon.uid, mon]));
@@ -657,7 +667,7 @@
       owned: [...owned], observed: [...new Set([...validIds(story.observed), ...owned])] };
   }
 
-  window.Companions = Object.freeze({ CAPACITY, maxLevel, canAllocate, safeStats, slotCost, speciesSlots, xTier, xBattleTier, xStats, traitText, xDirect, xFocusEffect, xMoveText, skillCapacity, addSignature, swapReserveSkill, fitFormation, activeParty, partySlots, setParty,
+  window.Companions = Object.freeze({ CAPACITY, maxLevel, canAllocate, safeStats, slotCost, speciesSlots, xTier, xBattleTier, xStats, traitText, xDirect, xFocusEffect, xMoveText, skillCapacity, addSignature, swapReserveSkill, fitFormation, fitBattle, battleSlots, battleTraits, formerS, activeParty, partySlots, setParty,
     bindPartyLocation, canArrangeParty,
     starters, starterBag: supply, preview, skillView, details, members, inventory,
     emptyParty, restoreParty, observe, grant, newMonster, newRecruit, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,

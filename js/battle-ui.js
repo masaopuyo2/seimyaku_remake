@@ -184,7 +184,7 @@ window.BattleUI = (() => {
       for(const u of groups[side]){
         const card=node('button','bf-unit');card.type='button';card.dataset.battleUnit=u.key;card.dataset.bfSide=side;
         const hud=node('button','bf-hud');hud.type='button';hud.dataset.bfUnitKey=u.key;
-        const def=getDefinition(u),rank=u.rank??def.rank,size=u.size??def.size;
+        const def=getDefinition(u),rank=u.rank??def.rank,size=Companions.formerS(u)?1:(u.size??def.size);
         const rankIndex=typeof rank==='string'?ranks.indexOf(rank):rank;
         const showRank=side==='ally'||(wild&&window.Observation.hasOwned(story,u.species));
         const rs={rank:showRank?ranks[rankIndex]||'':'',size:(typeof size==='string'?size:sizes[size])||''};

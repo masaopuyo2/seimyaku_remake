@@ -34,7 +34,7 @@ window.Streak=(()=>{
     let roll=random()*w.reduce((sum,value)=>sum+value,0);
     return rows.find((row,i)=>(roll-=w[i])<0) ?? rows.at(-1);
   }
-  function enemies(n,random=Math.random){
+  function enemies(n,random=Math.random,legacy=false){
     const squad=[], factors=weights(n);
     const star=n>=config.firstStar && (n===config.forcedStar || random()<config.starRate);
     const target=n<=4 && random()>=.36 ? 2 : 3;
@@ -45,7 +45,7 @@ window.Streak=(()=>{
         weighted([0,1,2,3,4,5,6,7,8].filter(k=>table[k].length && factors[k]>0),k=>factors[k],random);
       const id=weighted(table[rank],id=>squad.includes(id)?config.repeatWeight:1,random);
       squad.push(id);
-      free-=slots(id);
+      free-=legacy&&id===857?1:slots(id);
     }
     return squad.map(species=>({species,lv:Math.max(1,Math.min(99,level(n)+Math.floor(random()*3)-1)),scale:scale(n)}));
   }
@@ -99,14 +99,16 @@ window.Streak=(()=>{
         battle.itemTurn!==0 || battle.observationHidden!==true || !Array.isArray(battle.allies) ||
         !Array.isArray(battle.enemies) || battle.allies.length!==run.uids.length ||
         battle.allies.some((u,i)=>!u || u.uid!==run.uids[i]) ||
-        Companions.fitFormation(battle.allies).length!==run.uids.length)return false;
+        Companions.fitBattle(battle.allies).length!==run.uids.length)return false;
     const party=Companions.activeParty(story);
     const present=battle.allies.filter(unit=>story.difficultyId!=='iron' || unit.hp>0);
-    if(party.length!==present.length || party.some((mon,i)=>mon.uid!==present[i].uid ||
-        mon.species!==present[i].species || mon.lv!==present[i].lv))return false;
+    const live=present.map(u=>story.roster.find(m=>m.uid===u.uid));
+    if(live.some((m,i)=>!m || m.species!==present[i].species || m.lv!==present[i].lv))return false;
+    const deployed=battle.allies.some(Companions.formerS)?Companions.fitFormation(live):live;
+    if(party.length!==deployed.length || party.some((mon,i)=>mon.uid!==deployed[i].uid))return false;
     if(story.difficultyId==='iron' && battle.allies.some(u=>u.hp===0 &&
         !story.losses?.some(m=>m.uid===u.uid && m.species===u.species)))return false;
-    const stream={rng:battle.streak.seed},expected=enemies(run.n,()=>BattleCore.randomDraw(stream));
+    const stream={rng:battle.streak.seed},expected=enemies(run.n,()=>BattleCore.randomDraw(stream),battle.enemies.some(Companions.formerS));
     return expected.length===battle.enemies.length && expected.every((entry,i)=>{
       const u=battle.enemies[i];
       return u?.species===entry.species && u.lv===entry.lv && u.key==='e'+i && !u.fled;

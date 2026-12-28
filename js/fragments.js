@@ -66,7 +66,19 @@ window.Fragments = (() => {
   const wildEligible=mon=>eligibleSpecies(mon) && mon.scout && !mon.specialOnly &&
     !Object.hasOwn(window.OriginalRoutesData?.localScouts ?? {},mon.id);
   const wildlife=candidates.filter(wildEligible);
-  const starBosses=[823,826,827,828,830,831,832,839,840,854,855,856,857];
+  // Keep original route IDs valid, including generation 2 records.
+  const originalStarBosses=[823,826,827,828,830,831,832,839,840,854,855,856,857];
+  const addedStarBosses=new Set([
+    800,1230,1105,   // fire
+    1229,1110,       // leaf
+    1231,1111,1112,  // stone
+    1108,1228,       // lightning
+    1109,1232,       // water
+    801,1104,1113,   // light
+    834,1106,1114    // shadow
+  ]);
+  const starBosses=[...originalStarBosses,...addedStarBosses];
+  const hasAddedStarBoss=record=>record?.rank===9 && addedStarBosses.has(record.boss);
   const floorCounts = [3,3,4,4,5,5,6,7,8,9];
   const levels = [2,5,9,13,17,22,28,36,44];
   const eggRates = [12,13,16,20,24,29,34,39,45];
@@ -554,7 +566,7 @@ window.Fragments = (() => {
         expected.bonus===record.bonus && expected.spread===record.spread &&
         (!freshChart||paletteFor(expected).artId===artId&&expected.ordered.every((row,i)=>row===pieces[i])) &&
         floors===(freshChart?depth(types,record.points):floorCounts[rank]) && level===Math.floor(points.strength(record.points).level) &&
-        (rank===9 ? starBosses.includes(boss) && (freshChart||pool.some(id=>SPECIES[id]?.rank===8)) : playable(boss,rank,rank)) &&
+        (rank===9 ? (freshChart?starBosses:originalStarBosses).includes(boss) && (freshChart||pool.some(id=>SPECIES[id]?.rank===8)) : playable(boss,rank,rank)) &&
         pool.every(id=>wildEligible(SPECIES[id]) && (freshChart?permitted(types,rank,SPECIES[id]):weights[SPECIES[id].rank]>0));
     }
     if(!pool.every(id=>playable(id,Math.max(0,rank-1),rank)) || !playable(boss,rank,rank))return false;
@@ -623,6 +635,6 @@ window.Fragments = (() => {
 
   return Object.freeze({TYPES,NORMAL,FAMILY,SPECIAL,available,desc,summary,depth,effects,affinity,qualityBand,settleBoss,nestPlus,TUNING,TUTORIAL_ID,eggRates:Object.freeze(eggRates),rareRates:Object.freeze(rareRates),
     unlocked,state,find,tutorialDone,stock,gain,key,rewardRank,dropGrade,dropType,
-    eligibleSpecies,wildEligible,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,deliver,claim,collect,restore,normalizeChart,
+    eligibleSpecies,wildEligible,hasAddedStarBoss,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,deliver,claim,collect,restore,normalizeChart,
     chartIndex,chartNumber,displayName,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});
 })();

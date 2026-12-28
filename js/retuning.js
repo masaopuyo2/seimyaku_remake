@@ -112,14 +112,14 @@ window.Retune=(()=>{
    return .92+.046*k+.0011*k**1.39;
  }
  // Only already-started battles without a revision use the old difficulty.
- function encounter(route,n,meta,revision=2){
+ function encounter(route,n,meta,revision=2,legacy=false){
    if(revision!==1 && revision!==2)return null;
    const p=route.power,k=meta.kind,i=tier(p);
    if(!special(k)||i<0)return null;
    const random=FragmentPoints.random(meta.seed),den=k==='den',wave=(revision===1?legacyWaves:config.waves)[i];
    const scale=revision===1?Streak.scale(wave):eventScale(wave);
    const ids=den||random()<config.eliteStar?[pick(stars,random)]:[];
-   let left=4-(ids.length?M[ids[0]].size:0);
+   let left=4-(ids.length?(legacy&&ids[0]===857?1:M[ids[0]].size):0);
    while(left>0){
      const id=pick(support.filter(id=>!ids.includes(id)&&M[id].size<=left),random);
      ids.push(id);left-=M[id].size;

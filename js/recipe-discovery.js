@@ -55,6 +55,12 @@ window.RecipeDiscovery=(()=>{
   // Protect every new campaign write, including manual saves and JSON exports.
   function saveFormat(save){
     if(!save?.story)return 1;
+    // R46-21 already uses 25 and cannot load the expanded star boss pool.
+    if(save.story.fragments?.routes?.some(Fragments.hasAddedStarBoss))return 26;
+    // The old client cannot validate L skill capacity, traits or seeded enemy formations.
+    if(save.story.roster?.some(m=>m.species===857&&m.skills?.length>4) ||
+       save.mine?.caveRoll?.ids?.[0]===857 ||
+       [save.battle?.allies,save.battle?.enemies].some(side=>side?.some(u=>u.species===857&&!Companions.formerS(u))))return 25;
     // Earlier readers discard unhatched X results and cannot validate revised offers.
     const eggs=save.story.eggs,chart=save.story.fragments;
     const giant=row=>row?.type==='chaos'&&BattleData.SPECIES[row.species]?.size===BattleData.SIZES.indexOf('X');

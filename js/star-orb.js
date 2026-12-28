@@ -33,9 +33,10 @@ window.StarOrb=(()=>{
   }
   const factors=new Map(),centers=new Map();
   const base=id=>Companions.inheritedStats({uid:1,lv:99,plus:0,species:id});
+  // Keep the pre-resize reference population so other awakened allies retain their stats.
   function median(size){
     if(!centers.has(size)){
-      const rows=Object.keys(S).filter(id=>!S[id].finalBook&&S[id].size===size&&S[id].rank===9).map(base);
+      const rows=Object.keys(S).filter(id=>!S[id].finalBook&&(+id===857?1:S[id].size)===size&&S[id].rank===9).map(base);
       const n=rows.length;
       centers.set(size,rows[0].map((_,i)=>{
         const a=rows.map(row=>row[i]).sort((x,y)=>x-y);

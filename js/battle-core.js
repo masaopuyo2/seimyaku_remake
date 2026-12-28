@@ -135,14 +135,14 @@
     const dungeonEvent = encounter.dungeonEvent === undefined ? null : window.DungeonEventCombat?.readMeta(encounter.dungeonEvent);
     if (encounter.dungeonEvent !== undefined && (!dungeonEvent || !(story.arenaWins>=1) ||
         !window.DungeonEventCombat.validBattle(dungeonEvent,encounter,undefined,story))) return null;
+    const kind = ['boss','arena','training'].includes(encounter.kind) ? encounter.kind : 'wild';
+    const phase = window.CampaignDungeons?.phaseForBattle({...encounter,kind});
     if (!encounter.enemies.every(entry => entry && speciesSlots(entry.species) !== null && !SPECIES[entry.species]?.finalBook &&
         Number.isSafeInteger(entry.lv) && entry.lv >= 1 && entry.lv <= 99) ||
-        fitFormation(encounter.enemies).length !== encounter.enemies.length) return null;
-    const kind = ['boss','arena','training'].includes(encounter.kind) ? encounter.kind : 'wild';
+        (fitFormation(encounter.enemies).length !== encounter.enemies.length && !window.CampaignDungeons?.extraSlot(phase))) return null;
     const training=kind==='training' ? encounter.training : null;
     if(kind==='training' && !window.TrainingGround?.valid(training,story,encounter.enemies))return null;
     const { dungeonId, campaignPhase } = encounter;
-    const phase = window.CampaignDungeons?.phaseForBattle({...encounter,kind});
     if ((campaignPhase !== undefined || (kind==='boss' && window.CampaignDungeons?.forBattleId(dungeonId))) &&
         (!phase || kind!=='boss' || phase.enemies.length!==encounter.enemies.length ||
          phase.enemies.some((entry,i)=>entry.species!==encounter.enemies[i].species)))return null;
@@ -1458,7 +1458,7 @@
     const xp = SkillBooks.rules.rewards(battle,baseXP,0).xp;
     const adjust = (amount,lv) => training ? amount : Math.floor(amount*Math.max(.60,1-Math.max(0,enemyLevel-lv-8)*.016));
     const survivors = alive(battle.allies);
-    const slots = survivors.reduce((sum,unit)=>sum+speciesSlots(unit.species),0);
+    const slots = survivors.reduce((sum,unit)=>sum+Companions.battleSlots(unit),0);
     const share = Math.floor(xp/Math.max(1,slots));
     const shares=survivors.map(unit=>adjust(share,unit.lv));
     const low=Math.min(...shares), high=Math.max(...shares);
@@ -1502,6 +1502,14 @@
     // The optional challenge uses a detached party, like an exhibition match.
     if(battle.shadowChart)return;
     if (battle.kind !== 'arena') syncMembers(story,battle);
+    // In an old iron run a loss can free a slot for a displaced survivor.
+    // Keep the deployed roster in sync with the surviving participants.
+    if(battle.allies.some(Companions.formerS) && (story.difficultyId==='iron' ||
+       (battle.kind!=='arena' && !activeParty(story).some(m=>m.hp>0)))){
+      const byId=new Map(story.roster.map(m=>[m.uid,m]));
+      const team=battle.allies.map(u=>byId.get(u.uid)).filter(Boolean);
+      if(team.some(u=>u.hp>0))story.party=fitFormation(team).map(u=>u.uid);
+    }
     if (battle.outcome==='lose') {
       if (battle.kind==='arena' && story.difficultyId!=='iron') {
         battle.reward.push(battle.royal?'使った道具以外の損失はありません。':battle.streak?'敗退による損失はありません。':'参加費以外の損失はありません。');
@@ -1816,7 +1824,7 @@
     for(const u of raw.allies){
       const own=story?.roster?.find(m=>m.uid===u.uid);
       if(u.orbTrait!==undefined&&!Object.hasOwn(BattleData.TRAITS,u.orbTrait))return null;
-      if(own&&(u.orbTrait!==own.awakened?.trait||(u.orbTrait&&JSON.stringify(u.traits)!==JSON.stringify(traitsOf(own)))))return null;
+      if(own&&(u.orbTrait!==own.awakened?.trait||(u.orbTrait&&JSON.stringify(u.traits)!==JSON.stringify(Companions.battleTraits(own,u)))))return null;
     }
     if (raw.kind==='training' ? !window.TrainingGround?.valid(raw.training,story,raw.enemies) ||
         fitFormation(raw.enemies).length!==raw.enemies.length : raw.training!==undefined)return null;
@@ -1825,7 +1833,7 @@
         raw.dungeonEvent!==undefined || !fragmentForBattle(story,raw.dungeonId))) return null;
     if (raw.dungeonEvent !== undefined && (!dungeonEvent || !(story?.arenaWins>=1) ||
         !window.DungeonEventCombat.validBattle(dungeonEvent,raw,undefined,story) ||
-        fitFormation(raw.enemies).length!==raw.enemies.length)) return null;
+        Companions.fitBattle(raw.enemies).length!==raw.enemies.length)) return null;
     if(raw.enemies.some((u,i)=>{
       if(u.nestPlus===undefined)return false;
       const c=fragmentForBattle(story,raw.dungeonId);
@@ -1858,7 +1866,7 @@
       const legacy=new Set(current.map(k=>k==='r7u03Rebirth'?'r7nmPulse':k));
       if(legacy.size===u.perks.length && new Set(u.perks).size===legacy.size && u.perks.every(k=>legacy.has(k)))u.perks=current;
     }
-    const fitted = fitFormation(restored.allies);
+    const fitted = Companions.fitBattle(restored.allies);
     if (story?.difficultyId === 'iron' && fitted.length !== restored.allies.length) {
       // Fallen iron-mode members leave the roster immediately. In an old
       // overfilled formation their memorials must not displace the survivors
@@ -1871,8 +1879,8 @@
     } else {
       restored.allies = fitted;
     }
-    restored.enemies = fitFormation(restored.enemies);
     const phase=window.CampaignDungeons?.phaseForBattle(restored);
+    if(!window.CampaignDungeons?.extraSlot(phase))restored.enemies=Companions.fitBattle(restored.enemies);
     if((restored.campaignPhase!==undefined || (restored.kind==='boss' &&
         window.CampaignDungeons?.forBattleId(restored.dungeonId))) &&
         (!phase || phase.enemies.length!==restored.enemies.length ||

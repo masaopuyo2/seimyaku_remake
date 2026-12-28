@@ -216,6 +216,13 @@ window.CampaignDungeons = (() => {
     return caveStarts.includes(starCaveStart) && starCaveSummitEntry===undefined;
   }
 
+  // Only this scripted pair may start at G + L. A previously rolled
+  // four-member cave party also keeps all its original escorts.
+  function extraSlot(phase){
+    const ids=phase?.enemies.map(u=>u.species);
+    return !!ids && (phase.sourceId===28 && phase.phaseId==='end-3' && ids.join(',')==='831,857' ||
+      phase.sourceId===29 && ids[0]===857 && ids.length===4);
+  }
   function firstPhaseStages(data) {
     const byFloor=new Map();
     for(const [number,head] of Object.entries(data.encounters)) {
@@ -224,7 +231,7 @@ window.CampaignDungeons = (() => {
         if(phases.some(entry=>entry.phaseId===phase.phaseId))throw new Error('Campaign phase cycle: '+phase.phaseId);
         const occupied=phase.enemies.map(unit=>Companions.speciesSlots(unit.species));
         if(!occupied.length || occupied.some(cost=>cost===null) ||
-            occupied.reduce((sum,cost)=>sum+cost,0)>Companions.CAPACITY ||
+            (occupied.reduce((sum,cost)=>sum+cost,0)>Companions.CAPACITY && !extraSlot(phase)) ||
             !phase.enemies[phase.leadIndex ?? 0])throw new Error('Invalid campaign formation: '+phase.phaseId);
         if(phase.next && !(EndgameData.encounters[phase.next] ?? StarCaveData.encounters[phase.next]))throw new Error('Missing campaign phase: '+phase.next);
         phases.push(phase);
@@ -283,7 +290,8 @@ window.CampaignDungeons = (() => {
   }
   function validRoll(r,n){
     return r?.version===1 && r.floor===n && Number.isInteger(n) && n>=10 && n<=90 && n%10===0 &&
-      Array.isArray(r.ids) && heads.includes(r.ids[0]) && r.ids.length===5-Companions.speciesSlots(r.ids[0]) &&
+      Array.isArray(r.ids) && heads.includes(r.ids[0]) &&
+      (r.ids.length===5-Companions.speciesSlots(r.ids[0]) || (r.ids[0]===857 && r.ids.length===4)) &&
       new Set(r.ids).size===r.ids.length && r.ids.slice(1).every(id=>escorts.includes(id));
   }
   const formations=new WeakMap();
@@ -656,7 +664,7 @@ window.CampaignDungeons = (() => {
     return engine;
   }
 
-  return Object.freeze({routes,get,forBattleId,phaseForBattle,presentation,recordWin,advance,validBattle,migrateFinal,
+  return Object.freeze({routes,get,forBattleId,phaseForBattle,extraSlot,presentation,recordWin,advance,validBattle,migrateFinal,
     memory,readMemory,starCaveStarts,restoreStarCave,canStarCaveRetry,recordStarCaveLoss});
 })();
 
@@ -793,7 +801,7 @@ window.DungeonRoutes = (() => {
     const escortsAllowed=route.fragment || (route.definition?.unlock>=1 && (story?.arenaWins ?? 0)>=2);
     if(!escortsAllowed || enemies.length>Companions.CAPACITY ||
        !enemies.slice(1).every(unit=>route.engine.guardianEscort?.(unit?.species)))return false;
-    return enemies.reduce((slots,unit)=>slots+(Companions.speciesSlots(unit.species) ?? 0),0)===Companions.CAPACITY;
+    return enemies.reduce((slots,unit)=>slots+(Companions.battleSlots(unit) ?? 0),0)===Companions.CAPACITY;
   }
 
   function validBattle(run,world,battle,story) {

@@ -57,7 +57,7 @@ window.DungeonEventCombat = (() => {
       const chart=FragmentDungeon.forBattleId(story,battle.dungeonId);
       const route=FragmentDungeon.forRecord(chart,story);
       if(!route||!DungeonEvents.eligible(route,battle.floorNumber,story,route.engine.LOOT_LAYOUT))return false;
-      const expected=Retune.encounter(route,battle.floorNumber,meta,meta.tuningRev??1)?.enemies;
+      const expected=Retune.encounter(route,battle.floorNumber,meta,meta.tuningRev??1,Companions.formerS(battle.enemies?.[0]))?.enemies;
       return !!expected && expected.length===battle.enemies?.length &&
         expected.every((row,i)=>row.species===battle.enemies[i]?.species&&row.lv===battle.enemies[i]?.lv);
     }
