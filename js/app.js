@@ -1772,7 +1772,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     }
     persist();
     combatView=BattleUI.mount(el('battleHost'),{
-      story,battle,resumed,continueAuto,guide,legacyFinalClear:mine?.legacyFinalClear===true,
+      story,battle,resumed,continueAuto,guide,shadowLedger:owner.shadowChart?mine?.eldora:null,legacyFinalClear:mine?.legacyFinalClear===true,
       onStreak:owner.streak?(action,auto,active)=>streakDecision(owner,action,auto,active):null,
       autoReady:async()=>{
         await flushSave();
@@ -1797,6 +1797,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
             const wave=owner.kind==='arena'?owner.arena.wave:
               owner.dungeonEvent?.kind==='ancient'?owner.dungeonEvent.wave:0;
             discoveryNotice=RecipeDiscovery.victory(story,owner,wave,undefined,mine);
+            if(owner.shadowChart && discoveryNotice){
+              owner.reward.push(discoveryNotice);
+              discoveryNotice='';
+            }
             grantGuardianFragment(owner,route);
           }
           if(route?.fragment && !owner.shadowChart && owner.kind==='boss' && owner.outcome==='win'){
@@ -3634,7 +3638,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R46-22.sav');
+        exportFile(blob,'Seimyaku2_Save_R46-23.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

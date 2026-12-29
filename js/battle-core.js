@@ -1450,12 +1450,12 @@
   const fragmentBonus=(s,b,id)=>b.shadowChart?0:Fragments.effects(fragmentForBattle(s,b.dungeonId))[id]||0;
   // Presentation only. Keep the actual per-unit awards out of the save and reward log.
   const xpReceipts=new WeakMap();
-  function applyExperience(story, battle) {
+  function applyExperience(story, battle, shadowXP=null) {
     const enemyLevel = Math.max(...battle.enemies.map(unit => unit.lv));
     const training=battle.kind==='training';
-    const baseXP = training ? TrainingGround.experience(battle.enemies,battle.training) : Math.floor(battle.enemies.reduce((sum,enemy) =>
-      sum+11+enemy.lv*2.8+SPECIES[enemy.species].rank*4,0) * (battle.kind==='boss'?2.15:1)*(1+.20*fragmentBonus(story,battle,'ember')));
-    const xp = SkillBooks.rules.rewards(battle,baseXP,0).xp;
+    const baseXP = shadowXP ?? (training ? TrainingGround.experience(battle.enemies,battle.training) : Math.floor(battle.enemies.reduce((sum,enemy) =>
+      sum+11+enemy.lv*2.8+SPECIES[enemy.species].rank*4,0) * (battle.kind==='boss'?2.15:1)*(1+.20*fragmentBonus(story,battle,'ember'))));
+    const xp = shadowXP ?? SkillBooks.rules.rewards(battle,baseXP,0).xp;
     const adjust = (amount,lv) => training ? amount : Math.floor(amount*Math.max(.60,1-Math.max(0,enemyLevel-lv-8)*.016));
     const survivors = alive(battle.allies);
     const slots = survivors.reduce((sum,unit)=>sum+Companions.battleSlots(unit),0);
@@ -1465,7 +1465,7 @@
     if(low!==high || (slots<=1 && shares.length && low!==xp)){
       xpReceipts.set(battle,{total:xp,rows:survivors.map((unit,i)=>({name:unit.name,amount:shares[i]}))});
     }
-    battle.reward.push(slots<=1 ? (shares[0] ?? xp)+' EXP' :
+    battle.reward.push(slots<=1 && shadowXP===null ? (shares[0] ?? xp)+' EXP' :
       '計'+xp+' EXP・'+(low===high?'各'+high:'配分'+low+'〜'+high)+' EXP');
     for (const [i,unit] of survivors.entries()) {
       const mon=story.roster.find(member => member.uid===unit.uid);
@@ -1497,10 +1497,27 @@
     battle.reward.push(ITEMS[id].name+' ×'+received);
   }
 
+  function awardGold(story,battle,ledger,gold) {
+    const received=ledger?Eldora.add(story,ledger,gold):Math.min(gold,Number.MAX_SAFE_INTEGER-story.gold);
+    if(!ledger)story.gold+=received;
+    battle.reward.push(received+' G'+(received<gold?'（所持上限）':''));
+  }
+
   function settle(story,battle,random,ledger) {
     if (battle.outcome) delete battle.fullBelly;
     // The optional challenge uses a detached party, like an exhibition match.
-    if(battle.shadowChart)return;
+    if(battle.shadowChart){
+      // step rejects finished turns. Only the live win pays, before the same
+      // command commits its item/book receipts. Never sync the detached party.
+      if(battle.outcome==='win' && !battle.recipeSettled && RecipeDiscovery.validShadow(story,battle)){
+        const foe=battle.enemies[0];
+        if(foe.hp===0 && !foe.fled){
+          applyExperience(story,battle,Math.floor(11+foe.lv*2.8+SPECIES[foe.species].rank*4)*25);
+          awardGold(story,battle,ledger,Math.floor((13+foe.lv*2.8)*.5)*30);
+        }
+      }
+      return;
+    }
     if (battle.kind !== 'arena') syncMembers(story,battle);
     // In an old iron run a loss can free a slot for a displaced survivor.
     // Keep the deployed roster in sync with the surviving participants.
@@ -1538,9 +1555,7 @@
       const baseGold=Math.floor(battle.enemies.reduce((sum,enemy)=>sum+13+enemy.lv*2.8,0)*
         (battle.kind==='boss'?3.9:.5)*(1+.25*fragmentBonus(story,battle,'rock')));
       const gold=battle.eldora?.trap?Eldora.config.bounty:Math.floor(SkillBooks.rules.rewards(battle,0,baseGold).gold*(battle.eldora?.rate||1));
-      const received=ledger?Eldora.add(story,ledger,gold):Math.min(gold,Number.MAX_SAFE_INTEGER-story.gold);
-      if(!ledger)story.gold+=received;
-      battle.reward.push(received+' G'+(received<gold?'（所持上限）':''));
+      awardGold(story,battle,ledger,gold);
       if (battle.kind==='boss') {
         const guardian=window.OriginalRoutesData?.guardians?.[battle.dungeonId];
         if (guardian && battle.dungeonId>0) {

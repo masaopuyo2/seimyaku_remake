@@ -942,6 +942,7 @@ window.BattleUI = (() => {
           reward.classList.add('bf-recap');
           const recap=battle.kind==='training'||battle.streak
             ? battle.reward.find(text=>typeof text==='string'&&text.endsWith(' EXP'))||resultNames.win
+            : options.shadowLedger ? '帰還後の所持金　'+(story.gold+options.shadowLedger.pending).toLocaleString('ja-JP')+' G'
             : '所持金　'+(story.gold??0).toLocaleString('ja-JP')+' G';
           if(reward.childElementCount)reward.append(node('span','bf-recap-line',recap));
         }

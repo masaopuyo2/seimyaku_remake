@@ -200,10 +200,11 @@ window.Fragments = (() => {
     if(p>=100000)return richBands[bandIndex(p,[110,120,140,160,180,200])];
     return points.dropBand(dropGrade(profile),upper);
   }
-  function dropType(theme,random=Math.random,story=null,p=0,legacy=false){
+  function dropType(theme,random=Math.random,story=null,p=0,legacy=false,excludeSpecial=false){
     if(story){
       const special=Retune.canRetune(story)?[0,2,4,6,8,10,12,16,20][bandIndex(p,[50,80,100,110,130,150,170,190])]:0;
-      const roll=random()*100;
+      // Condition the same weighted draw on a non-special result.
+      const roll=excludeSpecial?special+random()*(100-special):random()*100;
       if(roll<special)return pick(SPECIAL,random).id;
       if(roll<50&&gifts(story))return pick(FAMILY,random).id;
     }

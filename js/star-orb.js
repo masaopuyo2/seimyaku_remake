@@ -104,5 +104,5 @@ window.StarOrb=(()=>{
     b.starOrbRolled=true;
     return FragmentPoints.random(SessionRandom.fresh())()<chance?give(s):''
   }
-  return Object.freeze({restore,report,receive,extra,settings,policy,reason,valid,median,factor,losses,mark});
+  return Object.freeze({restore,report,receive,give,extra,settings,policy,reason,valid,median,factor,losses,mark});
 })();

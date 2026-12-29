@@ -230,27 +230,66 @@ window.RecipeDiscovery=(()=>{
     }
     return true;
   }
-  function loot(s,b,r){
-    const x=r();
-    if(x>=.95)return;
-    if(x>=.70&&x<.85){
-      const type=pick(Fragments.NORMAL,r);
-      const piece=Fragments.gain(s,type.id,7);
-      const reward={kind:'fragment',type:type.id,rank:7,count:1};
-      if(!piece)Fragments.state(s).pending.push(reward);
-      b.reward.push(Fragments.rewardName(reward)+(piece?'':'（受取待ち）'));
-      return;
+  // R46-23. Freeze the whole prize, including its actual quality/egg, before
+  // delivery. The altar can then retry the same object without another draw.
+  function shadowPiece(s,profile,r,high,special=false){
+    const power=profile.fragmentPoints;
+    const unlocked=special && Retune.canRetune(s) &&
+      Fragments.SPECIAL.every(t=>Fragments.available(s,t.id));
+    const type=unlocked ? pick(Fragments.SPECIAL,r).id :
+      Fragments.dropType(profile.theme,r,s,power,false,high);
+    const [a,z]=Fragments.qualityBand(profile,false);
+    const lo=(high?Math.ceil((a+z)/2):a)*FragmentPoints.unit;
+    const points=lo+Math.floor(r()*(z*FragmentPoints.unit-lo+1));
+    return {kind:'fragment',type,rank:Fragments.rewardRank(profile),points,count:1};
+  }
+  function shadowLoot(s,profile,ticket,r){
+    const item=(id,count=1)=>({kind:'item',id,count});
+    const seeds=count=>item('statSeed'+Math.floor(r()*6),count);
+    const egg=type=>({kind:'egg',result:Eggs.roll(type,r)});
+    const rewards=[ticket<30?seeds(3):ticket<45?item('royalMeat',3):
+      ticket<60?item('fragmentTuning3'):ticket<70?item('fragmentTuning4'):
+      ticket<90?shadowPiece(s,profile,r,false):egg('mystic')];
+    if(profile.fragmentPoints>=110*FragmentPoints.unit){
+      const high=Math.floor(r()*100);
+      rewards.push(high<30?shadowPiece(s,profile,r,true):high<55?egg('chaos'):
+        high<75?seeds(5):high<90?item('fragmentTuning5'):high<98?shadowPiece(s,profile,r,true,true):
+        item(high===98?'starOrb':'transcendentElixir'));
     }
-    const id=x<.30?'statSeed'+Math.floor(r()*6):x<.50?'royalMeat':x<.70?'fragmentTuning3':'fragmentTuning4';
-    const total=x<.30?3:1,held=s.bag[id]??0,n=Math.max(0,Math.min(9999-held,total));
-    if(n)s.bag[id]=held+n;
-    if(n<total)Fragments.state(s).pending.push({kind:'item',id,count:total-n});
-    b.reward.push(ITEMS[id].name+' ×'+total+(n<total?'（うち'+(total-n)+'個は受取待ち）':''));
+    return rewards;
+  }
+  function deliverShadow(s,reward){
+    if(reward.kind!=='item'){
+      const receipt=Fragments.deliver(s,reward);
+      return receipt.replace(/（受取待ち）$|$/,note=>' ×1'+note);
+    }
+    if(reward.id==='starOrb')return StarOrb.give(s);
+    const {id,count}=reward;
+    const paid=Math.min(count,9999-(s.bag[id]||0));
+    if(paid)Fragments.deliver(s,{kind:'item',id,count:paid});
+    if(paid<count)Fragments.state(s).pending.push({kind:'item',id,count:count-paid});
+    return ITEMS[id].name+' ×'+count+(paid<count?'（うち'+(count-paid)+'個は受取待ち）':'');
+  }
+  function loot(s,b,r,run,chart){
+    const route=FragmentDungeon.forRecord(chart,s);
+    const power=run?.dungeonId===chart.id && run.fragmentPower===route.power ?
+      run.fragmentPower : route.power;
+    const profile={...route.definition,fragmentPoints:power};
+    // Keep the recipe stream at its R46-22 position, even when an egg or
+    // extra slot needs more rolls. Never advance battle or expedition RNG.
+    const x=r();
+    const salt=x<.30 || (x>=.70 && x<.85) ? r() : 0;
+    const random=FragmentPoints.random(FragmentPoints.hash(['shadow-loot',x,salt,b.rng,chart.seed]));
+    const prizes=shadowLoot(s,profile,Math.floor(x*100),random);
+    if(prizes.length===2 && prizes[0].kind==='item' && prizes[0].id===prizes[1].id){
+      prizes[0].count+=prizes.pop().count;
+    }
+    for(const reward of prizes)b.reward.push(deliverShadow(s,reward));
   }
   function victory(s,b,wave,r=stream(),run=null){
     if(b.outcome!=='win'||b.recipeSettled||b.kind==='training'||b.kind==='boss'&&!b.shadowChart)return '';
     const hidden=!!b.shadowChart;
-    if(hidden&&!validShadow(s,b))return '';
+    if(hidden&&(!validShadow(s,b)||b.enemies[0].hp!==0||b.enemies[0].fled))return '';
     b.recipeSettled=true;
     const rounds=wave>1&&Array.isArray(b.recipeRounds)?b.recipeRounds.slice(0,wave-1):[];
     rounds.push([...new Set(b.enemies.filter(e=>e.hp===0&&!e.fled).map(e=>e.species))]);
@@ -258,13 +297,13 @@ window.RecipeDiscovery=(()=>{
     if(wave&&wave<3){b.recipeRounds=rounds;return '';}
     delete b.recipeRounds;
     if(hidden&&rounds[0].length){
-      loot(s,b,r);
+      const chart=Fragments.find(s,b.shadowChart),grade=chart.rank;
       // Guaranteed prizes use the existing overflow queue and no extra draw.
-      const grade=Fragments.find(s,b.shadowChart).rank;
       if(upperShadow(grade)){
         b.reward.push(Fragments.deliver(s,{kind:'item',id:'recipeSecret',count:1}));
         if(grade===9)b.reward.push(Fragments.deliver(s,{kind:'item',id:'mirror',count:1}));
       }
+      loot(s,b,r,run,chart);
       if(run?.bookVoyage===1){
         const prize=BookVoyage.drop(s,run,b,{source:'shadow',grade});
         if(prize)b.reward.push(prize.text);
