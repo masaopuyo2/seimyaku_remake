@@ -3,6 +3,8 @@
 window.R47Foley=(()=>{
   'use strict';
   const bank=window.R47Samples, cache=new WeakMap();
+  // Boost only R47 effect voices. The raw wind sample also loops on the music bus.
+  const seGain=1.25;
   const enabled=()=>!!bank&&window.GameSound?.settings?.effectsMode==='remaster';
   function sample(c,key){
     let pool=cache.get(c);
@@ -93,7 +95,7 @@ window.R47Foley=(()=>{
   function material(c,name){
     if(!enabled()||!Object.hasOwn(materials,name))return null;
     const [key,rate=1,level=1,offset=0]=materials[name];
-    return {buffer:sample(c,key),rate,level,offset};
+    return {buffer:sample(c,key),rate,level,offset,seGain};
   }
   const active=new Set();
   function hush(){for(const stop of active)stop();}
@@ -133,8 +135,8 @@ window.R47Foley=(()=>{
         const t=start+delay,length=Math.min(limit,(s.buffer.duration-offset)/pitch);
         if(length<=0)continue;
         s.playbackRate.value=pitch;
-        g.gain.setValueAtTime(vol,t);
-        g.gain.setValueAtTime(vol,t+length-Math.min(.085,length*.24));
+        g.gain.setValueAtTime(vol*seGain,t);
+        g.gain.setValueAtTime(vol*seGain,t+length-Math.min(.085,length*.24));
         g.gain.linearRampToValueAtTime(0,t+length);
         s.connect(g);g.connect(output);nodes.push([s,g,t]);
         remaining++;

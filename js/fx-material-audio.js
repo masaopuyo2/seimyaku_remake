@@ -206,7 +206,7 @@
         const take=window.R47Foley?.material(context,name);
         const clip=take?.buffer??sample(context,name);
         const seek=take?.offset??0;
-        if(take){pitch*=take.rate;gain*=take.level;}
+        if(take){pitch*=take.rate;gain*=take.level*take.seGain;}
         const span = Math.min(stopBefore-at,(clip.duration-seek)/pitch);
         if (span<.009) return;
         const source=context.createBufferSource(), level=context.createGain();

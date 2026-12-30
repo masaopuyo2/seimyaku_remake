@@ -563,8 +563,10 @@ window.TownFacilities = (() => {
     // One visit keeps its search and selection, but never retains live member
     // references across a save. The town transaction replaces the roster.
     function memberPanels(){
-      // A direct equipment visit has no roster editor or party permissions.
-      const directGear=kind==='equipment';
+      // The menu can outfit reserves in town. A shortcut from a party
+      // profile is restricted to the deployed member that opened it.
+      const gearMenu=kind==='equipment';
+      const directGear=gearMenu&&ui.direct;
       const state=ui.uid==null?{}:{uid:ui.uid,reveal:true};
       const panel=style=>element('section',null,'ep-plate '+style);
       const view=style=>element('div',null,'ep-view '+style);
@@ -583,14 +585,14 @@ window.TownFacilities = (() => {
       const step=(id,label,run,primary=false)=>({id,label,run,primary,stay:true});
       const goBack=cancel=>step('townBack','戻る',()=>{if(!busy)cancel()});
       const canEdit=()=>!readOnly&&story.flags?.audienceComplete===true&&
-        (directGear?Companions.activeParty(story).some(m=>m.uid===memberUid):Companions.canArrangeParty(story));
+        (gearMenu?(!directGear||Companions.activeParty(story).some(m=>m.uid===memberUid)):Companions.canArrangeParty(story));
       async function edit(body,apply,done){
         if(busy||!liveRanchPanel(body)||readOnly)return;
         if(!canEdit()||canCommit?.()===false)return done(blocked,false);
         busy=true;
         let result,ok=false;
         try{
-          const commit=directGear?ui.commitGear:ui.commit;
+          const commit=gearMenu?ui.commitGear:ui.commit;
           ok=await commit(draft=>{
             if(!liveRanchPanel(body)||!canEdit()||!draft.flags?.audienceComplete)return false;
             if(directGear&&!Companions.activeParty(draft).some(m=>m.uid===memberUid))return false;
@@ -941,6 +943,33 @@ window.TownFacilities = (() => {
         focus((target&&body.querySelector(target))||body.querySelector('.ep-tabs [aria-pressed="true"]'));
       }
 
+      function confirmGear(action,quote,verb,done){
+        const m=member(quote.uid);
+        if(!m||!quote.ok)return;
+        const confirm=element('div',null,'rk-check rk-gear-check');
+        for(const change of quote.members){
+          const box=panel('rk-receipt');
+          box.append(element('strong',change.name+' #'+change.uid),
+            element('b',weaponName(change.old)+' → '+weaponName(change.next)));
+          const deltas=Object.entries(statLabels).filter(([k])=>change.before[k]!==change.after[k]);
+          const values=element('div',null,'rk-gear-values');
+          for(const [k,name] of deltas)values.append(label(name+' '+change.before[k]+' → '+change.after[k]));
+          box.append(deltas.length?values:label('能力値は変わりません。'));
+          const loss=element('div',null,'rk-gear-loss');
+          for(const [k,key] of [['hp','newHp'],['mp','newMp']])if(change[k]>change[key])
+            loss.append(label('現在'+k.toUpperCase()+' '+change[k]+' → '+change[key],'rk-note'));
+          if(loss.childElementCount)box.append(loss);
+          for(const [weapon,note] of [[change.old,'外れる効果'],[change.next,'付く効果']]){
+            const effect=BattleData.WEAPONS[weapon]?.effect;
+            if(effect)box.append(label(note+'　'+effect));
+          }
+          confirm.append(box);
+        }
+        if(m.weapon)confirm.append(label(weaponName(m.weapon)+'は未装備に戻ります。'));
+        review(action,'装備の確認',confirm,verb,()=>
+          edit(confirm,draft=>TownEconomy.applyGear(draft,quote),done));
+      }
+
       // The journal and the keeper use the same compact equipment picker.
       function equipment(uid,leave){
         const body=view('rk-gear');
@@ -1017,27 +1046,10 @@ window.TownFacilities = (() => {
             const from=row.equipped||row.stock?null:row.owners[donor].uid;
             const quote=TownEconomy.gearPlan(story,uid,row.equipped?null:row.id,from);
             if(!quote.ok){info.replaceChildren(label(quote.message));return}
-            const confirm=element('div',null,'rk-check rk-gear-check');
-            for(const change of quote.members){
-              const box=panel('rk-receipt');
-              box.append(element('strong',change.name+' #'+change.uid),
-                element('b',weaponName(change.old)+' → '+weaponName(change.next)));
-              const deltas=Object.entries(statLabels).filter(([k])=>change.before[k]!==change.after[k]);
-              box.append(label(deltas.map(([k,name])=>name+' '+change.before[k]+' → '+change.after[k]).join('　')||'能力値は変わりません。'));
-              for(const [k,key] of [['hp','newHp'],['mp','newMp']])if(change[k]>change[key])
-                box.append(label('現在'+k.toUpperCase()+' '+change[k]+' → '+change[key],'rk-note'));
-              for(const [weapon,note] of [[change.old,'外れる効果'],[change.next,'付く効果']]){
-                const effect=BattleData.WEAPONS[weapon]?.effect;
-                if(effect)box.append(label(note+'　'+effect));
-              }
-              confirm.append(box);
-            }
-            if(m.weapon)confirm.append(label(weaponName(m.weapon)+'は未装備に戻ります。'));
-            review(action,'装備の確認',confirm,action.textContent,()=>
-              edit(confirm,draft=>TownEconomy.applyGear(draft,quote),(msg,ok)=>{
-                if(ok)leave();
-                else{render();info.prepend(label(msg,'rk-note'))}
-              }));
+            confirmGear(action,quote,action.textContent,(msg,ok)=>{
+              if(ok)leave();
+              else{render();info.prepend(label(msg,'rk-note'))}
+            });
           };
         }
         function openList(){
@@ -1050,6 +1062,8 @@ window.TownFacilities = (() => {
         openList();
       }
       if(directGear)return equipment(memberUid,back);
+      if(gearMenu)return WhistleEquipment.open(story,{show,back,image,readOnly,confirmGear,
+        live:body=>!busy&&liveRanchPanel(body)});
       home();
     }
 
@@ -1075,7 +1089,7 @@ window.TownFacilities = (() => {
       body.querySelector(focusSelector || '#townRest:not(:disabled)')?.focus({preventScroll:true});
     }
 
-    if(kind==='ranch'||(kind==='equipment'&&ui.direct&&memberUid&&back&&!readOnly&&story.flags?.audienceComplete))memberPanels();
+    if(kind==='ranch'||(kind==='equipment'&&(!ui.direct||(memberUid&&back&&!readOnly&&story.flags?.audienceComplete))))memberPanels();
     else if(kind==='inn')inn();
     else if(kind==='equipment')ui.direct&&memberUid?gearDetail():gearRoster();
     else store();

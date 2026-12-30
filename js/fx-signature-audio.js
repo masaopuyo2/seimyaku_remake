@@ -124,6 +124,7 @@
       if(until-at<.005)return;
       const s=ctx.createBufferSource(),g=ctx.createGain();
       s.buffer=clip.buffer;s.playbackRate.value=rate;
+      level*=clip.seGain;
       g.gain.setValueAtTime(level,at);g.gain.setValueAtTime(level,until-Math.min(.05,(until-at)*.4));
       g.gain.linearRampToValueAtTime(0,until);s.connect(g);g.connect(bus);
       branches.push(g);sources.push(s);s.start(at,clip.offset);s.stop(until);

@@ -281,3 +281,30 @@
   #modal .rk-details .ep-profile-moves .ep-move p{-webkit-line-clamp:1}
   #modal .rk-details .ep-profile-moves .ep-move{min-height:50px;padding:4px 6px}
 }
+
+/* Keep each stat and both values together, including four-digit HP.
+   Pin the two decisions below the quote even at increased text sizes. */
+#modal .rk-review[open]:has(.rk-gear-check){
+  display:flex;flex-direction:column;max-height:calc(100dvh - 16px);
+  width:min(385px,100vw - 18px);gap:7px;overflow:hidden;
+}
+#modal .rk-review:has(.rk-gear-check)>:is(.rk-line,.ep-hint-nav){flex:none}
+#modal .rk-review .rk-gear-check{min-height:0;align-content:start}
+#modal .rk-gear-check :is(.rk-gear-values,.rk-gear-loss){display:flex;flex-wrap:wrap;gap:3px 12px}
+#modal .rk-gear-check .rk-gear-values span{white-space:nowrap}
+#modal .rk-gear-check .rk-gear-loss span{color:#ffc09d;font-weight:600}
+@media(max-height:690px),(max-width:365px){
+  #modal .rk-review[open]:has(.rk-gear-check){padding:6px 8px 9px;gap:5px}
+  #modal .rk-review .rk-gear-check{font-size:12px;line-height:1.35;gap:4px}
+  #modal .rk-review .rk-gear-check .rk-receipt{gap:3px;font-size:12px;line-height:1.38;padding:6px}
+  #modal .rk-gear-check .rk-receipt :is(strong,b){font-size:13px}
+}
+@media(min-width:550px) and (max-height:520px){
+  #modal .rk-review[open]:has(.rk-gear-check .rk-receipt:nth-child(2)){width:min(795px,100vw - 18px)}
+  #modal .rk-review .rk-gear-check:has(.rk-receipt:nth-child(2)){
+    grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;
+  }
+  #modal .rk-gear-check>span{grid-column:1/-1}
+  #modal .rk-gear-check .rk-receipt{align-content:start}
+  #modal .rk-gear-check :is(.rk-gear-values,.rk-gear-loss){gap:2px 8px}
+}

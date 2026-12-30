@@ -24,13 +24,74 @@ window.WhistleRoster=(()=>{
   const focus=b=>b?.focus({preventScroll:true});
   const orderNames={acquired:'入手順',new:'新しい順',favorite:'♥ 優先',name:'名前順',rank:'ランク順',lv:'Lv順',plus:'＋値順',size:'サイズ順'};
   const attrs={hp:'HP',mp:'MP',atk:'攻撃力',def:'守備力',spd:'素早さ',wis:'賢さ'};
-  function select(title,rows,value,change){
-    const field=el('select','ep-select');
-    field.dataset.r42='1';field.setAttribute('aria-label',title);
-    for(const [key,label] of rows)field.add(new Option(label,key));
-    field.value=value??'';
-    field.onchange=()=>change(field.value);
-    return field;
+  // Native selects cover the whole phone. Keep the current sheet underneath
+  // a compact choice grid. Long sets (families) get their own page controls.
+  function chooser(title,entries,selected,change){
+    const trigger=action('','ep-select',open);
+    trigger.setAttribute('aria-haspopup','dialog');
+    function assign(value){
+      const row=entries.find(([k])=>k===value)||entries[0];
+      trigger.value=row[0];trigger.textContent=row[1];
+      trigger.setAttribute('aria-label',title+'　'+row[1]);
+    }
+    trigger.setChoice=assign;
+    assign(selected);
+    function open(){
+      const pop=el('dialog','ep-hint ep-chooser');
+      pop.setAttribute('aria-label',title);
+      const head=el('div','ep-choice-head'),grid=el('div','ep-options'),nav=el('div','ep-choice-pages');
+      const cancel=action('×','',()=>close());
+      cancel.setAttribute('aria-label','閉じる');
+      head.append(el('h3','',title),cancel);
+      grid.setAttribute('role','group');grid.setAttribute('aria-label',title);
+      const wide=innerHeight<495&&innerWidth>=540;
+      const columns=entries.length>16?4:wide&&entries.length>4?4:entries.length>10?3:2;
+      const limit=columns*(wide?4:innerHeight<500?5:6);
+      const pages=Math.ceil(entries.length/limit);
+      const previous=action('‹ 前へ','',()=>turn(-1)),next=action('次へ ›','',()=>turn(1));
+      const count=el('span','');
+      nav.append(previous,count,next);nav.hidden=pages===1;
+      grid.style.setProperty('--columns',columns);
+      const index=entries.findIndex(([k])=>k===trigger.value);
+      let page=Math.max(0,Math.floor(index/limit));
+      function render(){
+        previous.disabled=page===0;next.disabled=page===pages-1;
+        count.textContent=(page+1)+' / '+pages;
+        grid.replaceChildren();
+        for(const [key,text] of entries.slice(page*limit,(page+1)*limit)){
+          const choice=action(text,'ep-option',()=>{
+            if(!pop.open)return;
+            close();
+            if(trigger.value===key)return;
+            assign(key);change(key);
+          });
+          choice.dataset.value=key;
+          choice.setAttribute('aria-pressed',String(trigger.value===key));
+          choice.autofocus=key===trigger.value;
+          grid.append(choice);
+        }
+      }
+      function turn(delta){
+        if(page+delta<0||page+delta>=pages)return;
+        page+=delta;render();
+        focus(grid.querySelector('[aria-pressed=true]')||grid.firstElementChild);
+      }
+      function move(delta){
+        const start=page*limit;
+        const from=Array.from(grid.children).indexOf(document.activeElement);
+        const dest=Math.min(entries.length-1,Math.max(0,from<0?start:start+from+delta));
+        if(Math.floor(dest/limit)!==page){page=Math.floor(dest/limit);render()}
+        focus(grid.children[dest%limit]);
+      }
+      pop.addEventListener('keydown',e=>{
+        if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+          e.preventDefault();move(e.key==='ArrowUp'?-columns:columns);
+        }
+      });
+      pop.append(head,grid,nav);render();
+      const close=workshopDialog(trigger,pop,move);
+    }
+    return trigger;
   }
   function findRows(story,q,sort,species){
     const rows=story.roster.filter(m=>(!species||m.species===species)&&
@@ -57,11 +118,11 @@ window.WhistleRoster=(()=>{
     return box;
   }
   function board(s,state,cfg){
-    const {parents,show,redraw}=cfg;
+    const {parents,show,redraw,equipment}=cfg;
     const defaults={party:parents?'':'reserve'};
     const q=state.filters??={...defaults};
     const orders={...orderNames};
-    if(parents){
+    if(parents||equipment){
       orders.acquired='登録順';
       for(const [key,label] of Object.entries(attrs))orders[key]=label+'順';
     }
@@ -101,7 +162,7 @@ window.WhistleRoster=(()=>{
     function filters(){
       const edit={...q};
       let species=state.species;
-      const view=el('div','ep-view ep-find'+(parents?'':' rk-filter'));
+      const view=el('div','ep-view ep-find'+(parents?'':' rk-filter')+(equipment?' eq-filter':''));
       const count=el('strong','ep-amount');
       count.setAttribute('aria-live','polite');
       const update=()=>{count.textContent='該当 '+findRows(s,edit,'acquired',species).length+'体'};
@@ -117,8 +178,8 @@ window.WhistleRoster=(()=>{
         species=undefined;b.remove();update();
       }));
       function field(k,title,opts,all='すべて'){
-        const label=el('label','',title);
-        const item=select(title,[['',all],...opts],edit[k],val=>{edit[k]=val;update()});
+        const label=el('div','ep-field',title);
+        const item=chooser(title,[['',all],...opts],edit[k],val=>{edit[k]=val;update()});
         item.dataset.filter=k;label.append(item);form.append(label);
       }
       const x=Observation.entries(s).some(row=>SIZES[SPECIES[row.id].size]==='X');
@@ -130,16 +191,18 @@ window.WhistleRoster=(()=>{
       field('weapon','武器',[['on','装備あり'],['off','装備なし']]);
       field('heart','お気に入り',[['yes','♥ あり'],['no','なし']]);
       field('protected','配合保護',[['yes','保護中'],['no','未保護']]);
-      if(parents){
+      if(parents||equipment){
         const label=el('label','','最低Lv');
         const lv=textInput('最低Lv',edit.level,true,accept);lv.placeholder='指定なし';
         lv.oninput=()=>{const v=Individual.text(lv.value);edit.level=/^\d+$/.test(v)?v:'';update()};
         label.append(lv);form.append(label);
-        const ready=action('配合できる親','ep-ready',()=>{
-          edit.level=lv.value='10';edit.protected='no';
-          form.querySelector('[data-filter=protected]').value='no';update();
-        });
-        form.append(ready);
+        if(parents){
+          const ready=action('配合できる親','ep-ready',()=>{
+            edit.level=lv.value='10';edit.protected='no';
+            form.querySelector('[data-filter=protected]').setChoice('no');update();
+          });
+          form.append(ready);
+        }
       }
       view.append(form,count);update();
       const cancel=()=>again('.ep-filter');
@@ -153,8 +216,10 @@ window.WhistleRoster=(()=>{
       state.badge=state.badge==='rank'?'size':'rank';paint();
     });
     badge.setAttribute('aria-label','ランクとサイズの表示切替');
-    const order=select('並べ替え',Object.entries(orders),state.order,v=>{
-      state.order=v;state.page=0;again('.ep-select');
+    const order=chooser('並べ替え',Object.entries(orders),state.order,v=>{
+      state.order=v;state.page=0;
+      if(!parents){state.uid=null;state.nearest=0}
+      again('.ep-order');
     });
     order.classList.add('ep-order');tools.append(filter,badge,order);
     const turn=n=>{
@@ -162,6 +227,7 @@ window.WhistleRoster=(()=>{
       if(p===state.page)return;
       const button=document.activeElement;
       state.page=p;paint();
+      cfg.onPage?.();
       if(!button?.isConnected||button.disabled)focus(jump);
     };
     function jumpTo(){
@@ -197,8 +263,10 @@ window.WhistleRoster=(()=>{
       jump.textContent=!parents&&total===1?count:(state.page+1)+' / '+total+'　'+count;
       jump.setAttribute('aria-label',jump.textContent+(total>1?'　ページを指定':''));
       jump.disabled=total===1;
+      const visible=rows.slice(state.page*size,(state.page+1)*size);
+      if(equipment&&!visible.some(m=>m.uid===state.uid))state.uid=visible[0]?.uid??null;
       faces.replaceChildren();
-      for(const m of rows.slice(state.page*size,(state.page+1)*size)){
+      for(const m of visible){
         const b=action('','ep-card',()=>cfg.onPick(m)),def=SPECIES[m.species];
         b.dataset.member=m.uid;
         const side=parents?.indexOf(m.uid)??-1,chosen=parents?side>=0:state.uid===m.uid;

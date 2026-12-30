@@ -74,8 +74,6 @@
 #modal .ep-tools,#modal .ep-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #modal .ep-nav{grid-template-columns:1fr 1fr 2.9fr 1fr 1fr}
 #modal .ep-board :is(button,select){font-size:13px;text-align:center;padding:0 1px;white-space:nowrap}
-#modal .ep-order{font-size:13px;cursor:pointer;appearance:none;text-align-last:center}
-#modal .ep-order option,#modal .ep-select option{background:var(--ep-surface);color:var(--paper)}
 #modal .ep-nav button{color:var(--gold);font:500 20px/1 var(--sans)}
 #modal .ep-nav .ep-count{color:var(--paper);font:500 clamp(11px,3.25vw,13px)/1.2 var(--sans);opacity:1}
 #modal .ep-faces{
@@ -623,4 +621,53 @@
   #modal .ep-party .ep-board-select b[data-limit]{font-size:13px}
   #modal .ep-party .ep-board-select b[data-limit]:after{font-size:10px}
   #modal .ep-party .ep-board-list .ep-board-select{font-size:13px}
+}
+
+/* Sorting and filters use the same in-game controls in each roster. */
+#modal .ep-tools button.ep-order,#modal .ep-field button.ep-select{
+  display:flex;justify-content:space-between;align-items:center;
+  width:100%;padding:0 8px;line-height:1.2;gap:3px;
+}
+#modal .ep-tools button.ep-order::after,#modal .ep-field button.ep-select::after{
+  content:'';width:6px;height:6px;border:solid var(--gold);border-width:0 2px 2px 0;
+  transform:translate(-2px,-1px) rotate(45deg);flex:none;
+}
+#modal .ep-field{font-size:13px;color:var(--muted)}
+#modal .ep-view.ep-find .ep-field button{font-size:14px}
+#modal .ep-hint.ep-chooser[open]{
+  display:grid;gap:9px;width:min(380px,100vw - 24px);padding:8px 12px 13px;
+  max-height:calc(100dvh - 16px);overscroll-behavior:contain;overflow:auto;
+}
+#modal .ep-chooser .ep-choice-head{display:flex;justify-content:space-between;align-items:center;padding-left:3px}
+#modal .ep-chooser .ep-choice-head h3{margin:0}
+#modal .ep-chooser .ep-choice-head button{
+  font-size:22px;line-height:1;width:38px;height:36px;margin:0;border:0;
+  background:none;color:var(--muted);
+}
+#modal .ep-options{display:grid;gap:6px;grid-template-columns:repeat(var(--columns),minmax(0,1fr))}
+#modal .ep-chooser .ep-option{
+  padding:0 3px;margin:0;font-size:14px;height:clamp(40px,6.7dvh,53px);
+  background:#1a3238;color:var(--paper);white-space:nowrap;
+}
+#modal .ep-chooser .ep-option[aria-pressed=true]{
+  background:var(--ep-selected);color:#ffe1a0;border-color:var(--gold);
+  box-shadow:inset 0 -2px var(--gold);
+}
+#modal .ep-chooser .ep-option[aria-pressed=true]::before{content:'✓';padding-right:.35em}
+#modal .ep-choice-pages:not([hidden]){display:flex;align-items:center;gap:8px;justify-content:space-between}
+#modal .ep-choice-pages button{flex:1;min-height:37px;margin:0}
+#modal .ep-choice-pages span{flex:1;text-align:center}
+@media(max-width:365px),(max-height:510px){
+  #modal .ep-chooser .ep-option{font-size:13px}
+  #modal .ep-chooser .ep-option[aria-pressed=true]::before{padding-right:2px}
+  #modal .ep-tools button.ep-order{padding-inline:5px}
+  #modal .ep-hint.ep-chooser[open]{padding:6px 9px 10px;gap:6px}
+  #modal .ep-options{gap:4px}
+}
+@media(min-width:540px) and (max-height:495px){
+  #modal .ep-hint.ep-chooser[open]{width:min(550px,100vw - 24px)}
+  #modal .ep-chooser .ep-option{height:39px}
+  #modal[open]:has(#dialogBody>.ep-find){width:min(730px,100vw - 10px)}
+  #modal .ep-view.ep-find .ep-fields{grid-template-columns:repeat(5,minmax(0,1fr))}
+  #modal .ep-view.ep-find .ep-field button{font-size:12px}
 }
