@@ -643,7 +643,7 @@ window.TownFacilities = (() => {
           row.append(head,element('p',trait.description));
           list.append(row);
         }
-        traits.append(element('summary','特性 '+member.traits.length+'件'),list);
+        traits.append(element('summary','特性 '+member.traits.length+'件　'+member.actionName),list);
         overview.append(traits);
       }else overview.append(element('p','特性なし','town-muted'));
       return overview;

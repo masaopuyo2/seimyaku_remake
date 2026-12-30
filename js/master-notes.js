@@ -53,7 +53,7 @@ window.MasterNotes=(()=>{
   const [x,y,c]=(recipeMap.get(id)??SpecialBreedingRecipes.archive(id)),mate=M[x===a?y:x];
   let text='「'+M[a].name+'」の相方は、'+ELEMENTS[mate.element].name+'属性の'+mate.family+'、'+SIZES[mate.size]+'サイズ。';
   if(v===7){
-   const innate=M[a].traits.map(id=>TRAITS[id]).find(t=>t?.desc);
+   const innate=Companions.traitsOf({species:a}).map(id=>TRAITS[id]).find(t=>t?.desc);
    if(innate)text+=' 片親の特性「'+innate.name+'」　'+innate.desc;
   }
   return (SpecialBreedingRecipes.archive(id)?'【旧記録・現在は配合不可】':'')+text+(row.done?'　'+M[x].name+' × '+M[y].name+' → '+M[c].name:'');

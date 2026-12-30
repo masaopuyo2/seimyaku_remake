@@ -212,8 +212,10 @@
     }
     const def = SPECIES[plan.species];
     plan.losses=StarOrb.losses(parents);
-    const mirrorTraits = plan.orb ? [] : [...new Set([...traitsOf({...first,awakened:null}), ...traitsOf({...second,awakened:null})])].filter(id =>
-      Object.hasOwn(TRAITS, id) && !TRAITS[id].owner && !TRAITS[id].size && !TRAITS[id].fixed && !def.traits.includes(id) &&
+    const donor=m=>traitsOf({...m,awakened:null}).filter(t=>speciesSlots(m.species)!==xSize||!actionTraits.has(t));
+    const native=traitsOf({species:plan.species});
+    const mirrorTraits = plan.orb ? [] : [...new Set([...donor(first),...donor(second)])].filter(id =>
+      Object.hasOwn(TRAITS, id) && !TRAITS[id].owner && !TRAITS[id].size && !TRAITS[id].fixed && !native.includes(id) &&
       (def.size !== xSize || !actionTraits.has(id)));
     const party = window.Companions.activeParty(story);
     const slots = party.reduce((sum, mon) => sum + (mon.uid === uidA || mon.uid === uidB ? 0 : speciesSlots(mon.species)), 0);

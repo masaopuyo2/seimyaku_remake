@@ -55,6 +55,9 @@ window.RecipeDiscovery=(()=>{
   // Protect every new campaign write, including manual saves and JSON exports.
   function saveFormat(save){
     if(!save?.story)return 1;
+    // R46-23 cannot resume a new ruleset or validate new orb pairings involving 825.
+    if(save.battle?.starRules===24 || save.story.roster?.some(m=>m.awakened &&
+        (m.species===825||m.awakened.donor===825)))return 27;
     // R46-21 already uses 25 and cannot load the expanded star boss pool.
     if(save.story.fragments?.routes?.some(Fragments.hasAddedStarBoss))return 26;
     // The old client cannot validate L skill capacity, traits or seeded enemy formations.

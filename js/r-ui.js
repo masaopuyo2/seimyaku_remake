@@ -61,7 +61,7 @@ window.RUI=(()=>{
   }
  }
  const name=m=>m.nickname||M[m.species].name;
- const actions=m=>Companions.traitsOf(m).filter(x=>/^ai(12|13|2|23|3|34|4)$/.test(x)).map(id=>BattleData.TRAITS[id].name).join('／')||'1回行動';
+ const actions=m=>Companions.allyActions(m.species,Companions.traitsOf(m)).name;
  const face=m=>{const img=MonsterArt.image(m.species,m.uid);img.alt='';img.draggable=false;return img};
  function stats(m){
   const a=Companions.battleStats(m),row=el('div',null,'r-stats');

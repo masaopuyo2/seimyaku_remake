@@ -284,6 +284,7 @@ window.ObservationBook = (() => {
       if(record.traits?.length){
         const info=node('section','observation-detail-section');
         const list=node('ul');
+        info.append(node('p','','仲間の行動回数　'+record.actionName));
         for(const trait of record.traits){
           const label=typeof trait==='string'?trait:trait.name;
           if(!label)continue;

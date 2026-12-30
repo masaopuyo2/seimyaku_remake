@@ -185,7 +185,7 @@ window.DungeonEventCombat = (() => {
 
   function combatPower(mon) {
     const stats=Companions.battleStats(mon);
-    const traits=Companions.traitsOf(mon);
+    const traits=Companions.traitsOf(mon,true);
     const statsPower=Object.entries(statWeights).reduce((total,[stat,weight])=>total+stats[stat]*weight,0);
     const traitsPower=traits.reduce((total,trait)=>total+(traitWeights[trait]??(/^(ai|r6_)/.test(trait)?0:.045)),0);
     return statsPower*(1+traitsPower)*(1+(typicalActions(traits)-1)*.55)*
@@ -223,7 +223,7 @@ window.DungeonEventCombat = (() => {
     return rows.map((row,i)=>{
       const mon=Companions.enemyMonster(row.id,levels[i]);
       const stats=Companions.battleStats(mon,scale);
-      const actions=typicalActions(Companions.traitsOf(mon));
+      const actions=typicalActions(Companions.traitsOf(mon,true));
       const limit=offense*(actions>=2.5?.82:actions>1?.90:1);
       return {species:row.id,lv:levels[i],scale,statMultipliers:{
         atk:Math.min(1,limit/stats.atk),wis:Math.min(1,limit/stats.wis),

@@ -220,7 +220,7 @@
 
     const traits=section('特性'), traitList=tag('ul','jr-notes');
     for(const t of member.traits){const row=noteRow(t.name,t.description,t.kind);if(t.kind==='継承')row.classList.add('orb-frame');traitList.append(row)}
-    traits.append(traitList);
+    traits.append(facts([['行動回数',member.actionName]]),traitList);
     if(!member.traits.some(t=>t.kind==='固有特性'))traits.append(facts([['固有特性','なし']]));
     node.append(skillSchools(member,{showAll:confirm}),traits);
 

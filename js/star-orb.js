@@ -15,21 +15,24 @@ window.StarOrb=(()=>{
   const policy=Object.freeze(Object.fromEntries(Object.keys(T).map(id=>[id,Object.freeze({
     group:pairs.find(p=>p.includes(id))?.[0]||id,reason:blocked[id]||(checked.has(id)?'':'効果の引き継ぎに未対応です')
   })])));
-  function reason(kept,giver,id){
+  function reason(kept,giver,id){return check(kept,giver,id,false)}
+  function check(kept,giver,id,legacy){
+    const nativeOf=mon=>Companions.traitsOf({species:mon.species},legacy);
     if(typeof id!=='string'||!Object.hasOwn(policy,id))return '登録されていない特性です';
-    if(!S[giver.species]?.traits.includes(id)||!Companions.traitsOf({...giver,awakened:null}).includes(id))return '後から加えた特性は渡せません';
+    if(!S[giver.species]||!nativeOf(giver).includes(id)||!Companions.traitsOf({...giver,awakened:null},legacy).includes(id))return '後から加えた特性は渡せません';
     if(S[giver.species].finalBook&&(T[id].owner||id==='ai4'))return 'この特性は本人だけのものです';
     if(policy[id].reason)return policy[id].reason;
     if(S[kept.species].size===4&&excludedX.has(id))return id==='star825'?'Xサイズの行動順には適用されません':'ほかの味方がいないXサイズでは発動できません';
-    const native=S[kept.species].traits;
-    if(native.includes(id)||kept.awakened?.trait===id||Companions.traitsOf(kept).includes(id))return 'すでに持つ特性です';
+    const native=nativeOf(kept);
+    if(native.includes(id)||kept.awakened?.trait===id||Companions.traitsOf(kept,legacy).includes(id))return 'すでに持つ特性です';
     if(native.some(k=>policy[k].group===policy[id].group))return '同じ効果の特性を持っています';
     return '';
   }
   function valid(mon){
     const a=mon.awakened;
     return !!a&&a.v===1&&Number.isInteger(a.donor)&&!!S[a.donor]&&!mon.swap&&mon.origin==='breed'&&
-      !reason({species:mon.species},{species:a.donor},a.trait);
+      (!reason({species:mon.species},{species:a.donor},a.trait) ||
+        ((a.donor===825||mon.species===825) && !check({species:mon.species},{species:a.donor},a.trait,true)));
   }
   const factors=new Map(),centers=new Map();
   const base=id=>Companions.inheritedStats({uid:1,lv:99,plus:0,species:id});

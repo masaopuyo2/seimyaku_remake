@@ -54,7 +54,7 @@
   const battleSlots = u => formerS(u) ? 1 : speciesSlots(u.species);
   const fitBattle = team => fitFormation(team,battleSlots);
   function battleTraits(mon,unit){
-    const result=traitsOf(mon);
+    const result=traitsOf(mon,unit?.starRules!==24);
     if(mon.species===857 && formerS(unit))result[2]='small';
     return result;
   }
@@ -163,9 +163,34 @@
     return perks;
   }
 
-  function traitsOf(mon) {
+  // Ally-only defaults. An AI trait stays in its original slot, so a mirror
+  // replacing that slot wins. An extra default never becomes a donor trait.
+  const actionDefaults={
+    802:'ai12',823:'ai12',825:'ai12',828:'ai12',830:'ai12',839:'ai2',840:'ai12',1229:'ai12',
+    854:'ai2',855:'ai23',856:'ai2',857:'ai3',1104:'ai2',1106:'ai2',1107:'ai23',1109:'ai23',
+    1110:'ai23',1111:'ai3',1112:'ai23',1113:'ai2',
+    782:'ai23',800:'ai23',827:'ai23',832:'ai3',833:'ai23',844:'ai3',1231:'ai23',
+    1091:'ai34',1094:'ai3',1095:'ai3',1096:'ai3'
+  };
+  const ranges={ai4:[4,4],ai34:[3,4],ai3:[3,3],ai23:[2,3],ai2:[2,2],ai13:[1,3],ai12:[1,2]};
+  const actionKeys=Object.keys(ranges);
+  const aiSlot=id=>species[id].traits.findIndex(t=>Object.hasOwn(ranges,t));
+  function allyActions(id,ids=traitsOf({species:id})){
+    const extra=aiSlot(id)<0 && actionDefaults[id];
+    const key=species[id].size===4 ? actionDefaults[id]||species[id].traits[aiSlot(id)] :
+      actionKeys.slice(2).find(k=>extra===k||ids.includes(k));
+    const [min,max]=ranges[key]||[1,1];
+    return {key,min,max,name:traits[key]?.name||'1回行動'};
+  }
+  function traitsOf(mon,legacy=false) {
     const result = [...species[mon.species].traits];
     const swap = mon.swap;
+    if(!legacy && mon.uid!==0){
+      const id=mon.species;
+      if(actionDefaults[id] && aiSlot(id)>=0)result[aiSlot(id)]=actionDefaults[id];
+      if(id===825 && ![swap?.slot===1 && swap.trait,mon.awakened?.trait].some(t=>t==='feral'||t==='r6_rage'))
+        result[0]='feral';
+    }
     if (swap && [0, 1].includes(swap.slot) && Object.hasOwn(traits, swap.trait) &&
         !traits[swap.trait].size && !traits[swap.trait].owner && !traits[swap.trait].fixed) {
       result[swap.slot] = swap.trait;
@@ -219,7 +244,26 @@
   }
   // A resumed battle uses the rules it started with, even after the roster is upgraded.
   const xBattleTier=unit=>unit.xRanked===true ? xTier(unit.species,unit.xAwakened===true) : 0;
+  const allyText={
+    star801:'HP半分以下のほかの味方のHPを回復すると結界を張る。すでに結界中か結界付き回復なら、そのターン防御も付く。',
+    star830:'ターン終了時、HP半分以下で残り割合が最低の味方を最大HPの6%回復（最大90）。同じ対象には重ならない。',
+    star839:'HP回復技で異常を治すと対象のMPを6回復。毎ターン初回は自分のMPも4回復。',
+    r6_star1228:'麻痺した相手への雷ダメージ＋18%。毎ターン初めて麻痺させると、加速中の味方全員の加速を1ターン延長（最大3）。',
+    star857:'影魔法は結界の軽減を半分無視。戦闘中一度、直撃でHPが減って半分以下で耐えると次のターン終了まで結界。',
+    r6_star1104:'結界中は全体直撃を18%軽減。結界中のほかの味方も10%軽減。強化解除技を除き、同じ効果は重ならない。',
+    r6_star1114:'結界か攻撃上昇中の相手への単体攻撃＋16%。毎ターン1回、命中後にその強化を1つ奪う（結界優先）。解除技を除く。',
+    star829:'物理を受けて耐えるとMPを2回復。毎ターン1回、そのターンの次の火属性の物理ダメージ＋15%。',
+    star831:'異常や能力低下を与えたか、ターン終了時に敵に残っていれば、自分のMPを6回復（毎ターン1回）。',
+    r6_star1230:'HPが75%以上の相手に物理ダメージ＋12%。三首の断罪は初撃時の判定が全段に続く。',
+    r6_star1091:'HP回復技の回復量＋30%。ターン終了時、自分の凍結・麻痺・毒・ひるみを順に1種治す。',
+    r6_star1094:'戦闘開始時に2ターン結界。結界中は物理直撃を30%軽減（結界解除技を除く）。',
+    r6_star1095:'生存中、敵の攻撃上昇・結界・加速・異常予防・防御の付与と延長を無効化。毎ターン最初の1つを奪う（味方全体で1回）。',
+    r6_star1096:'守備低下を無効化。ターン終了時、最大HPの5%（最大150）と最大MPの3%（最大15）を回復。',
+    r6_star1099:'毎ターン最初に攻撃が命中した主対象から、相手の最大MPの10%を吸収（最大50）。',
+    r6_star1100:'消費後のMPが半分以上なら光ダメージ＋15%。MP半分未満なら魔法直撃を20%軽減。'
+  };
   function traitText(id,trait,awakened=false) {
+    if(Object.hasOwn(allyText,trait))return allyText[trait];
     const tier=trait==='colossal'?xTier(id,awakened):0;
     if(!tier)return traits[trait]?.desc;
     return (awakened&&xTier(id)<3?'星昇覚醒で★相当のサイズ特性を発揮。':'')+
@@ -442,6 +486,7 @@
       plus: mon.plus, xp: mon.xp, xpRequired: required, xpRemaining: mon.lv < cap ? Math.max(0, required - mon.xp) : 0,
       hp: mon.hp, maxHp: stats.hp, mp: mon.mp, maxMp: stats.mp, stats,
       tactic: {id: mon.tactic, name: tactic.name, description: tactic.desc},
+      actionName:allyActions(mon.species,traitsOf(mon)).name,
       traits: traitsOf(mon).map(id => ({id, name: traits[id].name, description: traitText(mon.species,id,mon.awakened),
         kind: mon.awakened?.trait===id?'継承':traits[id].owner ? '固有特性' : traits[id].size ? 'サイズ特性' : traits[id].fixed ? '固定特性' : '通常特性'})),
       skills, skillCapacity: skillCapacity(def.size), reserveSkills: (mon.reserveSkills || []).map(row=>skillView(row,mon)), moves, sp: mon.sp, weapon: mon.weapon ? { id: mon.weapon, name: weapons[mon.weapon].name,
@@ -671,5 +716,5 @@
     bindPartyLocation, canArrangeParty,
     starters, starterBag: supply, preview, skillView, details, members, inventory,
     emptyParty, restoreParty, observe, grant, newMonster, newRecruit, enemyMonster, inheritedStats, statsOf: battleStats, battleStats,
-    perksOf, traitsOf, xpRequired, levelCap, cumulativeSP, gainXP, spendSP, lose, rescue });
+    perksOf, traitsOf, allyActions, xpRequired, levelCap, cumulativeSP, gainXP, spendSP, lose, rescue });
 })();

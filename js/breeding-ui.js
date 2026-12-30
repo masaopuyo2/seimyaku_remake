@@ -170,9 +170,7 @@ window.BreedingWorkshop = (() => {
       const traits=element('section','br-traits');
       const header=element('h4','br-heading','特性');
       const actions=ids.filter(id=>/^ai(?:12|13|2|23|3|34|4)$/.test(id));
-      if(actions.length){
-        header.append(element('small','br-action-count','行動回数 '+actions.map(id=>TRAITS[id].name).join('／')));
-      }
+      header.append(element('small','br-action-count','行動回数 '+Companions.allyActions(plan.species,ids).name));
       traits.append(header);
       const list=element('dl','br-trait-list');
       for(const id of ids){
@@ -190,7 +188,7 @@ window.BreedingWorkshop = (() => {
       if(!hasOrdinaryRoute(selected) && !showDetails(selected))return null;
       const swap=trait?{slot,trait}:undefined;
       const child={species:plan.species,swap};
-      if(plan.orb && Companions.speciesSlots(plan.species)===4)child.awakened=plan.orb;
+      if(plan.orb)child.awakened=plan.orb;
       return traitPanel(Companions.traitsOf(child));
     }
 
@@ -289,7 +287,7 @@ window.BreedingWorkshop = (() => {
       const name=element('strong','',nameOf(child)+'　親'+bodySide+'の姿を継ぐ');
       StarOrb.mark(name);
       box.append(name,element('p','', '継承　'+TRAITS[plan.orb.trait].name+'　／　'+SPECIES[plan.orb.donor].name),
-        element('small','',TRAITS[plan.orb.trait].desc),
+        element('small','',Companions.traitText(plan.species,plan.orb.trait,plan.orb)),
         element('p','', '星昇の宝珠　'+plan.stock+' → '+(plan.stock-StarOrb.settings.cost)+' 個　／　Lv.1から育て直し'));
       const note=orbSizeNote(child);
       if(note)box.append(element('p','',note));
@@ -501,7 +499,7 @@ window.BreedingWorkshop = (() => {
         mirror.append(element('summary','','継紋の鏡 ×'+story.bag.mirror));
         const fields=element('div','br-mirror');
         const first=element('div','r-panel'),second=element('div','r-panel');
-        const rows=SPECIES[plan.species].traits.slice(0,2).map((id,i)=>[i,details?TRAITS[id].name:'特性枠'+(i+1)]);
+        const rows=Companions.traitsOf({species:plan.species}).slice(0,2).map((id,i)=>[i,details?TRAITS[id].name:'特性枠'+(i+1)]);
         const desc=element('strong','r-note');
         const update=()=>{second.hidden=!trait;desc.textContent=trait?rows[slot][1]+' → '+TRAITS[trait].name:'鏡は使いません'};
         first.append('継承する特性',RUI.choice([['','使わない'],...plan.mirrorTraits.map(id=>[id,parents.map((uid,i)=>Companions.traitsOf(story.roster.find(m=>m.uid===uid)).includes(id)?parentSide(i):'').filter(Boolean).join('・')+'　'+TRAITS[id].name])],trait,id=>{trait=id;update()}));

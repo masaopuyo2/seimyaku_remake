@@ -98,7 +98,8 @@ window.Observation = (() => {
     if(!result.owned)return result;
     return {...result,description:def.desc,
       stats:Object.fromEntries(stats.map((key,index)=>[key,def.base[index]])),
-      traits:def.traits.filter(key=>TRAITS[key]).map(key=>({name:TRAITS[key].name,description:Companions.traitText(id,key)})),
+      actionName:Companions.allyActions(id).name,
+      traits:Companions.traitsOf({species:id}).filter(key=>TRAITS[key]).map(key=>({name:TRAITS[key].name,description:Companions.traitText(id,key)})),
       aptitude:def.specialties.map(index=>statNames[index]),
       resistance:def.resistance?ELEMENTS[def.resistance]?.name:null,
       initialSkills:BattleData.Signatures.startingSchools(id).map(id=>SKILLS[id]?.name).filter(Boolean),
