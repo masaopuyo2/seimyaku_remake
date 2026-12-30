@@ -23,7 +23,7 @@ dialog[open]:has(.dd-page) {
   padding-bottom:6px;
   background:#17282d;
 }
-.dd-tab,.dd-clear,.dd-page-turn,.dd-encounter-filter select {
+.dd-tab,.dd-clear,.dd-page-turn,.dd-encounter-filter .ep-select {
   min-width:0;
   min-height:44px;
   border:1px solid var(--dd-edge);
@@ -102,7 +102,7 @@ dialog[open]:has(.dd-page) {
   color:var(--dd-muted);
   font-size:.82rem;
 }
-.dd-encounter-filter select {
+.dd-encounter-filter .ep-select {
   flex:1;
   width:100%;
   padding:4px 7px;

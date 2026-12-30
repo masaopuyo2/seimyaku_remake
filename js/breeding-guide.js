@@ -300,16 +300,18 @@ window.BreedingGuide = (() => {
       search.placeholder='素材の名前';
       search.setAttribute('aria-label','所持素材の名前で検索');
       search.value=pickerState.query;
-      const rankFilter=element('select','br-select');
-      rankFilter.dataset.r42='1';
-      rankFilter.setAttribute('aria-label','素材のランク');
-      rankFilter.add(new Option('全ランク',''));
       const ranks=new Set(held.map(([id])=>SPECIES[id].rank));
+      const choices=[['','全ランク']];
       for(const [index,name] of RANKS.entries()){
-        if(ranks.has(index))rankFilter.add(new Option(name+'ランク',String(index)));
+        if(ranks.has(index))choices.push([String(index),name+'ランク']);
       }
       if(pickerState.rank && !ranks.has(Number(pickerState.rank)))pickerState.rank='';
-      rankFilter.value=pickerState.rank;
+      const rankFilter=WhistleRoster.chooser('素材のランク',choices,pickerState.rank,value=>{
+        pickerState.rank=value;
+        pickerState.page=0;
+        update();
+      },{columns:2});
+      rankFilter.classList.add('br-select');
       toolbar.append(search,rankFilter);
       const list=element('div','br-guide-picker-list');
       body.append(toolbar,list);
@@ -362,11 +364,6 @@ window.BreedingGuide = (() => {
       }
       search.addEventListener('input',event=>{if(!event.isComposing)applyQuery();});
       search.addEventListener('compositionend',applyQuery);
-      rankFilter.onchange=()=>{
-        pickerState.rank=rankFilter.value;
-        pickerState.page=0;
-        update();
-      };
       update();
     }
 

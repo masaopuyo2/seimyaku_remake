@@ -232,11 +232,12 @@ window.Recommendations = (() => {
         tabs.push(tab);heading.append(tab);
       }
       const tools=el('div','rc-tools');
-      function select(label,id,options,field){
-        const node=el('select','ep-select');node.id=id;node.dataset.r42='1';node.setAttribute('aria-label',label);
-        for(const [value,text] of options)node.add(new Option(text,value));
-        node.value=String(state[field]);
-        node.onchange=()=>{state[field]=node.value;refresh();};
+      function choose(label,id,options,field){
+        const node=WhistleRoster.chooser(label,options,state[field],value=>{
+          if(!fresh())return;
+          state[field]=value;refresh();
+        },{columns:2});
+        node.id=id;
         return node;
       }
       const query=el('input','ep-input');query.type='search';query.id='breed-recommend-query';
@@ -254,11 +255,13 @@ window.Recommendations = (() => {
         if(state.query===query.value)return;
         state.query=query.value;refresh(110);
       }
-      const order=select('親の並べ替え','rc-order',[
-        ['plus','親の＋合計が低い'],['level','親のLv合計が低い'],['child','子の＋が高い'],['birth','初期能力計が高い']
-      ],'sort');
-      const rank=select('子のランク','breed-recommend-rank',[['','全ランク'],...RANKS.slice().reverse().map(r=>[r,r+'ランク'])],'rank');
-      tools.append(query,pairs?order:rank);
+      tools.append(query,pairs?
+        choose('親の並べ替え','rc-order',[
+          ['plus','親の＋合計が低い'],['level','親のLv合計が低い'],['child','子の＋が高い'],['birth','初期能力計が高い']
+        ],'sort'):
+        choose('子のランク','breed-recommend-rank',[
+          ['','全ランク'],...RANKS.slice().reverse().map(r=>[r,r+'ランク'])
+        ],'rank'));
       const options=el('div','rc-options');
       for(const [key,name] of [['party','出撃中も含める'],['bodies','素体も含める']]){
         const check=el('input');check.type='checkbox';check.id='rc-'+key;check.checked=state[key];

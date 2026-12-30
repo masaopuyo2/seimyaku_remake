@@ -32,18 +32,6 @@ window.ObservationBook = (() => {
     return el;
   }
 
-  function dropdown(id,label,choices) {
-    const el=node('select');
-    el.id=id;
-    el.setAttribute('aria-label',label);
-    for(const [value,text] of choices){
-      const option=node('option','',text);
-      option.value=value;
-      el.append(option);
-    }
-    return el;
-  }
-
   function page(className='') {
     return node('section','jr-page observation-page'+(className?' '+className:''));
   }
@@ -120,29 +108,24 @@ window.ObservationBook = (() => {
         ['size','サイズ','全サイズ',sizes,size=>size+'サイズ'],
       ];
       tools.append(query);
-      for(const [key,label,all,values,text] of filters){
-        const control=dropdown('observation'+key[0].toUpperCase()+key.slice(1),label,
-          [['',all],...values.map(value=>[value,text(value)])]);
-        if(!values.includes(state[key]))state[key]='';
-        control.value=state[key];
-        control.disabled=!values.length;
-        control.addEventListener('change',()=>{
-          state[key]=control.value;
+      function filter(key,label,choices){
+        const control=WhistleRoster.chooser(label,choices,state[key],value=>{
+          state[key]=value;
           state.page=0;
           render();
         });
+        control.id='observation'+key[0].toUpperCase()+key.slice(1);
         tools.append(control);
+        return control;
+      }
+      for(const [key,label,all,values,text] of filters){
+        if(!values.includes(state[key]))state[key]='';
+        const control=filter(key,label,[['',all],...values.map(value=>[value,text(value)])]);
+        control.disabled=!values.length;
       }
       const ordering=Object.entries(sortLabels).filter(([key])=>key!=='rank'||ranks.length);
       if(!ordering.some(([key])=>key===state.sort))state.sort='record';
-      const sort=dropdown('observationSort','並び順',ordering);
-      sort.value=state.sort;
-      sort.addEventListener('change',()=>{
-        state.sort=sort.value;
-        state.page=0;
-        render();
-      });
-      tools.append(sort);
+      filter('sort','並び順',ordering);
 
       const count=node('p','observation-count');
       count.setAttribute('aria-live','polite');

@@ -496,7 +496,7 @@
   top:0;z-index:2;min-height:52px;padding-inline:6px;
 }
 #modal .ws-jump strong{font:700 16px/1.5 var(--serif,serif);color:var(--jr-gold);letter-spacing:.02em}
-#modal .ws-jump select{
+#modal .ws-jump .ws-go{
   max-width:57%;width:170px;font:600 15px/1.25 var(--sans,sans-serif);
   min-height:40px;border:1px solid #5c7973;padding:5px 8px;border-radius:4px;
   color:#f5edd9;background:#203d43;cursor:pointer;touch-action:manipulation;
@@ -518,7 +518,7 @@
   margin:0;padding:0;image-rendering:pixelated;visibility:hidden;
 }
 @media (max-width:618px){#modal .ws-album .ws-index{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:365px){#modal .ws-jump strong{font-size:14px}#modal .ws-jump select{max-width:50%;font-size:14px}}
+@media (max-width:365px){#modal .ws-jump strong{font-size:14px}#modal .ws-jump .ws-go{max-width:50%;font-size:14px}}
 /* The field and town share the same party bar, including in the reserve view. */
 #modal .ep-training.ep-party .ep-student{
   height:clamp(52px,9dvh,76px);padding:0;gap:5px;
@@ -628,16 +628,23 @@
   display:flex;justify-content:space-between;align-items:center;
   width:100%;padding:0 8px;line-height:1.2;gap:3px;
 }
-#modal .ep-tools button.ep-order::after,#modal .ep-field button.ep-select::after{
+#modal button.ep-select{display:flex;align-items:center;justify-content:space-between;gap:3px}
+#modal button.ep-select::after{
   content:'';width:6px;height:6px;border:solid var(--gold);border-width:0 2px 2px 0;
   transform:translate(-2px,-1px) rotate(45deg);flex:none;
 }
 #modal .ep-field{font-size:13px;color:var(--muted)}
 #modal .ep-view.ep-find .ep-field button{font-size:14px}
 #modal .ep-hint.ep-chooser[open]{
+  --muted:#b3c6bf;--ep-selected:#2e463d;
   display:grid;gap:9px;width:min(380px,100vw - 24px);padding:8px 12px 13px;
   max-height:calc(100dvh - 16px);overscroll-behavior:contain;overflow:auto;
 }
+#modal .ep-chooser button{
+  border:1px solid #58746c;border-radius:2px;min-width:0;font:600 14px/1.25 var(--sans);
+  color:var(--paper);background:#1a3238;letter-spacing:0;
+}
+#modal .ep-chooser button:disabled{opacity:.5}
 #modal .ep-chooser .ep-choice-head{display:flex;justify-content:space-between;align-items:center;padding-left:3px}
 #modal .ep-chooser .ep-choice-head h3{margin:0}
 #modal .ep-chooser .ep-choice-head button{
@@ -647,7 +654,7 @@
 #modal .ep-options{display:grid;gap:6px;grid-template-columns:repeat(var(--columns),minmax(0,1fr))}
 #modal .ep-chooser .ep-option{
   padding:0 3px;margin:0;font-size:14px;height:clamp(40px,6.7dvh,53px);
-  background:#1a3238;color:var(--paper);white-space:nowrap;
+  white-space:normal;overflow-wrap:anywhere;text-wrap:balance;
 }
 #modal .ep-chooser .ep-option[aria-pressed=true]{
   background:var(--ep-selected);color:#ffe1a0;border-color:var(--gold);

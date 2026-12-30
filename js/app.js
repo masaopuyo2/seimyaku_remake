@@ -547,10 +547,7 @@
     const known=plan.list.filter(id=>tale.has(s,id)||plan.done.has(id)).map(id=>WhistleScript.get(id));
     const list=textNode('div','','ws-index');
     const bar=textNode('div','','ws-jump');
-    const pick=textNode('select','','ws-go');
-    pick.dataset.r42='1';pick.setAttribute('aria-label','読んだ章に移動');
-    pick.append(new Option('章を選ぶ',''),new Option('手帖の先頭','top'));
-    bar.append(textNode('strong','回想　'+known.length+'場面'),pick);
+    const chapters=[['top','手帖の先頭']];
     const headers=new Map();
     let target;
     for(const row of known){
@@ -558,7 +555,7 @@
         const label=/^[A-GS]$/.test(row.part)?row.part+'ランク':row.part;
         const heading=textNode('h3',label,'ws-chapter');
         headers.set(row.part,heading);
-        list.append(heading);pick.append(new Option(label,row.part));
+        list.append(heading);chapters.push([row.part,label]);
       }
       const b=RUI.button(row.title,()=>closeThen(()=>tale.has(s,row.id)?replayTale(row.id):readTogether(row.id)),'jr-row-button');
       const thumb=WhistleArt.thumbnail(tale.readingProps(s,row.id,game.gender,plan.list));
@@ -567,15 +564,16 @@
       if(row.id===focusId)target=b;
       list.append(b);
     }
-    pick.onchange=()=>{
-      const anchor=headers.get(pick.value);
-      if(pick.value==='top')el('dialogBody').scrollTop=0;
+    const pick=WhistleRoster.chooser('読んだ章に移動',chapters,'',part=>{
+      const anchor=headers.get(part);
+      if(part==='top')el('dialogBody').scrollTop=0;
       else if(anchor){
         anchor.scrollIntoView({block:'start'});
         anchor.nextElementSibling?.focus({preventScroll:true});
       }
-      pick.value='';
-    };
+    },{prompt:'章を選ぶ',columns:3});
+    pick.classList.add('ws-go');
+    bar.append(textNode('strong','回想　'+known.length+'場面'),pick);
     if(!plan.list.length)list.append(textNode('p','旅を進めると、ここに物語が記録されます。','ws-note'));
     if(known.length)body.append(bar,textNode('p','読み返しても、旅の進行や持ち物は変わりません。','ws-note'));
     body.append(list);
@@ -4025,7 +4023,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R47-4.sav');
+        exportFile(blob,'Seimyaku2_Save_R47-5.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
@@ -4245,6 +4243,11 @@ function libraryMove(key,x=9,y=11,dir='up'){
     StarterGuide.open({sheet,state,back});
   }
   el('titleStarterGuide').onclick=()=>starterGuide();
+  ReleaseNotes.bind((content,counter)=>{
+    if(screen!=='startScreen'||stopped||loading||saveAction||modal.open)return;
+    sheet('updates','更新履歴','UPDATE LOG',[content]);
+    el('dialogTitle').append(counter);
+  });
   el('titleRights').onclick=()=>{
     if(screen!=='startScreen'||stopped||loading||saveAction||modal.open)return;
     const content=el('rightsText').content.firstElementChild.cloneNode(true);

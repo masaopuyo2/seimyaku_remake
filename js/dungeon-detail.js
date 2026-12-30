@@ -193,17 +193,14 @@ window.DungeonDetail = (() => {
     prev.onclick = ()=>turn(-1);
     next.onclick = ()=>turn(1);
     if (groups.length > 1) {
-      const label = node('label',null,'dd-encounter-filter');
+      const label = node('div',null,'dd-encounter-filter');
       label.append(node('span','階・出現区分'));
-      const select = node('select');
-      select.setAttribute('aria-label','階・出現区分');
-      groups.forEach((entry,index)=>select.add(new Option(entry.label,String(index))));
-      select.onchange = ()=>{
-        group = Number(select.value);
-        page = 0;
+      const options=groups.map((entry,index)=>[String(index),entry.label]);
+      label.append(WhistleRoster.chooser('階・出現区分',options,String(group),value=>{
+        group=Number(value);
+        page=0;
         render();
-      };
-      label.append(select);
+      },{columns:2}));
       body.append(label);
     } else if (groups[0].label) {
       body.append(node('p',groups[0].label,'dd-encounter-zone'));

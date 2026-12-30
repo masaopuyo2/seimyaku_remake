@@ -10,7 +10,7 @@
 }
 #modal .rc-page .rc-tools{grid-template-columns:1.35fr 1fr}
 #modal .rc-page:has(.rc-pairs) .rc-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
-#modal .rc-page .rc-tools select{padding-inline:3px;font-size:13px}
+#modal .rc-page .rc-tools .ep-select{padding-inline:3px;font-size:13px}
 #modal .rc-page .rc-tools input{font-size:16px;padding-inline:5px}
 #modal .rc-page .rc-tools input::placeholder{font-size:13px;color:var(--muted)}
 #modal .rc-page .rc-pin{grid-template-columns:minmax(0,1fr) 75px}
@@ -68,7 +68,7 @@
   #modal .rc-page :is(.rc-hint,.rc-notice){font-size:12px}
   #modal .rc-page .rc-child{padding:2px 6px;font-size:13px}
   #modal .rc-page .rc-parent{font-size:11px}
-  #modal .rc-page .rc-tools select{font-size:12px}
+  #modal .rc-page .rc-tools .ep-select{font-size:12px}
   #modal .rc-page .rc-pin button{font-size:12px}
 }
 @media(max-height:590px),(max-width:335px){

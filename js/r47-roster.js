@@ -26,11 +26,11 @@ window.WhistleRoster=(()=>{
   const attrs={hp:'HP',mp:'MP',atk:'攻撃力',def:'守備力',spd:'素早さ',wis:'賢さ'};
   // Native selects cover the whole phone. Keep the current sheet underneath
   // a compact choice grid. Long sets (families) get their own page controls.
-  function chooser(title,entries,selected,change){
+  function chooser(title,entries,selected,change,{prompt,columns:preferred}={}){
     const trigger=action('','ep-select',open);
     trigger.setAttribute('aria-haspopup','dialog');
     function assign(value){
-      const row=entries.find(([k])=>k===value)||entries[0];
+      const row=prompt?['',prompt]:entries.find(([k])=>k===value)||entries[0];
       trigger.value=row[0];trigger.textContent=row[1];
       trigger.setAttribute('aria-label',title+'　'+row[1]);
     }
@@ -45,7 +45,7 @@ window.WhistleRoster=(()=>{
       head.append(el('h3','',title),cancel);
       grid.setAttribute('role','group');grid.setAttribute('aria-label',title);
       const wide=innerHeight<495&&innerWidth>=540;
-      const columns=entries.length>16?4:wide&&entries.length>4?4:entries.length>10?3:2;
+      const columns=preferred||(entries.length>16?4:wide&&entries.length>4?4:entries.length>10?3:2);
       const limit=columns*(wide?4:innerHeight<500?5:6);
       const pages=Math.ceil(entries.length/limit);
       const previous=action('‹ 前へ','',()=>turn(-1)),next=action('次へ ›','',()=>turn(1));
@@ -90,6 +90,7 @@ window.WhistleRoster=(()=>{
       });
       pop.append(head,grid,nav);render();
       const close=workshopDialog(trigger,pop,move);
+      if(close&&index<0)focus(grid.firstElementChild);
     }
     return trigger;
   }
@@ -572,7 +573,8 @@ window.WhistleRoster=(()=>{
   // Keep the workshop in place. A native child dialog blocks taps on the
   // spend/confirm buttons underneath and takes only its content's height.
   function workshopDialog(trigger,popup,onArrow,onClose,canClose=()=>true){
-    const owner=trigger.closest('.ep-sheet,.ep-view')||trigger.closest('#modal')?.querySelector('#dialogBody>:is(.ep-sheet,.ep-view)');
+    const body=trigger.closest('#modal')?.querySelector('#dialogBody');
+    const owner=trigger.closest('.ep-sheet,.ep-view')||body?.querySelector(':scope>:is(.ep-sheet,.ep-view)')||body;
     if(!owner?.isConnected||owner.querySelector('dialog[open]'))return;
     function close(){
       if(!popup.open||!canClose())return;
@@ -1344,5 +1346,5 @@ window.WhistleRoster=(()=>{
     }
     frame=requestAnimationFrame(animate);
   }
-  return Object.freeze({board,details,stats,training,birth,hint,skillBoard,workshopDialog});
+  return Object.freeze({board,details,stats,training,birth,hint,skillBoard,workshopDialog,chooser});
 })();

@@ -61,7 +61,7 @@ dialog:has(.observation-page) #observationBack { width: 100%; min-height: 44px; 
   min-width: 0;
 }
 .observation-tools .observation-search { grid-column: 1 / -1; }
-.observation-tools :is(input,select) {
+.observation-tools :is(input,button) {
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -178,7 +178,7 @@ dialog:has(.observation-page) #observationBack { width: 100%; min-height: 44px; 
   .observation-page .observation-tile { min-height: 54px; }
   .observation-picture { width: 32px; height: 29px; }
   .observation-tile-name { font-size: 10px; }
-  .observation-tools :is(input,select) { font-size: 11px; padding-inline: 3px; }
+  .observation-tools :is(input,button) { font-size: 11px; padding-inline: 3px; }
 }
 
 @media (max-width: 370px) {
