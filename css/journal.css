@@ -32,8 +32,6 @@ dialog:has(.jr-confirm) #modalBtns button:not(.primary) { border:1px solid #7487
 .jr-wallet small { color:var(--jr-muted);font-size:11px; }
 .jr-wallet b { color:var(--jr-gold);font-variant-numeric:tabular-nums; }
 .jr-nav { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px; }
-.jr-member-nav { display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;color:var(--jr-gold);font-size:14px; }
-.jr-member-nav .jr-row-button { justify-content:center;font-size:19px;padding:4px;min-height:44px; }
 .jr-row-button { display:flex;align-items:center;gap:12px;width:100%;min-height:47px;text-align:left;padding:9px 13px;
   border:1px solid var(--jr-border);background:linear-gradient(110deg,#223a3e,#1c3037);color:var(--jr-ink); }
 .jr-nav .jr-row-button { min-height:65px; }
@@ -137,11 +135,6 @@ dialog:has(.jr-page) #journalBack {
 }
 .jr-summary-copy .jr-summary-details { display:flex;align-items:baseline;flex-wrap:wrap;gap:1px 10px; }
 .jr-summary-details span { white-space:nowrap; }
-.jr-party-heading,.jr-member-select{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:0 0 .65rem;color:#dae3ce;font-size:.89rem}
-.jr-party-heading b{color:#e6ce94}
-.jr-party-counts { display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px; }
-.jr-party-counts small,.jr-party-reserve,.jr-party-guide { color:var(--jr-muted,#aabbb6); }
-#dialogBody .jr-party-guide { margin:-2px 0 10px;font-size:12px;line-height:1.5; }
 .jr-roster-page-button{min-width:64px;min-height:42px;border:1px solid #708378;border-radius:3px;background:#193233;color:#efe7cd;font:inherit;padding:.35rem .65rem}
 
 .jr-skill-roster>.mc-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,228px),1fr)); }
@@ -275,24 +268,7 @@ dialog[data-panel="seed-quantity"] #modalBtns button { font-size:clamp(14px,4vw,
 .jr-fx-option[aria-pressed="true"] { border-color:var(--jr-gold);background:#2e463d; }
 .jr-fx-options { display:grid;gap:7px;margin:12px 0; }
 .jr-fx-options legend { color:var(--jr-gold); }
-.jr-current-tactic {
-  width:100%;min-height:46px;padding:8px 10px;display:flex;justify-content:space-between;
-  align-items:center;gap:8px;text-align:left;border:1px solid #8c8264;background:#233e3d;color:#efe3bd;
-}
-.jr-current-tactic span { color:#c4d4c8;font-size:.83rem; }
-.jr-tactics { display:grid;gap:7px; }
-.jr-tactic-option {
-  min-height:49px;padding:8px 10px;display:grid;gap:2px;text-align:left;
-  border:1px solid #55716c;background:#203a3d;color:#eee7d4;
-}
-.jr-tactic-option small { color:#c4d4c8;font-size:.79rem; }
-.jr-tactic-option[aria-pressed="true"] { border-color:#d7b779;background:#394c41; }
 .jr-level-max { color:#f2d198; }
-.jr-companion-picker .mc-list { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px; }
-@media(max-width:480px) {
-  .jr-companion-picker .mc-list { grid-template-columns:1fr; }
-}
-
 .jr-elements {text-align:center;font-size:14px;line-height:1.5}
 .jr-elements p {margin:0;color:var(--jr-ink);font-size:14px}
 .jr-elements>svg {display:block;margin:4px auto 8px;width:100%;max-width:346px;text-anchor:middle;background:#0f22294d;border-radius:12px}
@@ -313,7 +289,6 @@ dialog[data-panel="seed-quantity"] #modalBtns button { font-size:clamp(14px,4vw,
 .jr-nickname label{margin-top:6px}
 .jr-nickname textarea{resize:none;line-height:1.45;white-space:pre;overflow-x:auto}
 .jr-nickname small{color:#f1d78e}
-#modal .jr-rename{width:100%;min-height:42px;background:#203e42;color:#ffdf9a;border:1px solid #907948;border-radius:5px;font:inherit;font-weight:700;margin:4px 0 8px}
 #modal[data-panel="nickname"] #modalBtns{display:grid;grid-template-columns:1fr 1.6fr 1.2fr;gap:4px}
 #modal[data-panel="nickname"] #modalBtns button{font-size:13px;padding:6px 2px;min-width:0;min-height:44px;white-space:normal}
 #modal[data-panel="nickname"]{max-height:min(94dvh,var(--nick-room,94dvh));top:var(--nick-top,0);bottom:auto;margin:auto;transform:none}
@@ -323,16 +298,6 @@ dialog[data-panel="seed-quantity"] #modalBtns button { font-size:clamp(14px,4vw,
 #modal[data-panel="nickname"].nick-compact .jr-nickname{gap:3px;font-size:14px}
 #modal[data-panel="nickname"].nick-compact #modalBtns{margin-top:4px}
 
-/* Only the party detail page has a fixed roster header. */
-#modal[data-panel="party"] #dialogBody:has(>.jr-party-scroll){
-  display:flex;flex-direction:column;overflow:hidden;
-}
-.jr-party-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#617f72 #14292d}
-.jr-member-nav:has(+.jr-party-scroll){flex:none;margin-bottom:8px}
-@media (max-height:480px){
- #dialogBody:has(>.jr-party-scroll) .jr-party-guide{display:none}
- #dialogBody:has(>.jr-party-scroll) .jr-party-heading{margin-bottom:4px}
-}
 .jr-school-next.jr-book-warning{color:#ffdb7a;line-height:1.55}
 
 #battleAutoSpeed{grid-template-columns:repeat(3,minmax(0,1fr))}

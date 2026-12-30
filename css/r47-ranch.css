@@ -13,7 +13,7 @@
   min-height:0;min-width:0;
 }
 #modal .rk-team .rk-expand{
-  font-size:12px;line-height:1;height:28px;min-height:0;padding:0 7px;color:var(--gold);
+  font-size:12px;line-height:1;height:34px;min-height:0;padding:0 7px;color:var(--gold);
 }
 #modal .rk-slots{display:grid;grid-template-columns:repeat(var(--rk-count),minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:5px}
 #modal .rk-team :is(.rk-member,.rk-vacant){
@@ -66,8 +66,8 @@
 #modal .rk-note{grid-column:1/-1;color:var(--gold);font-size:13px;line-height:1.38;overflow-wrap:anywhere}
 #modal .rk-profile .rk-note{text-align:center;border-top:1px solid var(--line);padding-top:4px}
 #modal .rk-editor{
-  grid-row:1/3;min-height:0;min-width:0;padding:6px;display:grid;gap:6px;
-  grid-template-rows:minmax(0,.8fr) 34px repeat(2,minmax(0,1fr));
+  min-height:0;min-width:0;padding:6px;display:grid;gap:6px;
+  grid-template-rows:auto 34px repeat(2,clamp(104px,16dvh,127px));
   background:var(--ep-well);
 }
 #modal .rk-editor>.rk-profile{background:none;border:0;box-shadow:none;padding-block:1px}
@@ -84,19 +84,16 @@
 #modal .rk-result b{color:var(--gold)}
 #modal:has(.rk-swap) #modalBtns #ranchExchangeConfirm{flex:2.25}
 #modal :is(.rk-check,.rk-details,.rk-gear){font-size:14px;line-height:1.4}
-#modal .rk-check{justify-content:center}
-#modal .rk-check>.rk-profile{flex:0 1 32%}
-#modal .rk-check>.rk-team{flex:0 1 27%}
+#modal .rk-check{display:grid;gap:7px}
+#modal .rk-check>.rk-team{height:clamp(86px,14dvh,110px)}
 #modal .rk-receipt{
   display:grid;gap:10px;padding:16px;font-size:15px;line-height:1.55;overflow-wrap:anywhere;
 }
 #modal .rk-receipt b{color:var(--gold)}
-#modal .rk-details>.rk-profile{flex:0 1 28%}
-#modal .rk-details>.ep-tabs{flex:none}
-#modal .rk-details .ep-stats-view{flex:1;min-height:0}
+#modal .rk-details .ep-stats-view{flex:auto;min-height:0}
+#modal .rk-details .ep-stats-view:not([data-section=skills],[data-section=traits]){flex:none}
 #modal .rk-management{
-  display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;
-  flex:1;min-height:0;
+  display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));
 }
 #modal .rk-management #ranchGear,#modal .rk-help{grid-column:1/-1}
 #modal .rk-management #ranchRename{grid-column:1/-1}
@@ -108,7 +105,7 @@
 #modal .rk-art b{font-size:13px}
 #modal .rk-search{display:grid;grid-template-columns:minmax(0,1fr) 60px;gap:6px}
 #modal .rk-search input{font-size:16px;min-height:38px;height:100%;width:100%;margin:0;padding:4px}
-#modal .rk-found{display:grid;grid-template-rows:repeat(4,minmax(0,1fr));flex:0 1 38%;gap:4px}
+#modal .rk-found{display:grid;grid-auto-rows:clamp(39px,6.4dvh,50px);gap:4px}
 #modal .rk-found button{display:flex;justify-content:space-between;align-items:center;padding:0 6px;font-size:13px}
 #modal .rk-found .town-product-icon{width:26px;height:26px}
 #modal .rk-gear>.ep-tabs{align-items:center;justify-content:space-between}
@@ -116,7 +113,7 @@
   padding:9px;display:grid;align-content:center;gap:6px;line-height:1.4;
   font-size:13px;overflow-wrap:anywhere;
 }
-#modal .rk-weapon{flex:1}
+#modal .rk-weapon{flex:none}
 #modal .rk-weapon b{color:var(--gold)}
 #modal .rk-donor{display:flex;align-items:center;gap:5px;justify-content:space-between}
 #modal .rk-donor button{min-width:32px}
@@ -126,11 +123,11 @@
   #modal .rk-copy strong{font-size:14px}
   #modal .rk-copy{gap:1px}
   #modal .rk-profile{padding:4px 7px;gap:2px 6px}
-  #modal .rk-editor{padding:4px;gap:4px;grid-template-rows:minmax(0,1fr) 30px repeat(2,minmax(0,1.17fr))}
+  #modal .rk-editor{padding:4px;gap:4px;grid-template-rows:auto 30px repeat(2,100px)}
   #modal .rk-result{font-size:13px;line-height:1.35;padding:5px 7px;gap:3px}
   #modal .rk-team{gap:3px;padding:3px 5px 4px}
   #modal .rk-team :is(.rk-member,.rk-vacant){font-size:11px}
-  #modal .rk-team .rk-expand{height:25px;padding:0 4px}
+  #modal .rk-team .rk-expand{height:31px;padding:0 5px}
   #modal .rk-management{gap:5px}
   #modal .rk-management button{font-size:13px;height:39px}
   #modal .rk-art{gap:5px;padding:6px}
@@ -140,4 +137,147 @@
 #modal .rk-found button[aria-pressed=true]{
   background:var(--ep-selected);border-color:var(--gold);color:var(--gold);
 }
-#modal .rk-gear>.ep-tabs button{height:100%}
+#modal .rk-gear>.ep-tabs button{min-height:36px}
+
+/* Each list reserves as many rows as the longest page needs. A creature
+   never jumps to another column just because the last page is shorter. */
+#modal[open]:has(#dialogBody>.rk-home){height:fit-content}
+#modal[open]:has(#dialogBody>.rk-home) #dialogBody{height:auto;overflow-y:auto;display:flex}
+#modal .rk-home.ep-sheet{
+  height:auto;grid-template-rows:minmax(0,auto) clamp(94px,17dvh,132px) auto;
+}
+#modal .rk-home .ep-faces{
+  grid-template-rows:repeat(var(--faces-rows),minmax(0,1fr));
+  height:calc(var(--faces-rows) * min(18.5vw,84px) + 4px);max-height:100%;
+}
+#modal .rk-home .ep-faces:has(.ep-empty){height:96px}
+#modal .rk-home .ep-faces:has(.ep-card):not(:has(:nth-child(5))){
+  display:flex;gap:3%;justify-content:center;align-items:center;
+}
+#modal .rk-home .ep-card{width:min(18cqw,calc(100cqh / var(--faces-rows) - 4px))}
+#modal .rk-home .ep-nav:has(.ep-count:disabled){display:flex;justify-content:center;gap:12px}
+#modal .rk-home .ep-nav .rk-reset{font-size:13px;padding-inline:12px}
+#modal .rk-home .ep-nav:has(.ep-count:disabled) .ep-flip{display:none}
+#modal .rk-home .ep-nav .ep-count:disabled{border:none;background:none;color:var(--muted);font-size:13px}
+#modal .rk-home>.rk-profile{grid-template-rows:auto auto;grid-template-columns:clamp(56px,10dvh,78px) minmax(0,1fr)}
+#modal .rk-home>.rk-profile>img{height:clamp(56px,10dvh,78px)}
+#modal .rk-home>.rk-profile:not(:has(img)){padding-block:12px}
+@media(max-height:495px) and (min-width:540px){
+  #modal[open]:has(#dialogBody>.rk-home){width:min(800px,calc(100vw - 10px))}
+  #modal .rk-home.ep-sheet{
+    grid-template:minmax(100px,1fr) auto/minmax(0,1.1fr) minmax(0,1fr);
+    min-height:242px;
+  }
+  #modal .rk-home .ep-board{grid-row:1/3}
+  #modal .rk-home .ep-faces{height:calc(var(--faces-rows) * 62px)}
+}
+
+/* Anchor the detail header so switching tabs doesn't move the controls. */
+#modal[open]:has(#dialogBody>:is(.rk-details,.rk-swap,.rk-gear,.rk-filter,.rk-jump)){
+  height:fit-content;
+}
+#modal[open]:has(#dialogBody>.rk-details){
+  --rk-top:clamp(5px,40dvh - 248px,max(112px,50dvh - 380px));
+  margin-block:var(--rk-top) auto;max-height:calc(100dvh - var(--rk-top) - 6px);
+}
+#modal[open]:has(#dialogBody>:is(.rk-details,.rk-swap,.rk-gear,.rk-filter,.rk-jump)) #dialogBody{
+  height:auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+#modal :is(.rk-details,.rk-swap,.rk-gear,.rk-filter,.rk-jump).ep-view{height:auto}
+#modal .rk-jump.ep-view{padding:8px 6px}
+#modal .rk-jump .ep-amount:empty{display:none}
+#modal .rk-gear .rk-search input{height:40px}
+#modal .rk-gear>.ep-tabs{gap:14px}
+#modal :is(.rk-details,.rk-check,.rk-editor)>.rk-profile{
+  grid-template: auto / clamp(56px,10dvh,76px) minmax(0,1fr);gap:5px 9px;
+}
+#modal :is(.rk-details,.rk-check,.rk-editor)>.rk-profile>img{height:clamp(56px,10dvh,76px)}
+#modal .rk-details>.rk-profile{
+  flex:none;grid-template-columns:clamp(56px,10dvh,76px) minmax(0,1fr) auto;
+  padding:8px;background:linear-gradient(110deg,#25413f,#192f35 75%);
+}
+#modal .rk-details .rk-line{line-height:1.4}
+#modal .rk-details .rk-tags{word-break:keep-all;overflow-wrap:anywhere}
+#modal .rk-species{color:var(--muted);font-size:12px}
+#modal .rk-compare{display:grid;gap:5px;text-align:center;color:var(--gold);font-size:13px}
+#modal .rk-compare button{font-size:13px;min-height:35px;padding:4px 7px;color:var(--gold);border-color:#887952}
+#modal .rk-compare button[aria-pressed=true]{background:var(--ep-selected);border-color:var(--gold)}
+#modal .rk-details .ep-stats-view{padding:8px;gap:9px}
+#modal .rk-details .ep-stats-view>.ep-tabs{min-height:40px;gap:4px}
+#modal .rk-details .ep-stats-view>.ep-tabs button{font-size:14px}
+#modal .rk-details #ranchManage{flex:1.38}
+#modal .rk-details .ep-stat{padding:9px 8px}
+#modal .rk-details .ep-stat-diff{padding-block:4px}
+#modal .rk-facts .rk-line{padding:6px 7px;font-size:14px}
+#modal .rk-facts .rk-line+.rk-line,#modal .rk-trait+.rk-trait{border-top:1px solid var(--line)}
+#modal .rk-facts .rk-line span{color:var(--paper);white-space:normal;text-align:right}
+#modal .rk-details small{color:var(--muted);font-size:13px}
+#modal .rk-traits{
+  min-height:76px;
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+#modal .rk-traits>.ep-status{padding:1px 5px 5px}
+#modal .rk-trait{padding:9px 5px}
+#modal .rk-traits:has(.rk-trait:nth-of-type(4)) .rk-trait{padding-block:6px}
+#modal .rk-trait .rk-line{color:var(--gold);font-size:16px}
+#modal .rk-trait small{flex:none;font-size:12px}
+#modal .rk-trait p{margin-top:4px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+#modal .rk-trait:last-child{padding-bottom:4px}
+#modal .rk-details .ep-profile-body{flex:auto;gap:6px;min-height:0}
+#modal .rk-details .ep-profile-moves{grid-template-rows:none;grid-auto-rows:auto}
+#modal .rk-details .ep-profile-moves .ep-move{min-height:59px;justify-content:center;padding:8px}
+#modal .rk-details .ep-profile-moves .ep-move p{-webkit-line-clamp:2}
+#modal .rk-details .ep-profile-body .ep-glance{flex:auto;min-height:80px}
+#modal[open]:has(#dialogBody>.rk-details) #dialogBody{display:flex;flex-direction:column}
+#modal .rk-details :is(.ep-tabs,.ep-profile-bar,.ep-profile-schools,.ep-tree-head){flex:none}
+#modal .rk-details .ep-milestones{
+  flex:0 1 auto;min-height:40px;height:min(calc(var(--tier-rows,5) * 43px - 4px),300px);
+}
+#modal .rk-details .rk-art{background:var(--ep-well)}
+
+/* A quote lives over its source view. Keep the two decisions within reach
+   even with text zoom or a short landscape viewport. */
+#modal .rk-review[open]{
+  display:grid;grid-template-rows:auto minmax(0,auto) auto;gap:10px;
+  padding:10px 12px 12px;width:min(368px,calc(100vw - 34px));
+  max-height:calc(100dvh - 20px);overflow:visible;
+}
+#modal .rk-review h3{margin:0;font-size:18px}
+#modal .rk-review .rk-x{width:36px;height:36px;line-height:1;font-size:22px;background:none;border:0;color:var(--muted)}
+#modal .rk-review .rk-check{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#modal .rk-review .ep-hint-nav{margin:0}
+#modal .rk-review .ep-hint-nav button{min-height:43px}
+#modal .rk-review #townConfirm{flex:1.35}
+#modal .rk-review .rk-receipt{margin:0;border:1px solid var(--line);padding:9px;font-size:14px}
+#modal .rk-review .rk-capacity{gap:0}
+#modal .rk-held{padding:0 3px 9px;color:var(--muted);font-size:13px}
+#modal .rk-price{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:7px;align-items:center;
+  padding:9px 4px;border-top:1px solid var(--line);font-size:14px;
+}
+#modal .rk-price>span:nth-child(2){text-align:right}
+#modal .rk-price b{min-width:0;max-width:36vw;text-align:right;color:var(--gold)}
+#modal .rk-price>span:nth-child(2):last-child{grid-column:2/-1;color:var(--gold);font-weight:700}
+#modal .rk-capacity .rk-note{padding:8px 3px 2px;color:var(--muted)}
+#modal .rk-review:has(#townConfirm:disabled) .rk-note{color:#ffbd9d}
+@media(max-height:670px),(max-width:365px){
+  #modal .rk-details>.rk-profile{grid-template-columns:55px minmax(0,1fr) auto;gap:4px 6px;padding:5px}
+  #modal .rk-details .rk-compare button{font-size:12px;padding-inline:4px}
+  #modal .rk-details .ep-stats-view{padding:5px;gap:6px}
+  #modal .rk-details .ep-stats-view>.ep-tabs button{font-size:13px}
+  #modal .rk-details .ep-stats-view>.ep-tabs{min-height:36px}
+  #modal .rk-details .ep-stat{padding:6px;font-size:13px}
+  #modal .rk-details .ep-stat-diff{padding-block:2px}
+  #modal .rk-facts .rk-line{padding-block:4px;font-size:13px}
+  #modal .rk-trait{padding:6px 3px}
+  #modal .rk-trait .rk-line{font-size:14px}
+  #modal .rk-trait p{font-size:13px;line-height:1.45}
+  #modal .rk-price{gap:4px;font-size:13px}
+  #modal .rk-review[open]{padding:7px 9px 10px;gap:7px}
+  #modal .rk-review h3{font-size:16px}
+  #modal .rk-receipt{font-size:13px}
+}
+@media(max-height:560px){
+  #modal .rk-details .ep-profile-moves .ep-move p{-webkit-line-clamp:1}
+  #modal .rk-details .ep-profile-moves .ep-move{min-height:50px;padding:4px 6px}
+}

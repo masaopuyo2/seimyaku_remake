@@ -165,7 +165,6 @@
   #modal .ep-profile-moves .ep-move p{font-size:12px}
 }
 @media(max-height:620px){
-  #modal .rk-details:has(.ep-profile-body)>.rk-profile{flex-basis:19%}
   #modal .ep-profile-schools{gap:3px}
   #modal .ep-profile-bar .ep-tier-nav button{width:30px;height:28px}
   #modal .ep-stats-view:has(.ep-profile-body){gap:3px;padding:4px}

@@ -1,0 +1,147 @@
+/* The field journal shares the keeper's profile. The party row stays in
+   formation order and fits one to four active members without empty slots. */
+#modal[open]:has(#dialogBody>.jp-party){
+  --rk-top:clamp(5px,calc(30dvh - 197px),max(70px,50dvh - 375px));
+  grid-template-rows:36px minmax(0,1fr) 50px;
+}
+#modal .jp-party{
+  --jr-ink:var(--paper);--jr-muted:var(--muted);--jr-gold:var(--gold);--jr-border:var(--line);
+}
+#modal .jp-team{flex:none}
+#modal .jp-counts{
+  display:flex;align-items:center;gap:12px;line-height:1.4;color:var(--muted);
+  padding:0 4px;font-size:13px;font-weight:500;
+}
+#modal .jp-counts b{color:var(--gold)}
+#modal .jp-counts span:last-child{margin-left:auto}
+#modal .jp-members{display:flex;gap:5px;margin-top:6px}
+#modal .jp-members .jp-member{
+  display:grid;position:relative;flex:1;
+  grid-template:clamp(37px,6.6dvh,54px) auto auto/minmax(0,1fr);
+  align-items:center;justify-items:center;gap:2px;padding:4px 3px 5px;
+  background:var(--ep-well);border-color:var(--line);
+}
+#modal .jp-member>img{height:100%;width:100%}
+#modal .jp-member .jp-label{
+  font-size:12px;line-height:1.35;white-space:nowrap;
+  text-overflow:ellipsis;overflow:hidden;width:100%;text-align:center;
+}
+#modal .jp-member .jp-bars{display:grid;gap:2px;width:91%;max-width:118px}
+#modal .jp-bars .jr-bar{height:3px}
+#modal .jp-bars .jr-bar:last-child i{background:#87bfe0}
+#modal .jp-member[aria-pressed=true]{
+  background:var(--ep-selected);border-color:var(--gold);color:#ffdf9a;
+  box-shadow:inset 0 2px var(--gold);
+}
+#modal .jp-member .jp-down{
+  position:absolute;inset:auto 1px 37px;background:#442623;color:#ffd4c2;
+  padding:2px 0;font-size:11px;text-align:center;
+}
+#modal .jp-party .jp-awake{color:var(--gold)}
+#modal .jp-party>.rk-profile{padding:6px 8px;grid-template-columns:clamp(56px,9.4dvh,78px) minmax(0,1fr) auto}
+#modal .jp-party>.rk-profile>img{height:clamp(56px,9.4dvh,78px)}
+#modal .jp-party .rk-copy{line-height:1.4}
+#modal .jp-party .rk-copy strong{line-height:1.35}
+#modal .jp-party .jr-gauge{background:var(--ep-well);padding:7px 8px}
+#modal .jp-party .jr-bar{margin-top:0}
+#modal .jp-party .jr-gauge .jr-bar{margin-top:4px}
+#modal .jp-party .jr-gauge-heading strong{font-size:14px;white-space:nowrap}
+#modal .jp-party .ep-stat{font-size:14px}
+#modal .jp-party .rk-facts .rk-line{padding-block:5px}
+#modal .jp-party .jp-gear,#modal .jp-party .jp-rename{
+  display:flex;gap:8px;align-items:center;justify-content:center;min-height:44px;
+  padding-inline:9px;width:100%;font-size:14px;
+}
+#modal .jp-gear>:first-child{color:var(--muted)}
+#modal .jp-gear b{margin-right:auto}
+#modal .jp-gear>:last-child{color:var(--gold);flex:none}
+#modal .jp-party .jp-description{
+  display:flex;justify-content:space-between;gap:5px;align-items:center;
+  flex-wrap:wrap;padding:4px;font-size:13px;line-height:1.55;
+}
+#modal .jp-description strong{color:var(--gold);font-size:15px}
+#modal .jp-description span{color:var(--muted)}
+#modal .jp-description p{width:100%;overflow-wrap:anywhere}
+#modal .jp-party .jr-art-head{margin-bottom:7px}
+#modal .jp-party .jr-art-choices button{min-height:43px;line-height:1.25;padding:4px 2px}
+#modal .jp-party .jr-art-choices button[aria-pressed=true]{
+  background:var(--ep-selected);color:var(--gold);border-color:var(--gold)
+}
+#modal .jp-party .jp-help{padding:1px 4px;line-height:1.55}
+#modal .jp-party .ep-profile-schools b{font-size:11px}
+#modal:has(#dialogBody>.jp-party) #modalBtns button:is(#partyTactics,#partyTrain){
+  display:grid;gap:1px;align-content:center;flex:1.35;
+}
+#modal:has(#dialogBody>.jp-party) #modalBtns #partyTrain{color:#ffe3a1;border-color:#b29866}
+#modal #modalBtns :is(#partyTactics,#partyTrain) small{display:block;color:var(--muted);font-size:12px;font-weight:500}
+#modal .jp-orders[open]{
+  display:flex;flex-direction:column;width:min(391px,100vw - 24px);
+  max-height:calc(100dvh - 24px);padding:9px 10px 11px;gap:7px;
+}
+#modal .jp-order-head{display:flex;gap:5px;align-items:center;justify-content:space-between;padding-left:4px}
+#modal .jp-order-head h3{margin:0;overflow-wrap:anywhere}
+#modal .jp-order-head button{width:38px;height:36px;flex:none;font-size:21px;color:var(--muted);background:none;border:0}
+#modal .jp-choices{display:grid;gap:5px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#modal .jp-choices .jp-order{
+  display:grid;align-items:center;grid-template-columns:5.2em 1fr;gap:7px;
+  padding:8px;min-height:52px;text-align:left;line-height:1.45;
+}
+#modal .jp-choices .jp-order span{font-size:13px;font-weight:400;color:#d2dfd9}
+#modal .jp-choices .jp-order[aria-pressed=true]{border-color:var(--gold);color:#ffdc95;background:var(--ep-selected)}
+@media(max-height:690px),(max-width:365px){
+  #modal[open]:has(#dialogBody>.jp-party){grid-template-rows:32px minmax(0,1fr) 46px;gap:4px;padding-block:4px}
+  #modal .jp-party{gap:4px}
+  #modal .jp-counts{font-size:12px}
+  #modal .jp-members{margin-top:4px;gap:4px}
+  #modal .jp-members .jp-member{grid-template-rows:clamp(31px,5.9dvh,44px) auto auto;padding-block:2px 4px}
+  #modal .jp-member .jp-label{font-size:11px}
+  #modal .jp-member .jp-down{bottom:32px}
+  #modal .jp-party>.rk-profile{padding:4px 6px;grid-template-columns:52px minmax(0,1fr) auto}
+  #modal .jp-party>.rk-profile>img{height:52px}
+  #modal .jp-party .rk-copy{gap:1px;font-size:12px}
+  #modal .jp-party .rk-copy strong{font-size:15px}
+  #modal .jp-party .jr-gauge{padding:5px}
+  #modal .jp-party .ep-stat,#modal .jp-party .jr-gauge-heading strong{font-size:13px}
+  #modal .jp-party .rk-facts .rk-line{padding:3px 5px}
+  #modal .jp-party .rk-facts small,#modal .jp-party .jp-help{font-size:12px}
+  #modal .jp-party .jp-gear,#modal .jp-party .jp-rename{min-height:39px;font-size:13px}
+  #modal .jp-choices .jp-order{grid-template-columns:5.1em 1fr;padding:6px;font-size:13px}
+  #modal .jp-choices .jp-order span{font-size:12px}
+}
+@media(max-height:535px){
+  #modal .jp-party .ep-stats-view[data-section=skills]{flex:none}
+  #modal .jp-party .ep-milestones{max-height:124px}
+}
+#modal .jp-party .ep-stats-view>.ep-tabs button{padding-inline:1px;white-space:nowrap}
+#modal .jp-party #partyManage{flex:1.27}
+#modal .jp-choices{grid-auto-rows:max-content;min-height:0}
+#modal .jp-party .ep-profile-schools small{font-size:11px}
+#modal .jp-party .ep-profile-schools button:last-child:nth-child(odd):has(small){grid-column:1/-1}
+@media(max-width:365px){
+  #modal .jp-party .ep-stats-view>.ep-tabs button{font-size:12px}
+  #modal .jp-party .ep-profile-schools button{font-size:12px}
+  #modal .jp-party .ep-profile-schools b{letter-spacing:-.03em}
+  #modal .jp-member .jp-label{letter-spacing:-.05em}
+}
+/* In landscape leave the formation in view when the profile needs scrolling. */
+@media(min-width:594px) and (max-height:520px){
+  #modal[open]:has(#dialogBody>.jp-party){width:min(812px,100vw - 10px)}
+  #modal .jp-party.ep-view{
+    display:grid;grid-template-columns:minmax(0,9fr) minmax(0,11fr);
+    grid-template-rows:max-content 1fr;align-items:start;column-gap:8px;
+  }
+  #modal .jp-party>.rk-profile{grid-row:2;padding-block:9px}
+  #modal .jp-members .jp-member{grid-template-rows:clamp(31px,12dvh,54px) auto auto}
+  #modal .jp-party .ep-stats-view[data-section=stats]{gap:4px}
+  #modal .jp-party .ep-stat{padding-block:5px}
+  #modal .jp-party>.ep-stats-view{
+    grid-area:1/2/3/3;max-height:calc(100dvh - 108px);overflow-y:auto;
+    overscroll-behavior:contain;scrollbar-width:thin;
+  }
+  #modal .jp-party .ep-stats-view>.ep-tabs{
+    position:sticky;top:-5px;z-index:1;background:var(--ep-surface);
+  }
+  #modal .jp-party .ep-stats-view>.ep-tabs button{font-size:12px}
+  #modal .jp-party .ep-stats-view>.ep-profile-body{flex:none}
+  #modal .jp-party .ep-glance .ep-milestones{max-height:148px}
+}

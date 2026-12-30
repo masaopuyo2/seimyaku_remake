@@ -2984,24 +2984,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     }
     return false;
   }
-  function memberNav(active,uid,select){
-    const index=active.findIndex(m=>m.uid===uid),owner=story;
-    const nav=textNode('nav','','jr-member-nav');
-    nav.setAttribute('aria-label','出撃中の仲間を切り替える');
-    function arrow(delta,label,title){
-      const target=active[(index+delta+active.length)%active.length].uid;
-      const btn=RUI.button(label,()=>{
-        if(nav.isConnected && modal.open && owner===story &&
-            Companions.activeParty(owner).some(m=>m.uid===target))select(target);
-      },'jr-row-button');
-      btn.setAttribute('aria-label',title);
-      return btn;
-    }
-    nav.append(arrow(-1,'≪','前の仲間'),textNode('span','出撃 '+(index+1)+' / '+active.length),arrow(1,'≫','次の仲間'));
-    return nav;
-  }
-  function openJournal(route,selectedUid,focusUid=null) {
-    const town=Boolean(story);
+  function openJournal(route) {
     if(route==='floorWild')return floorList();
     if(route==='map')return mapSheet(menu);
     if(route==='record')return recordPage();
@@ -3015,81 +2998,17 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(route==='sound')return soundPage(menu);
     if(route==='skills')return skillRoster(()=>{menu();el('menuSkills')?.focus({preventScroll:true});});
     if(route==='items')return openInventory(menu);
-    const active=town?Companions.activeParty(story):[];
-    const selected=active.find(mon=>mon.uid===selectedUid)||active[0];
-    const multiple=active.length>1;
-    if(route==='equipment' && town)return openFacility('equipment',()=>true,undefined,menu);
-
-    const choose=()=>openJournal(route,undefined,selected?.uid);
-    const back=multiple && selectedUid!=null ? choose : menu;
-    const party=route==='party';
-    const body=[];
-    if(party && town && story.roster.length){
-      const row=textNode('div','','jr-party-heading');
-      const counts=textNode('div','','jr-party-counts');
-      const deployed=textNode('b','出撃中 '+active.length+'体');deployed.dataset.partyCount='active';
-      const reserveCount=story.roster.length-active.length;
-      const reserve=textNode('span','控え '+reserveCount+'体','jr-party-reserve');reserve.dataset.partyCount='reserve';
-      counts.append(deployed,reserve,textNode('small','出撃枠 '+Companions.partySlots(story)+' / '+Companions.CAPACITY));
-      row.append(counts);
-      body.push(row);
-      body.push(textNode('p','控えの確認・編成変更は街の預かり所でできます。','jr-party-guide'));
-    }
-    if(multiple && selectedUid==null){
-      body.push(Journal.memberPicker(active,story.party,starterImage,uid=>openJournal(route,uid)));
-    }else if(party && town && story.roster.length && !selected){
-      body.push(textNode('p','出撃中の仲間がいません。','jr-party-guide'));
-    }else{
-      const member=selected?Companions.details(selected):null;
-      if(party && member){
-        if(multiple)body.push(memberNav(active,selected.uid,uid=>openJournal(route,uid)));
-        const tactics=textNode('button','','jr-current-tactic');
-        tactics.type='button';
-        tactics.id='partyTactics';
-        tactics.append(textNode('strong','作戦を変える'),textNode('span','現在　'+member.tactic.name));
-        tactics.onclick=()=>openPartyTactics(selected.uid);
-        body.push(tactics);
-        if(town&&!battle&&game.area==='town'){
-          const gear=textNode('button','装備を変更','jr-rename');
-          gear.type='button';gear.id='partyGear';
-          gear.onclick=()=>{
-            if(!gear.isConnected||!canCommitJournal('party'))return;
-            const scroll=gear.closest('.jr-party-scroll')?.scrollTop||0;
-            openFacility('equipment',()=>true,selected.uid,()=>{
-              openJournal('party',selected.uid);
-              const pane=el('partyGear')?.closest('.jr-party-scroll');
-              if(pane)pane.scrollTop=scroll;
-              el('partyGear')?.focus({preventScroll:true});
-            },true);
-          };
-          body.push(gear);
-        }
-        if(!battle){
-          const nameButton=textNode('button',selected.nickname?'名前を変える':'名前をつける','jr-rename');
-          nameButton.type='button';nameButton.id='partyRename';
-          nameButton.onclick=()=>{
-            if(nameButton.isConnected&&story===owner&&Companions.activeParty(owner).includes(selected))
-              editNickname(selected,()=>openJournal('party',selected.uid));
-          };
-          body.push(nameButton);
-        }
-      }
-      const owner=story;
-      body.push(party ? Journal.party(member,starterImage,!town,owner,{
-        canCommit:()=>owner===story && canCommitJournal('party') &&
-          Companions.activeParty(owner).includes(selected),save:persist
-      }) : Journal.equipment(member,starterImage,!town,story?.weapons));
-    }
-    const tacticsIndex=party ? body.findIndex(node=>node.id==='partyTactics') : -1;
-    if(tacticsIndex>=0){
-      const scroll=textNode('div','','jr-party-scroll');
-      scroll.append(...body.splice(tacticsIndex));
-      body.push(scroll);
-    }
-    sheet(route,party?'仲間':'装備',party?'COMPANION':'EQUIPMENT',body,[backButton(back)],back);
-    const first=el('dialogBody').querySelector('[data-member-uid="'+focusUid+'"]') ||
-      el('dialogBody').querySelector('[data-member-uid]:not(:disabled)');
-    if(first)first.focus({preventScroll:focusUid===null});
+    if(route==='equipment'&&story)return openFacility('equipment',()=>true,undefined,menu);
+    if(route!=='party'||!story)return;
+    const owner=story,area=game.area;
+    const back=()=>{menu();el('menuParty')?.focus({preventScroll:true})};
+    const canCommit=m=>owner===story&&area===game.area&&canCommitJournal('party')&&Companions.activeParty(owner).includes(m);
+    Journal.companions(owner,{
+      show:(id,title,body,buttons,prev)=>sheet(id,title,'COMPANION',[body],buttons,prev),
+      image:starterImage,back,save:persist,canCommit,rename:editNickname,
+      gear:area==='town'?(uid,done)=>openFacility('equipment',()=>true,uid,done,true):null,
+      train:(uid,done,schoolId)=>skillTraining(uid,null,{fromProfile:true,back:done,schoolId})
+    });
   }
   // On Android the keyboard can shrink the visual viewport without changing dvh.
   function fitStore(){
@@ -3174,22 +3093,6 @@ function libraryMove(key,x=9,y=11,dir='up'){
     el('nicknameReset').disabled=!previous;
     validate();fitNickname();input.focus();input.select();
   }
-  function openPartyTactics(uid) {
-    const owner=story;
-    const find=()=>owner && Companions.activeParty(owner).find(mon=>mon.uid===uid);
-    const member=find();
-    const back=()=>{
-      openJournal('party',uid);
-      el('partyTactics')?.focus({preventScroll:true});
-    };
-    if(!member)return back();
-    const page=RUI.tactics(Companions.activeParty(owner),uid,(current,id)=>{
-      if(owner!==story||!page.isConnected||!canCommitJournal('party-tactics')||!Companions.activeParty(owner).includes(current))return false;
-      current.tactic=id;persist();return true;
-    });
-    sheet('party-tactics',Companions.details(member).name+'の作戦','COMPANION',[page],[backButton(back)],back);
-    page.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
-  }
   function openObservation(back=null,startAtRewards=false,startId=null) {
     const owner=story;
     if(!owner || !isPlaying() || battle || cinematic || current())return;
@@ -3269,12 +3172,12 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const card=page.querySelector('[data-member-uid="'+focusUid+'"]') || page.querySelector('[data-member-uid]');
     (card || el('journalBack')).focus({preventScroll:focusUid===null});
   }
-  function skillTraining(uid,exitRoster,workshop=null) {
+  function skillTraining(uid,exitRoster,origin=null) {
     const owner=story,run=mine;
     const show=(id,title,body,buttons,prev)=>sheet(id,title,'SKILLS',[body],buttons,prev);
-    if(workshop){
-      WhistleRoster.training(owner,uid,workshop.back,show,
-        change=>canCommitJournal('breed-training')&&commitTown(owner,draft=>workshop.isHere()&&change(draft),true));
+    if(origin?.isHere){
+      WhistleRoster.training(owner,uid,origin.back,show,
+        change=>canCommitJournal('breed-training')&&commitTown(owner,draft=>origin.isHere()&&change(draft),true));
       return;
     }
     async function commit(change,current){
@@ -3288,7 +3191,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(saved&&solved)showToast('マスターのメモの謎が解けた！');
       return saved;
     }
-    WhistleRoster.training(owner,uid,current=>skillRoster(exitRoster,current,true),show,commit,{party:true});
+    const back=origin?.back||(current=>skillRoster(exitRoster,current,true));
+    WhistleRoster.training(owner,uid,back,show,commit,{party:true,fromProfile:origin?.fromProfile,schoolId:origin?.schoolId});
   }
   const fieldRecovery=new Set(['heal','mp','mix','revive']);
   const fieldKinds=new Set([...fieldRecovery,'seed','levelMax']);
@@ -4121,7 +4025,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R47-1.sav');
+        exportFile(blob,'Seimyaku2_Save_R47-3.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

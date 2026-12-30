@@ -84,6 +84,8 @@ window.WhistleRoster=(()=>{
     state.page=Math.max(0,Math.min(state.page||0,total-1));
     const root=el('section','ep-board ep-plate'),tools=el('div','ep-tools'),faces=el('div','ep-faces'),nav=el('div','ep-nav');
     root.setAttribute('aria-label',parents?'親を選ぶ':'仲間の一覧');
+    // Size a short search to its results, but don't shift controls while paging.
+    if(!parents)root.style.setProperty('--faces-rows',Math.max(1,Math.min(3,Math.ceil(rows.length/5))));
     function again(selector){
       redraw();
       focus(document.querySelector('#dialogBody .ep-board '+selector));
@@ -99,7 +101,7 @@ window.WhistleRoster=(()=>{
     function filters(){
       const edit={...q};
       let species=state.species;
-      const view=el('div','ep-view ep-find');
+      const view=el('div','ep-view ep-find'+(parents?'':' rk-filter'));
       const count=el('strong','ep-amount');
       count.setAttribute('aria-live','polite');
       const update=()=>{count.textContent='該当 '+findRows(s,edit,'acquired',species).length+'体'};
@@ -163,7 +165,7 @@ window.WhistleRoster=(()=>{
       if(!button?.isConnected||button.disabled)focus(jump);
     };
     function jumpTo(){
-      const view=el('div','ep-view ep-jump');
+      const view=el('div','ep-view ep-jump'+(parents?'':' rk-jump'));
       const label=el('label','','ページ番号　1 〜 '+total);
       const box=textInput('ページ番号',String(state.page+1),true,accept);
       const msg=el('p','ep-amount');
@@ -184,13 +186,16 @@ window.WhistleRoster=(()=>{
     const next=navButton('›','次のページ',()=>turn(state.page+1)),last=navButton('»','最後のページ',()=>turn(total-1));
     const jump=action('','ep-count',jumpTo);
     jump.setAttribute('aria-live','polite');
-    nav.append(first,prev,jump,next,last);root.append(tools,faces,nav);
+    nav.append(first,prev,jump,next,last);
+    if(!parents&&changed&&total===1&&rows.length)nav.append(action('条件解除','rk-reset',clear));
+    root.append(tools,faces,nav);
     function paint(){
       badge.textContent=state.badge==='rank'?'ランク':'サイズ';
       prev.disabled=first.disabled=state.page===0;
       next.disabled=last.disabled=state.page+1===total;
-      jump.textContent=(state.page+1)+' / '+total+'　'+(q.party==='reserve'?'控え':q.party?'出撃':'')+rows.length+'体';
-      jump.setAttribute('aria-label',jump.textContent+'　ページを指定');
+      const count=(q.party==='reserve'?'控え':q.party?'出撃':'')+rows.length+'体';
+      jump.textContent=!parents&&total===1?count:(state.page+1)+' / '+total+'　'+count;
+      jump.setAttribute('aria-label',jump.textContent+(total>1?'　ページを指定':''));
       jump.disabled=total===1;
       faces.replaceChildren();
       for(const m of rows.slice(state.page*size,(state.page+1)*size)){
@@ -216,7 +221,7 @@ window.WhistleRoster=(()=>{
         if(changed)empty.append(action('条件を解除','',clear));
         else if(!parents&&s.party.length)empty.append(action('全員を見る','',()=>apply({party:''},undefined)));
         faces.append(empty);
-      }else while(faces.childElementCount<size)faces.append(el('span','ep-space'));
+      }else if(parents)while(faces.childElementCount<size)faces.append(el('span','ep-space'));
     }
     root.flip=delta=>turn(state.page+delta);
     let down=null,timer;
@@ -259,7 +264,7 @@ window.WhistleRoster=(()=>{
   },true);
   document.addEventListener('keydown',e=>{
     if(e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey||e.target.closest('input,select,textarea,[contenteditable],.ep-hint'))return;
-    const panel=document.querySelector('#modal[open]:not([inert]) .ep-board');
+    const panel=document.querySelector('#modal[open]:not([inert]):not(:has(dialog[open])) .ep-board');
     if(panel?.flip&&['ArrowLeft','ArrowRight'].includes(e.key)){
       e.preventDefault();e.stopPropagation();panel.flip(e.key==='ArrowLeft'?-1:1);
     }
@@ -334,6 +339,7 @@ window.WhistleRoster=(()=>{
     return row=>{
       if(row===current)return;
       current=row;title.textContent=row.name;
+      grid.style.setProperty('--tier-rows',Math.ceil(row.tiers.length/2));
       fit(true);
       observer.observe(grid);
     };
@@ -348,7 +354,7 @@ window.WhistleRoster=(()=>{
     nav.append(prev,count,next);bar.append(el('small','ep-status',summary),nav);nav.hidden=pages<2;
     root.append(bar,wrap);
     function show(delta){
-      const page=state[key]=(state[key]||0)+delta;
+      const page=state[key]=Math.max(0,Math.min(pages-1,(state[key]||0)+delta));
       prev.disabled=page===0;next.disabled=page+1>=pages;
       count.textContent=(page+1)+' / '+pages;
       wrap.replaceChildren();
@@ -358,26 +364,29 @@ window.WhistleRoster=(()=>{
     }
     show(0);
   }
-  function schoolView(root,d,state){
+  function schoolView(root,d,state,story=null,onSelect){
     const rows=d.skills.concat(d.reserveSkills);
     if(!rows.length){root.append(el('p','','現在の系統はありません。'));return}
-    const stored=row=>d.reserveSkills.includes(row);
+    const stored=row=>d.reserveSkills.some(item=>item.id===row.id);
+    const limit=8,selected=rows.findIndex(row=>row.id===state.skill);
+    if(selected>=0)state['系統']=Math.floor(selected/limit);
     const summary='活動 '+d.skills.length+'/'+d.skillCapacity+'　保留 '+d.reserveSkills.length+'　未使用 '+d.sp+' SP';
-    profilePages(root,state,'系統',rows,8,summary,(wrap,group)=>{
+    profilePages(root,state,'系統',rows,limit,summary,(wrap,group)=>{
       const list=el('div','ep-profile-schools'),preview=el('section','ep-glance');
       const display=milestones(preview,{stored,positions:state.positions});
       wrap.append(list,preview);
       function select(row){
         state.skill=row.id;
+        onSelect?.();
         for(const b of list.children)b.setAttribute('aria-pressed',String(b.dataset.schoolId===row.id));
-        display(row);
+        display(story?{...row,warning:schoolNotes(story,row).warning}:row);
       }
       for(const row of group){
         const button=action('','',()=>select(row));
         button.dataset.schoolId=row.id;
         if(stored(row))button.append(el('small','','保留'));
-        button.append(el('span','',row.name),el('b','',row.points+' SP'));
-        button.setAttribute('aria-label',(stored(row)?'保留　':'')+row.name+'　'+row.points+' SP');
+        button.append(el('span','',row.name),el('b','',row.points+(story?' / '+row.max:' SP')));
+        button.setAttribute('aria-label',(stored(row)?'保留　':'')+row.name+'　'+row.points+(story?' / '+row.max:'')+' SP');
         list.append(button);
       }
       select(group.find(row=>row.id===state.skill)||group[0]);
@@ -396,14 +405,48 @@ window.WhistleRoster=(()=>{
       }
     });
   }
-  function stats(s,m,picker){
-    const d=Companions.details(m),root=el('section','ep-stats-view ep-plate');
-    const tabs=el('div','ep-tabs'),state={positions:new Map()};
-    const controls=['能力','特性','スキル','特技'].map((label,i)=>action(label,'',b=>{
-      if(i===1)hint(b,{rows:d.traits.map(t=>({title:t.name,label:t.kind+'　'+d.actionName,text:t.description}))});
-      else render(i);
+  // Both full profiles show all traits. The smaller workshop preview uses a hint card.
+  function traitList(d){
+    const rows=el('div','rk-traits');
+    rows.setAttribute('aria-label','特性と効果');
+    if(!d.traits.some(t=>t.name===d.actionName))
+      rows.append(el('div','ep-status','行動回数　'+d.actionName));
+    for(const t of d.traits){
+      const item=el('section','rk-trait'),head=el('div','rk-line');
+      head.append(el('strong','',t.name),el('small','',t.kind));
+      item.append(head,el('p','',t.description));
+      rows.append(item);
+    }
+    return rows;
+  }
+  function keeperStats(d){
+    const info=el('div','rk-facts');
+    const line=(key,value)=>{
+      const row=el('div','rk-line');
+      row.append(el('small','',key),el('span','',value));info.append(row);
+    };
+    line('装備',d.weapon?.name||'なし');
+    line('作戦',d.tactic.name);
+    line('未使用SP',d.sp+' SP');
+    line(d.awakened?'✦ 星昇覚醒済':'レベル上限','Lv.'+d.levelCap);
+    if(d.xpRemaining)line('次のレベルまで',d.xpRemaining+' EXP');
+    return info;
+  }
+  function stats(s,m,picker,profile=null){
+    const d=profile?.member||Companions.details(m),root=el('section','ep-stats-view ep-plate');
+    const tabs=el('div','ep-tabs'),state=profile?.state||{positions:new Map()};
+    const labels=['能力','特性','スキル','特技'];
+    if(profile)labels.push('個体管理');
+    const controls=labels.map((label,i)=>action(label,'',b=>{
+      if(i===1&&!profile)hint(b,{rows:d.traits.map(t=>({title:t.name,label:t.kind+'　'+d.actionName,text:t.description}))});
+      else if(b.getAttribute('aria-pressed')!=='true'){render(i);focus(b)}
     }));
-    controls[1].setAttribute('aria-haspopup','dialog');
+    if(profile){
+      controls[0].id=profile.member?'partyOverview':'ranchDetailsOverview';
+      controls[4].id=profile.member?'partyManage':'ranchManage';
+      tabs.setAttribute('role','group');
+      tabs.setAttribute('aria-label','仲間の詳細');
+    }else controls[1].setAttribute('aria-haspopup','dialog');
     controls[1].disabled=!d.traits.length;
     // Keep the comparison local to this visit. Only retain a UID across saves.
     const pin=action('比較','ep-pin',()=>{
@@ -411,16 +454,23 @@ window.WhistleRoster=(()=>{
       render(0);focus(pin);
     });
     const other=()=>s.roster.find(row=>row.uid===picker.compare);
-    tabs.append(...controls,pin);
+    tabs.append(...controls);
+    if(!profile||profile.pinHost)(profile?.pinHost||tabs).append(pin);
     function render(i){
       const ref=other(),base=ref&&ref!==m?Companions.battleStats(ref):null;
       pin.textContent=ref?'解除':'比較';
       pin.setAttribute('aria-pressed',String(!!ref));
       pin.title=ref?'比較を終了する':'この仲間を比較の基準にする';
-      controls.forEach((b,k)=>{if(k!==1)b.setAttribute('aria-pressed',String(i===k))});
+      controls.forEach((b,k)=>{if(profile||k!==1)b.setAttribute('aria-pressed',String(i===k))});
+      if(profile){
+        profile.onTab?.(i);
+        root.dataset.section=['stats','traits','skills','moves','manage'][i];
+        pin.textContent=ref?'比較解除':'比較';
+        pin.setAttribute('aria-label',pin.title);
+      }
       root.replaceChildren(tabs);
       if(i===0){
-        if(ref)root.append(el('div','ep-status ep-versus',base?name(ref)+' #'+ref.uid+' との差（装備込み）':'比較の基準にしました。ほかの仲間の詳細を開いてください。'));
+        if(ref)root.append(el('div','ep-status ep-versus',base?name(ref)+' #'+ref.uid+' との差（装備込み）':profile?.member?'比較の基準です。上の顔を選ぶと能力の差が出ます。':'比較の基準にしました。ほかの仲間の詳細を開いてください。'));
         const table=el('div','ep-attributes');
         for(const [k,title] of Object.entries(attrs)){
           const item=el('div','ep-stat');
@@ -432,13 +482,19 @@ window.WhistleRoster=(()=>{
           }
           table.append(item);
         }
-        root.append(table,el('div','ep-status',d.speciesName+'　'+d.family+'　'+d.element+'属性'),
+        if(profile?.overview)profile.overview(root,table);
+        else if(profile)root.append(table,keeperStats(d));
+        else root.append(table,el('div','ep-status',d.speciesName+'　'+d.family+'　'+d.element+'属性'),
           el('div','', '装備　'+(d.weapon?.name||'なし')+'　未使用 '+d.sp+' SP'),
           el('div','',d.awakened?'✦ 星昇覚醒済　上限 Lv.'+d.levelCap:'上限 Lv.'+d.levelCap+(d.xpRemaining?'　次のLvまで '+d.xpRemaining+' EXP':'')));
-      }else if(i===2)schoolView(root,d,state);
-      else moveView(root,d,state);
+      }else if(i===1)root.append(traitList(d));
+      else if(i===2)schoolView(root,d,state,profile?.member?s:null,profile?.onSchool);
+      else if(i===3)moveView(root,d,state);
+      else profile.management(root);
     }
-    render(0);return root;
+    const tab=profile?.tab??(profile?.manage?4:0);
+    render(controls[tab]?.disabled?0:tab);
+    return root;
   }
   function details(story,m,back,show,picker){
     const view=el('div','ep-view');
@@ -447,11 +503,11 @@ window.WhistleRoster=(()=>{
   }
   // Keep the workshop in place. A native child dialog blocks taps on the
   // spend/confirm buttons underneath and takes only its content's height.
-  function workshopDialog(trigger,popup,onArrow,onClose){
-    const owner=trigger.closest('.ep-sheet,.ep-view')||trigger.closest('#modal')?.querySelector('#dialogBody>.ep-view');
+  function workshopDialog(trigger,popup,onArrow,onClose,canClose=()=>true){
+    const owner=trigger.closest('.ep-sheet,.ep-view')||trigger.closest('#modal')?.querySelector('#dialogBody>:is(.ep-sheet,.ep-view)');
     if(!owner?.isConnected||owner.querySelector('dialog[open]'))return;
     function close(){
-      if(!popup.open)return;
+      if(!popup.open||!canClose())return;
       popup.close();popup.remove();onClose?.();
       if(trigger.isConnected)focus(trigger);
     }
@@ -803,10 +859,13 @@ window.WhistleRoster=(()=>{
     render();
   }
   // Never replace the overview to inspect a school or one of its tiers.
-  function training(s,uid,back,show,commit,{party=false}={}){
-    let busy=false,tab=0,highlight=null,reservePage=0;
-    let outId,inId;
+  function training(s,uid,back,show,commit,{party=false,fromProfile=false,schoolId=null}={}){
+    const student=fromProfile?Companions.activeParty(s).find(m=>m.uid===uid):null;
+    const stored=student?.reserveSkills?.findIndex(r=>r.id===schoolId)??-1;
+    let busy=false,tab=stored>=0?1:0,highlight=student?.skills?.find(r=>r.id===schoolId)?.id;
+    let outId,inId=stored>=0?schoolId:null;
     const perPage=7;
+    let reservePage=stored>=0?Math.floor(stored/perPage):0;
     const pending=new Map();
     let baseline=null;
     function draw(notice='',target=''){
@@ -910,7 +969,7 @@ window.WhistleRoster=(()=>{
       }
       function leave(){
         if(party&&tab===1)return go(0,'[data-school-id="'+highlight+'"]');
-        guard(()=>back(uid));
+        guard(()=>back(uid,highlight));
       }
       function guard(proceed,switching=false){
         if(busy||!panel.isConnected||panel.querySelector('dialog[open]'))return;
@@ -1003,7 +1062,7 @@ window.WhistleRoster=(()=>{
       const buttons=spent?[
         step('全て取り消す','epCancelSP',cancelAll),
         {...step(spent+(party?' SPを確定':' SPで確定して戻る'),'epCommitSP',commitAll),primary:true}
-      ]:[step(party?(tab?'育成へ戻る':'仲間一覧'):'配合へ戻る','journalBack',leave)];
+      ]:[step(party?(tab?'育成へ戻る':fromProfile?'仲間へ戻る':'仲間一覧'):'配合へ戻る','journalBack',leave)];
       if(party&&!tab){
         buttons.splice(1,0,step('検索','epPartyFind',search));
         if(!spent&&reserve.length)buttons.push(step('保留と入替（'+reserve.length+'）','epPartyReserve',
@@ -1018,7 +1077,7 @@ window.WhistleRoster=(()=>{
           const b=action(n<0?'‹':'›','ep-party-arrow',()=>guard(()=>{
             const next=members[(at+n+members.length)%members.length];
             if(Companions.activeParty(s).some(item=>item.uid===next.uid)){
-              training(s,next.uid,back,show,commit,{party:true});
+              training(s,next.uid,back,show,commit,{party:true,fromProfile});
               focus(document.querySelector('#dialogBody [data-party-shift="'+n+'"]'));
             }
           },true));

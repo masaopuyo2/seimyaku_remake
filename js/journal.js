@@ -315,19 +315,6 @@
     return node;
   }
 
-  function memberPicker(roster,activeUids,image,select){
-    const active=new Set(activeUids);
-    const node=rosterList(roster,'仲間を選ぶ',mon=>{
-      const location=active.has(mon.uid)?'出撃':'控え';
-      const tactic=BattleData.TACTICS[mon.tactic].name;
-      const cap=mon.lv>=Companions.levelCap(mon)?' ・ Lv.MAX':'';
-      return MenuCards.member(MenuCards.companion(mon),{
-        image,onSelect:()=>select(mon.uid),detail:location+' ・ '+tactic+cap
-      });
-    });
-    node.classList.add('jr-companion-picker');
-    return node;
-  }
   function skillRoster(roster,image,select,focusUid=null){
     if(!roster.length)return empty('出撃中の仲間がいません','仲間を編成すると、ここでスキルを育てられます。','skills');
     const node=rosterList(roster,'出撃中の仲間',mon=>{
@@ -455,17 +442,179 @@
     update();
     return box;
   }
-  function party(member,imageFor,trialMode=false,story,actions) {
-    if(!member)return empty('仲間はまだいません',
-      trialMode?'仲間の記録は物語の冒険メニューで確認できます。':'星灯城の謁見の間で、飼育係ナギから最初の仲間を迎えられます。','party');
-    const node=information(member,imageFor,false);
-    if(story && actions){
-      const head=node.querySelector('.jr-member-head');
-      head.after(artOptions(story,{...actions,uid:member.uid,refresh:()=>{
-        head.querySelector('.jr-portrait').replaceWith(picture(member,imageFor));
-      }}));
+  // Keep only the selection and reading positions between screens. Equipment and
+  // SP commits can replace every member object, including the one being viewed.
+  function companions(story,ui){
+    const picker={},pages=new Map();
+    let tab=0;
+    function pageFor(uid){
+      if(!pages.has(uid))pages.set(uid,{positions:new Map()});
+      return pages.get(uid);
     }
-    return node;
+    const step=(id,label,run)=>({id,label,run,stay:true});
+    const back=step('journalBack','戻る',ui.back);
+    const focus=b=>b?.focus({preventScroll:true});
+    const name=m=>m.nickname||BattleData.SPECIES[m.species].name;
+    function draw(uid,target){
+      const team=Companions.activeParty(story);
+      const m=team.find(x=>x.uid===uid)||team[0];
+      if(!m){
+        const none=story.roster.length?
+          empty('出撃中の仲間がいません','控え '+story.roster.length+'体。街の預かり所で「引き出す」を選んでください。','party'):
+          empty('仲間はまだいません','星灯城の謁見の間で、飼育係ナギから最初の仲間を迎えられます。','party');
+        return ui.show('party','仲間',none,[back],ui.back);
+      }
+      uid=m.uid;
+      const d=Companions.details(m),multiple=team.length>1;
+      const body=tag('div','ep-view rk-details jp-party');
+      body.dataset.partyUid=uid;
+      const live=()=>body.isConnected&&body.closest('dialog')?.open&&Companions.activeParty(story).includes(m);
+      const editable=()=>live()&&ui.canCommit(m);
+      const state=pageFor(uid);
+      const top=tag('div','jp-team');
+      const counts=tag('div','jp-counts'),active=tag('b','','出撃中 '+team.length+'体');
+      const reserve=tag('span','','控え '+(story.roster.length-team.length)+'体');
+      active.dataset.partyCount='active';reserve.dataset.partyCount='reserve';
+      counts.append(active,tag('span','','出撃枠 '+Companions.partySlots(story)+' / '+Companions.CAPACITY),reserve);
+      top.append(counts);
+      const face=id=>'[data-member-uid="'+id+'"]';
+      if(multiple){
+        const nav=tag('nav','jp-members');
+        nav.setAttribute('aria-label','出撃中の仲間を切り替える');
+        for(const ally of team){
+          const choose=RUI.button('',()=>{
+            if(nav.isConnected&&ally!==m&&live())draw(ally.uid,face(ally.uid));
+          },'jp-member');
+          const info=MenuCards.companion(ally);
+          choose.dataset.memberUid=ally.uid;
+          choose.setAttribute('aria-pressed',String(ally===m));
+          const label=team.some(other=>other!==ally&&name(other)===info.name)?'#'+ally.uid:info.name;
+          const order=BattleData.TACTICS[ally.tactic].name;
+          choose.title=info.name+' #'+ally.uid+'　Lv.'+info.level+'　HP '+info.hp+'/'+info.maxHp+'　MP '+info.mp+'/'+info.maxMp+'　'+order;
+          choose.setAttribute('aria-label',choose.title+(ally.hp?'':'　戦闘不能'));
+          choose.append(ui.image(ally.species,ally.uid),tag('span','jp-label',label));
+          const bars=tag('span','jp-bars');
+          for(const key of ['hp','mp']){
+            const bar=tag('span','jr-bar'),fill=tag('i');
+            fill.style.width=Math.min(100,100*ally[key]/Math.max(1,key==='hp'?info.maxHp:info.maxMp))+'%';
+            bar.append(fill);bars.append(bar);
+          }
+          choose.append(bars);
+          if(!ally.hp)choose.append(tag('span','jp-down','戦闘不能'));
+          nav.append(choose);
+        }
+        top.append(nav);
+      }
+      const profile=tag('div','rk-profile ep-plate'),copy=tag('div','rk-copy');
+      copy.setAttribute('aria-live','polite');
+      const title=tag('strong','',d.name);
+      if(d.awakened)title.prepend(tag('span','jp-awake','✦ '));
+      const level='Lv.'+d.level+' ＋'+d.plus+'　'+d.rank+'ランク　'+d.size+'・'+d.slots+'枠';
+      const family=d.family+'　'+d.element+'属性';
+      copy.append(title,tag('span','rk-tags',level),tag('span','rk-flags',family+(!m.hp?'　戦闘不能':'')));
+      const pin=tag('div','rk-compare');
+      pin.append(tag('span','','#'+uid));
+      profile.append(ui.image(m.species,uid),copy,pin);
+      const stats=WhistleRoster.stats(story,m,picker,{member:d,tab,state,pinHost:multiple?pin:null,
+        onTab:i=>{tab=i;trainingLabel()},onSchool:trainingLabel,overview,management});
+      function trainingLabel(){
+        if(!body.isConnected)return;
+        const label=document.querySelector('#partyTrain .jp-training-label');
+        const held=tab===2&&d.reserveSkills.some(row=>row.id===state.skill);
+        if(label)label.textContent=held?'保留と入替':'スキル育成';
+      }
+      body.append(top,profile,stats);
+      function overview(root,table){
+        const vitals=Array.from(table.children).slice(0,2);
+        if(!picker.compare)for(const [i,key] of ['hp','mp'].entries()){
+          vitals[i].replaceWith(gauge(key.toUpperCase(),d[key],key==='hp'?d.maxHp:d.maxMp,key));
+        }
+        const facts=tag('div','rk-facts');
+        function line(label,value){
+          const row=tag('div','rk-line');
+          row.append(tag('small','',label),tag('span','',value));facts.append(row);
+        }
+        if(d.level>=d.levelCap)line('レベル上限','Lv.'+d.levelCap+'　到達');
+        else line('経験値　'+d.xp+' / '+d.xpRequired,'次まで '+d.xpRemaining+' EXP');
+        if(d.growthSpecialties.length)line('伸びやすい能力',d.growthSpecialties.join('・'));
+        const gear=tag(ui.gear?'button':'div','jp-gear');
+        gear.append(tag('span','','装備'),tag('b','',d.weapon?.name||'なし'));
+        if(ui.gear){
+          gear.id='partyGear';gear.type='button';
+          gear.append(tag('span','','変更 ›'));
+          gear.onclick=()=>{if(gear.isConnected&&editable())ui.gear(uid,()=>draw(uid,'#partyGear'))};
+        }else gear.append(tag('small','','変更は街で'));
+        root.append(table,facts,gear);
+      }
+      function management(root){
+        const summary=tag('div','jp-description');
+        summary.append(tag('strong','',d.speciesName+(d.awakened?'　✦ 星昇覚醒済':'')),
+          tag('span','','レベル上限　Lv.'+d.levelCap));
+        if(d.description)summary.append(tag('p','',d.description));
+        const rename=RUI.button(m.nickname?'名前を変える':'名前をつける',()=>{
+          if(rename.isConnected&&editable())ui.rename(m,()=>draw(uid,'#partyRename'));
+        },'jp-rename');
+        rename.id='partyRename';
+        const art=artOptions(story,{uid,canCommit:editable,save:ui.save,refresh:()=>{
+          for(const img of body.querySelectorAll('.rk-profile>img,'+face(uid)+'>img'))
+            img.replaceWith(ui.image(m.species,uid));
+        }});
+        root.append(summary,rename,art,tag('small','jp-help','控えの確認や編成変更は街の預かり所でできます。'));
+      }
+      function train(){
+        if(!editable())return;
+        ui.train(uid,(current,school)=>{
+          if(school)pageFor(current).skill=school;
+          draw(current,'#partyTrain');
+        },tab===2?state.skill:null);
+      }
+      function orders(){
+        if(!live())return;
+        const trigger=document.getElementById('partyTactics'),popup=tag('dialog','ep-hint jp-orders');
+        popup.id='partyOrders';
+        const head=tag('div','jp-order-head'),heading=tag('h3','',d.name+'の作戦');
+        heading.id='partyOrdersTitle';popup.setAttribute('aria-labelledby',heading.id);
+        const close=RUI.button('×',()=>dismiss(),'jp-close');
+        close.setAttribute('aria-label','閉じる');
+        head.append(heading,close);
+        const choices=tag('div','jp-choices');
+        for(const [key,plan] of Object.entries(BattleData.TACTICS)){
+          const choice=RUI.button('',()=>{
+            if(!popup.open||!popup.isConnected)return;
+            dismiss();
+            if(m.tactic===key||!editable())return;
+            m.tactic=key;
+            ui.save();
+            draw(uid,'#partyTactics');
+          },'jp-order');
+          choice.dataset.tactic=key;
+          choice.setAttribute('aria-pressed',String(key===m.tactic));
+          choice.autofocus=key===m.tactic;
+          choice.append(tag('b','',plan.name),tag('span','',plan.desc));
+          choices.append(choice);
+        }
+        popup.append(head,choices);
+        function move(delta){
+          const buttons=Array.from(choices.children),at=buttons.indexOf(document.activeElement);
+          buttons[(at+delta+buttons.length)%buttons.length].focus();
+        }
+        popup.addEventListener('keydown',e=>{
+          if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+            e.preventDefault();move(e.key==='ArrowUp'?-1:1);
+          }
+        });
+        const dismiss=WhistleRoster.workshopDialog(trigger,popup,move);
+      }
+      ui.show('party','仲間',body,[back,step('partyTactics','作戦',orders),
+        step('partyTrain','スキル育成',train)],ui.back);
+      const tactic=document.getElementById('partyTactics'),training=document.getElementById('partyTrain');
+      tactic.setAttribute('aria-haspopup','dialog');tactic.append(tag('small','',d.tactic.name));
+      training.replaceChildren(tag('span','jp-training-label'),tag('small','','未使用 '+d.sp+' SP'));
+      trainingLabel();
+      const selected=body.querySelector(face(uid))||body.querySelector('.ep-tabs button[aria-pressed=true]');
+      focus((target&&document.querySelector(target))||selected);
+    }
+    draw();
   }
   function starter(member,imageFor) { return information(member,imageFor,true); }
   function equipment(member,imageFor,trialMode=false,weapons={}) {
@@ -620,5 +769,5 @@
     if(title)node.append(rowButton('toTitle','タイトルへ',null,'home',title));
     return node;
   }
-  window.Journal=Object.freeze({home,elements,artOptions,party,starter,items,equipment,settings,record,memberPicker,itemTargets,seedQuantity,skillRoster,townShortcuts,chooseFacility});
+  window.Journal=Object.freeze({home,elements,artOptions,companions,starter,items,equipment,settings,record,itemTargets,seedQuantity,skillRoster,townShortcuts,chooseFacility});
 })();
