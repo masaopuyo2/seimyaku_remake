@@ -107,6 +107,76 @@ dialog[open]:has(.fr-desk) #modalBtns { margin-top:12px; }
 .fr-button.fr-slot .fr-slot-label { color:#d7c095;font-size:11px;letter-spacing:.08em; }
 .fr-slot strong { overflow-wrap:anywhere;line-height:1.35; }
 .fr-add { display:grid;place-items:center;min-height:32px;color:var(--fr-brass);font-size:22px;line-height:1; }
+
+/* The practice desk uses two tiles of the same 2 × 2 sheet as the story. */
+dialog[open]:has(.fr-practice) { width:min(454px,calc(100% - 16px)); }
+dialog:has(.fr-practice) :is(#dialogTitle,#modalBtns) { margin-block:6px; }
+.fr-practice { gap:9px; }
+.fr-altar {
+  position:relative;isolation:isolate;aspect-ratio:16/9;width:min(100%,47dvh);margin:auto;
+  overflow:hidden;background:#12252a;box-shadow:0 0 0 1px #849785;
+}
+.fr-altar>img {
+  position:absolute;inset:0;width:200%;max-width:none;height:200%;image-rendering:pixelated;pointer-events:none;
+}
+.fr-socket {
+  position:absolute;top:63%;left:24%;transform:translate(-50%,-50%);
+  width:20%;height:36%;padding:0;display:grid;place-items:center;
+  cursor:pointer;touch-action:manipulation;
+}
+.fr-socket+.fr-socket { left:44.5%; }
+.fr-no-art .fr-socket { top:50%;left:35%;border:1px solid var(--fr-brass);border-radius:50%; }
+.fr-no-art .fr-socket+.fr-socket { left:65%; }
+.fr-socket .fr-stone.fr-crystal { visibility:hidden;width:68%;height:auto;aspect-ratio:1; }
+.fr-socket .fr-gem { width:100%;height:auto;margin:0; }
+.fr-socket.fr-filled .fr-stone { visibility:visible; }
+.fr-animated .fr-socket.fr-filled .fr-stone { animation:fr-place .23s steps(5); }
+@keyframes fr-place { from{transform:translateY(-30%)} 74%{transform:translateY(5%)} }
+.fr-teacher {
+  display:grid;grid-template-columns:1fr auto;gap:3px;min-height:5em;align-content:start;
+  border-left:2px solid #c9aa73;background:#1c353a;padding:7px 11px;
+}
+.fr-teacher b { color:var(--fr-brass);font:700 14px/1.45 var(--serif);letter-spacing:.12em; }
+.fr-teacher span { color:#b8cdc3;font-size:12px;font-variant-numeric:tabular-nums; }
+.fr-teacher p { grid-column:1/-1;line-height:1.6;min-height:3.2em;line-break:strict;white-space:pre-line; }
+.fr-practice .fr-slot {
+  min-height:74px;grid-template-columns:auto 1fr;align-items:center;gap:2px 5px;
+  background:#203a3d;line-height:1.4;
+}
+.fr-practice .fr-slot .fr-stone { grid-row:1/3; }
+.fr-practice .fr-slot small { color:var(--fr-brass); }
+.fr-practice .fr-slot[aria-pressed="true"] { border-color:#bda675;background:#35473c;color:#ffe7ac; }
+.fr-practice .fr-slot[aria-pressed="true"] small { color:#c7dfd3; }
+.fr-practice .primary { font-size:16px;min-height:48px; }
+.fr-opened .fr-socket { display:none; }
+.fr-opened .fr-altar>img { top:-100%; }
+.fr-opened.fr-animated .fr-altar>img { animation:fr-unveil .36s ease-out; }
+@keyframes fr-unveil { from{opacity:.1} }
+.fr-world {
+  position:absolute;inset:auto 0 0;padding:8px 5px;text-align:center;color:#fff4d7;background:#0c1d27cb;
+  font:700 clamp(17px,4.8vw,22px)/1.4 var(--serif);letter-spacing:.18em;
+}
+@media(max-height:650px){
+  .fr-practice { gap:6px; }
+  .fr-practice .fr-slot { min-height:57px; }
+  .fr-practice .fr-altar { width:min(100%,41dvh); }
+  .fr-teacher { font-size:13px;padding:5px 9px; }
+  dialog:has(.fr-practice) :is(#dialogTitle,#modalBtns) { margin-block:3px; }
+}
+@media(max-width:355px){
+  .fr-practice .fr-slot { padding-inline:4px;font-size:13px; }
+  .fr-teacher { font-size:13px; }
+}
+@media(orientation:landscape) and (max-height:500px) and (min-width:540px){
+  dialog[open]:has(.fr-practice) { width:min(718px,calc(100% - 16px));padding-block:7px; }
+  dialog:has(.fr-practice) .modal-head { position:absolute;top:3px;right:6px; }
+  dialog:has(.fr-practice) .eyebrow { display:none; }
+  dialog:has(.fr-practice) #dialogTitle { margin:0 48px 4px 0;line-height:36px; }
+  dialog:has(.fr-practice) #modalBtns button { margin:0;min-height:44px;width:100%; }
+  .fr-practice { grid-template-columns:1fr minmax(265px,1fr);align-items:center; }
+  .fr-practice .fr-altar { grid-row:1/4;width:100%; }
+  .fr-practice .fr-slot { font-size:13px;padding-inline:4px; }
+}
 .fr-odds { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;text-align:center; }
 .fr-odds > div { padding:4px;border:1px solid #395856;background:#162b30; }
 .fr-odds dt { color:var(--jr-muted);font-size:11px; }

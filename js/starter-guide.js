@@ -13,7 +13,7 @@ window.StarterGuide=(()=>{
      steps:[
        ['灯台広場からどこへ行く？','広場の真ん中の模様が目印。「次の図」で職人通りと波止場を見てみよう。'],
        ['歩く・話す・調べる','十字キーか、矢印キー・WASDで移動。長押しで続けて歩けるよ。人や看板の方を向いて、中央のボタンか Enter・Space を押そう。'],
-       ['地図から施設へひと飛び','相棒を迎えて自由に動けるようになったら、街で「周辺地図」を開こう。金色のひし形が現在地。「街のショートカット」で施設の前まで移動できるよ。'],
+       ['地図から施設へひと飛び','相棒を迎えて自由に動けるようになったら、街で「周辺地図」を開こう。金色のひし形が現在地。地図の地名を押すと移動できるよ。職人通りや星路の入口では、続けて施設を選ぼう。下の「街のショートカット」からも直接行けるよ。'],
        ['道具屋で肉を買う','職人通りの左上が道具屋。「買う」→「勧誘・配合」で肉を選び、個数を決めよう。「決定」を押す前に合計金額を確認してね。'],
        ['酒場でひと休み','波止場の「三日月亭」に入って、カウンター中央の店主の前で「休む」。料金を確かめて「休息する」を選ぼう。']
      ],tip:'迷ったら「現在の目的」の下を見てね。今いる場所から、次に通る出口が分かるよ。'},
@@ -42,9 +42,9 @@ window.StarterGuide=(()=>{
     {id:'party',title:'仲間の編成',label:'控え・預かり所',icon:'paw',tags:'ぱーてぃ 編成 へんせい 手がかり 図鑑 あずかり いない 消えた 出ない 変更 入れ替え 入替 倉庫 預り所 サイズ 加入 交換 枠 ひきだす',
      steps:[
        ['仲間にしたのに戦闘に出ない','新しく勧誘した子は「控え」に入るよ。街の「周辺地図」から「預かり所」へ。歩いて行くなら灯台広場の東の職人通りだよ。'],
-       ['出撃メンバーに加えよう','預かり所で控えの仲間を選んで「引き出す」。空き枠を確かめて「決定」を押そう。'],
-       ['出撃枠と仲間の入れ替え','出撃枠は合計4枠。Sは1枠、Lは2枠、Gは3枠を使うよ。空きがなければ「出撃メンバーと交換」で、控えに移す仲間を選ぼう。'],
-       ['大切な仲間を残したい','預かり所で「配合保護する」を選ぼう。お気に入りに登録しただけでは、配合の親に選べてしまうよ。'],
+       ['出撃メンバーに加えよう','上の一覧で控えの子を選んで「引き出す」。個体番号と空き枠を確かめて決めよう。休ませたい子は出撃欄で選んで「預ける」だよ。'],
+       ['出撃枠と仲間の入れ替え','出撃は合計4枠。Sは1枠、Lは2枠、Gは3枠を使うよ。控えの子を選んで「交換へ」を押すと、出撃欄から休ませる子を何匹でも選べるよ。動ける子を少なくとも1匹残そう。'],
+       ['大切な仲間を残したい','「詳細」から「個体管理」で「配合保護」をつけると、配合の親に選べなくなるよ。♥はお気に入りの目印。人生縛りでは、保護中も戦闘で倒れた子は戻ってこないよ。'],
        ['いろんな魔物を集めたら','「メニュー」→「魔物の観測帖」→「特殊配合の手引き」を開いてみよう。仲間にした種類が増えると、新しい手がかりが見つかるよ。'],
        ['仲間が1体もいなくなったら','出撃中にも控えにも仲間がいないときは、灯台広場の西にある波止場で灯台守に相談しよう。']
      ],tip:'出撃枠がいっぱいでも仲間は増やせるよ。街に戻ったら預かり所をのぞいてみてね。'},
@@ -59,17 +59,17 @@ window.StarterGuide=(()=>{
     {id:'arena',title:'初めての格闘場',label:'場所・連戦の準備',icon:'flag',tags:'Gランク 勝てない 闘技場 条件 挑戦 行き先 どこ 全滅 装備 武器',
      steps:[
        ['受付はどこ？','灯台広場から東の職人通りへ。さらに東の「格闘場・前庭」を北に進むと受付だよ。街のショートカットでも行けるよ。'],
-       ['まずはGランク','参加は無料。苔灯りの坑道で仲間を増やして、パーティーを整えてから挑むのがおすすめ。坑道の踏破は出場条件に含まれないよ。'],
+       ['まずはGランク','参加は無料。苔灯りの坑道で仲間を増やしてから挑もう。坑道を踏破する前でも出場できるよ。優勝したら新しい星路で仲間を育てて、次はＦランクへ！'],
        ['3連戦を見越して準備','初戦はHPもMPも満タン。2戦目からは残りを持ち越すよ。出場前に武器を装備して、回復技を使える仲間を入れておこう。'],
        ['作戦を見直す','格闘場では「命令する」や「道具・肉」が使えないよ。「作戦」で攻撃役を「猛攻」、回復技を覚えた仲間を「回復優先」にしてみよう。']
      ],tip:'Gランクで優勝したら、職人通りの「継晶の工房」に寄ってみて。配合ができるようになるよ。'},
     {id:'breed',title:'初めての配合',label:'親の条件・継承',icon:'stars',tags:'はいごう 合成 特殊配合 保護 かけあわせ 作り方 進化 消える できない 条件 解放 継承',
      steps:[
        ['親にした2体はどうなる？','配合を実行すると親は2体とも手元を離れ、Lv.1の子が1体誕生するよ。残したい仲間には、預かり所で配合保護をかけておこう。'],
-       ['工房で親を選ぶ','格闘場のGランクで優勝したら、職人通りの「継晶の工房」へ。配合保護されていない、Lv.10以上の仲間を2体用意しよう。'],
-       ['子の候補とスキルを決める','候補を見比べて、育てたい子と継がせるスキルを選ぼう。迷ったら、今のパーティーに足りない役割を考えてみてね。'],
-       ['最後にもう一度確認','「配合を確認」で親と子、継ぐスキルを見直そう。親が抜けても次の探索に出られそうなら「配合する」。']
-     ],tip:'工房に入る前に「メニュー」→「冒険記録・セーブ」で手動セーブをしておこう。'},
+       ['工房で親を選ぶ','格闘場のGランクで優勝したら、職人通りの「継晶の工房」へ。配合保護のないLv.10以上の仲間を2匹、顔を押して選ぼう。同じ種族でも個体番号が違えば大丈夫。'],
+       ['子の候補とスキルを決める','下の列で子の顔を押すと詳細が開くよ。そのまま別の顔を押して比べよう。「この子を選ぶ」で候補を決めたら「継承へ」でスキルを選ぼう。'],
+       ['最後にもう一度確認','「配合を確認」で親と子、継ぐスキル、装備と道具、加入先を見直そう。「配合する」で決定だよ。控えに入った子は、隣の預かり所で出撃に加えられるよ。']
+     ],tip:'職人の話を聞いたら、配合はまた今度でも大丈夫。仲間を育ててＦランクに挑もう！'},
     {id:'save',title:'セーブと再開',label:'記録・引き継ぎ',icon:'save',tags:'手動セーブ オートセーブ バックアップ 記録 ロード 復元 保存 続き つづき 機種変更 端末 取り込み sav 移行 データ',
      steps:[
        ['続きから遊ぶ','冒険の進み具合は自動で記録されるよ。同じ端末・同じブラウザでタイトルの「冒険の書」から遊んでいた書を選び、「ひらく」を押そう。'],
@@ -111,8 +111,9 @@ window.StarterGuide=(()=>{
     if(!state.hasPartner)return ['begin','星灯城へ','最初の相棒に会おう'];
     if(!state.hasTeam)return ['party','仲間の編成','出撃の準備をしよう'];
     if(state.exploring)return state.alone?['scout','野生の魔物に会ったら','肉を使ってみよう']:['mine','探索中のひと休み','回復と帰り方を確認'];
+    if(state.firstBreed)return ['breed','継晶の工房へ','職人の話を聞こう'];
+    if(state.preparingF)return ['arena','Ｆランクに備えて','仲間を育てて挑もう'];
     if(state.alone&&state.reserve)return ['party','預かり所へ','控えの子を出撃させよう'];
-    if(state.firstBreed)return ['breed','継晶の工房へ','親を選ぶ前に'];
     if(state.firstArena)return ['arena','初めての格闘場','連戦に備えよう'];
     if(state.newcomer)return ['mine','星路の入口へ','坑道に出発しよう'];
     return ['save','大切な冒険の記録','セーブと引き継ぎ'];
@@ -251,17 +252,14 @@ window.StarterGuide=(()=>{
    "fastRanch"
   ],
   [
-   "reserve",
-   "withdraw",
-   "pullok"
+   "reserveGrid"
   ],
   [
    "slots",
-   "exchangefull",
-   "swapok"
+   "swapTeam"
   ],
   [
-   "protect"
+   "protectFriend"
   ],
   [
    "observe",
@@ -322,25 +320,17 @@ window.StarterGuide=(()=>{
  ],
  "breed": [
   [
-   "breed_warning",
-   "protect"
+   "protectFriend"
   ],
   [
    "workshop",
-   "breed_open",
-   "breed_tile",
-   "breed_a",
-   "breed_b"
+   "parentGrid"
   ],
   [
-   "breed_candidates",
-   "breed_tab",
-   "breed_skills"
+   "compareChildren"
   ],
   [
-   "breed_review",
-   "breed_warning",
-   "breed_execute"
+   "checkParents"
   ]
  ],
  "save": [
@@ -409,6 +399,45 @@ window.StarterGuide=(()=>{
     else mark(pins,px,py);
     return [town.room.name,(px+.5)/19,Math.max(0,(py-.2)/13)];
   }
+  // Compact diagrams use only familiar faces. They never read the roster
+  // or reveal a recipe in a new book or on the title screen.
+  const examples={
+    reserveGrid:['上の顔を選ぶと、下の「引き出す」で出撃に加えられるよ。',['出撃中','空き','空き','空き'],['戻る','詳細','交換へ','引き出す']],
+    swapTeam:['たとえばLの子を迎えるには2枠。2番目と4番目を選ぶと、先に空く2番目に入るよ。',['S ①','S ②','S ③','S ④'],['S ①','L　迎える子','S ③']],
+    protectFriend:['個体番号を確認してから、親にしたくない子に「配合保護」をつけよう。',['詳細','個体管理','配合保護']],
+    parentGrid:['親Aと親Bがそろうと下に子の候補が並ぶよ。選び直すときは「外す」。',['親A　#1','親B　#2'],['生まれる子を選ぶ']],
+    compareChildren:['「誕生時」「上限Lv」「継承」を切り替えて、下の列からほかの候補も見てみよう。',['誕生時','上限Lv','継承'],['この子を選ぶ','継承へ']],
+    checkParents:['親二匹は手元を離れるよ。迷ったら「戻る」で選び直そう。',['配合を確認'],['戻る','配合する']]
+  };
+  const figureText=id=>places[id]?.[3]??examples[id]?.[0]??frames[id][1];
+  function example(stage,id){
+    const [,first,last]=examples[id],swap=id==='swapTeam',parents=id==='parentGrid';
+    const box=tag('div','ws-example');
+    if(parents||id==='reserveGrid'){
+      const grid=tag('div','ws-example-grid');
+      const faces=parents?[1,5,9]:[5,9];
+      for(let i=0;i<15;i++){
+        const tile=tag('span',''),art=faces[i]&&MonsterArt.image(faces[i]);
+        if(art)tile.append(art);
+        if(i<(parents?2:1))tile.append(tag('b','',parents?'AB'[i]:'✓'));
+        grid.append(tile);
+      }
+      box.append(grid);
+    }
+    for(const row of [first,last]){
+      if(!row)continue;
+      const band=tag('div','ws-example-row');
+      if(swap&&row===last)box.append(tag('span','','↓　交換後　4 / 4'));
+      row.forEach((value,i)=>{
+        const mark=swap?(row===first?i===1||i===3:i===1):row===(last||first)&&i===row.length-1;
+        const cell=tag('span',mark?'marked':'',value);
+        if(swap&&row===last&&i===1)cell.style.flexGrow='2';
+        band.append(cell);
+      });
+      box.append(band);
+    }
+    stage.append(box);
+  }
   function illustration(keys,gender,initial=0){
     const fig=tag('figure','sg-figure');
     const bar=tag('div','sg-figbar'),counter=tag('span','sg-counter');
@@ -446,7 +475,10 @@ window.StarterGuide=(()=>{
       if(focused===prev&&prev.disabled)next.focus({preventScroll:true});
       if(focused===next&&next.disabled)prev.focus({preventScroll:true});
       stage.replaceChildren();caption.replaceChildren();
-      if(map){
+      if(examples[id]){
+        example(stage,id);caption.textContent=figureText(id);
+        cx=.5;cy=.5;
+      }else if(map){
         let place;
         [place,cx,cy]=renderTown(stage,id,gender);
         caption.append(tag('b','',place),document.createTextNode(map[3]));
@@ -465,13 +497,13 @@ window.StarterGuide=(()=>{
     show(initial);return fig;
   }
   const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
-  const lookup=pages.map(p=>[p.title,p.label,p.tags,[...p.steps.flat(),p.tip,...sequence[p.id].flat().map(id=>places[id]?.[3]??frames[id][1])].join(' ')].map(norm));
+  const lookup=pages.map(p=>[p.title,p.label,p.tags,[...p.steps.flat(),p.tip,...sequence[p.id].flat().map(figureText)].join(' ')].map(norm));
   function searchPosition(page,words){
     if(!words.length||words.join('')===norm(page.title))return null;
     let best=0,match=null;
     page.steps.forEach(([head,line],row)=>{
       sequence[page.id][row].forEach((id,slide)=>{
-        const text=norm(places[id]?.[3]??frames[id][1]);
+        const text=norm(figureText(id));
         const score=words.reduce((s,w)=>s+(norm(head).includes(w)?5:0)+(norm(line).includes(w)?2:0)+(text.includes(w)?3:0),0);
         if(score>best){best=score;match={row,slide};}
       });
@@ -488,7 +520,7 @@ window.StarterGuide=(()=>{
     }
     msg.append(tag('b','','門衛ミラ'),tag('p','',page.tip));el.append(msg);return el;
   }
-  function open({sheet,state,back}){
+  function open({sheet,state,back,chapter}){
     const pane=document.getElementById('dialogBody');
     const [suggestion,caption,prompt]=recommend(state);
     let query='',scroll=0,selected=null;
@@ -553,7 +585,7 @@ window.StarterGuide=(()=>{
       };
       root.append(cover,bar,status,grid);
       sheet('starter-guide','初心者ガイド','FIELD GUIDE',[root],[
-        back?{label:'冒険メニューへ',id:'sgBack',stay:true,run:back}:{label:'閉じる',id:'sgBack'}
+        back?{label:chapter?'説明に戻る':'冒険メニューへ',id:'sgBack',stay:true,run:back}:{label:'閉じる',id:'sgBack'}
       ],back);
       filter();
       pane.scrollTop=scroll;
@@ -579,15 +611,17 @@ window.StarterGuide=(()=>{
       });
       root.append(tag('div','sg-help','図の金枠と札が目印。操作は本編で試してね。'),steps,note(p));
       const actions=[{id:'sgHome',label:'目次へ',stay:true,run:home}];
+      if(chapter&&back)actions.unshift({id:'sgReturn',label:'説明に戻る',stay:true,run:back});
       if(next)actions.push({id:'sgNext',label:'次章　'+next.title,stay:true,run:()=>read(i+1)});
-      else actions.push(back?{id:'sgBack',label:'冒険メニューへ',stay:true,run:back}:{id:'sgBack',label:'閉じる'});
-      sheet('starter-guide',p.title,'初心者ガイド　'+String(i+1).padStart(2,'0')+' / '+pages.length,[root],actions,home);
+      else if(!chapter||!back)actions.push(back?{id:'sgBack',label:'冒険メニューへ',stay:true,run:back}:{id:'sgBack',label:'閉じる'});
+      sheet('starter-guide',p.title,'初心者ガイド　'+String(i+1).padStart(2,'0')+' / '+pages.length,[root],actions,chapter&&back?back:home);
       if(pos?.row){
         const target=steps.children[pos.row];
         pane.scrollTop=target.getBoundingClientRect().top-pane.getBoundingClientRect().top+pane.scrollTop;
       }
     }
-    home();
+    const first=chapter?pages.findIndex(p=>p.id===chapter):-1;
+    if(first>=0)read(first);else home();
   }
   function menuLink(open){
     const b=action('sg-link',open);
@@ -606,5 +640,10 @@ window.StarterGuide=(()=>{
     if(!Number.isFinite(dy))return;
     e.preventDefault();body.scrollBy(0,dy);
   });
-  return Object.freeze({open,menuLink});
+  function townMap(id,gender){
+    const stage=tag('div','sg-stage ws-topic-map');
+    renderTown(stage,id,gender);
+    return stage;
+  }
+  return Object.freeze({open,menuLink,townMap});
 })();

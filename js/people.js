@@ -143,6 +143,50 @@ window.PeopleArt = (() => {
         p.fillStyle=rgb;p.fillRect(mirror?x-i:x+i,y+j,1,1);
       }
     }
+    // A short mantle leaves room for the braid and for both boots to move.
+    // Kept on the travelers' 22 × 27 foot anchor, with a separate silhouette per view.
+    if(role==='mira'){
+      Object.assign(palette,{k:'#2a2031',n:'#632f39',J:'#a54d39',H:'#d87b4b',q:'#f3a968',
+        w:'#ffdaab',f:'#f2ac7e',s:'#df7963',e:'#271f30',i:'#398379',E:'#fff4d5',
+        r:'#d64443',R:'#87283e',y:'#ffcb63',o:'#b27543',A:'#303451',B:'#536593',
+        v:'#8796b7',W:'#ccd5df',p:'#62404a'});
+      const step=frame===1?1:frame===2?-1:0;
+      const boot=['kAAk','kopk','kpnk','kkkk'],lift=['kook','kpnk','kkkk'];
+      if(side){
+        stamp(step<0?lift:boot,7-(step>0?1:0),23);
+        stamp(step>0?lift:boot,11+(step<0?1:0),23);
+        stamp(['     kkkk','   kkrrRk','  krrrRRk',' krrRRRk','krrRRRk','kRRRkk','kkkk'],2-step,16+bob);
+        stamp(['   kkkkkk','  kRrrrRrk',' kRrrrRyyk',' kWWvvkWvk','kyvvvyBvvk',' kABAkppok',' kppkABBvk',' kkkAAABvk',' kkvvyyvkk'],6,15+bob);
+        stamp(['   kkkkk','  kJHHJJk','  kHHHJnk',' kJHHJnk',' kJHJJnk','  knHJnk','  knJnk','   kyk','  kJnk','  kkk'],1-step,9+bob);
+        stamp(['    kkkkkkk','  kkJHHHHHJkk',' kJHHqqHHHHHJk',' kHHqqHHJJHHHJk',
+          'kJHHHJJJHHJvHJnk','kJHHJJJHHJnvWJnk','kJHJnJHHnffwwfJk',
+          'kJJnffHJnfweewk','knJnwfJnwwwEewk',' knJnfnwwwwiewk',
+          ' knnJnnwsswwwwk','  kknJnfwwwwwk','     kkfffffk'],4,3+bob);
+      }else{
+        stamp(step>0?lift:boot,6,23);
+        stamp(step<0?lift:boot,12,23);
+        stamp(['   kkkkkkkkkk','  kRrrrrrrRRRk',' kWvvRrrRyyvWvk','kyvvvRRRyyyvvyk',
+          'kAyyABWvvyByyAk',' kBBkBvvvBkBBk',' kookppyyppkook',' kppkBBBBBkppk','  kkvyAAAyvkk','   kkkkkkkkk'],3,14+bob);
+        if(back){
+          stamp(['  kRRRRRRRRk',' krrrrrrrrRRk',' kRrrrRRrrrRk',' kRrrRRrrrRRk',
+            'kRrrRRrrrRRRk','kRrRRrrrRRRRk','kRRRrrRRRRRk',' kkRRRRRRkk','   kkkkkk'],4,15+bob);
+          stamp(['    kkkkkkk','  kkJHHHHJJkk',' kJHqqqHHHHJJk',' kHHHHHHJHHJJk',
+            'kJHHHJJJHJJJJnk','kJHHJJJHJJHJnnk','kJHJJJnnJJJJnnk','knJJJnnnJJJnnJk',
+            'knJJnJJJJJJnnJk',' knnJJJJJJnnJnk',' knnJJJJJnnnnk',' kJknnnnnnnkJk','  k  kkkkk  k'],3,4+bob);
+          stamp(['  kyyyk',' knJJJJk',' kJHHJnk','kJHHJJnk','kJHJJnk',' knJJJnk',' knHHJnk',
+            '  knJJk','  kHJnk','   knk','   kyk','  knJk',' kJJnk',' kkkk'],7+step,8+bob);
+        }else{
+          stamp(['     kkkkkkk','   kkJHHHHJJkk','  kJHqqHJHHHJnk',' kJHHHHJJnJHHJnk',
+            ' kJHHJJnWvnJJHnk','kJHHJJnvWvvnJJnk','kJHJJnffvfwnJJnk',
+            'knJJfeewwwweewnk','knJnweEwwwwEewnk','knJfweiwwwwiewfk',
+            ' kJnsswwwwwwssnk',' kJknfwwRRwwfnJk',' knk kffssffk nk','  k  RrrrrRyk k'],2,3+bob);
+          stamp([' knk','kJHnk','knJnk',' kJnk',' kyk','kJnk',' kk'],16-step,13+bob);
+        }
+      }
+      stamp(['     kkkk','   kkrrrRk','  krrrRRkk',' krRkkk',' kyRk','  k'],side?4:back?10:11,bob,back);
+      return;
+    }
+
     const mask=side?(frame?masks.sideFeetB:masks.sideFeetA):(frame?masks.frontFeetB:masks.frontFeetA);
     stamp(mask,side?7:frame===2?16:5,23,!side&&frame===2);
     // A fold at the hem connects each boot to the body in the stride frames.

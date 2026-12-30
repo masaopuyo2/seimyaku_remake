@@ -235,7 +235,7 @@
   }
 
   const tierKinds={action:'特技',stat:'能力',element_resist:'属性耐性',status_resist:'状態耐性'};
-  function skillSchools(member,{showAll=false,allocate,story,showMP=false}={}) {
+  function skillSchools(member,{showAll=false,story}={}) {
     const skills=section('スキル系統');
     const reserve=member.reserveSkills || [];
     const counts=tag('p','jr-school-count','活動中 '+member.skills.length+' / '+member.skillCapacity+'系統　保留 '+reserve.length+'系統');
@@ -268,7 +268,6 @@
           note.append(tag('br'), 'HP＋'+caps.hp+'、MP＋'+caps.mp+'、ほか各＋'+caps.atk);
           fold.append(note);
         }
-        if(allocate)fold.append(allocate(skill,next));
       }
       const list=tag('ul','jr-notes jr-school-tiers');
       for(const tier of skill.tiers){
@@ -276,7 +275,7 @@
         const item=noteRow(tier.name,tier.description===tier.name?'':tier.description,tierKinds[tier.kind]||'習得');
         if(showAll) {
           item.classList.toggle('learned',tier.learned);
-          item.prepend(tag('span','jr-school-stage',tier.points+' SP　'+(tier.learned?'✓ 習得済み':'未習得')+(showMP && tier.kind==='action' && tier.mp!=null?'　消費MP '+tier.mp:'')));
+          item.prepend(tag('span','jr-school-stage',tier.points+' SP　'+(tier.learned?'✓ 習得済み':'未習得')));
         }
         list.append(item);
       }
@@ -285,136 +284,6 @@
       skills.append(fold);
     }
     return skills;
-  }
-
-  function skillDetail(member,imageFor,spendSP,swapSchool,story,addSignature) {
-    const node=page('jr-skill-detail');
-    node.dataset.skillMember=member.uid;
-    const identity=header(member,imageFor);
-    identity.querySelector('.jr-tags').append(tag('span','jr-skill-level','Lv. '+member.level));
-    const balance=tag('p','jr-skill-balance');
-    balance.dataset.available=String(member.sp>0);
-    balance.append(tag('span','','未使用SP'),tag('strong','jr-sp',member.sp+' SP'));
-    balance.setAttribute('aria-live','polite');
-    node.append(identity,balance);
-    if(member.availableSignature&&addSignature){
-      const full=member.skills.length>=member.skillCapacity;
-      const tree=BattleData.SKILLS[member.availableSignature];
-      const offer=section('この仲間の固有スキル');
-      const add=tag('button','jr-row-button',tree.name+'を'+(full?'保留に':'')+'追加');
-      add.type='button';add.id='addNativeSchool';
-      add.onclick=()=>{if(add.isConnected)addSignature();};
-      offer.append(tag('p','jr-description','0 SPから始まります。今の系統とSPはそのままです。'+
-        (full?'枠がいっぱいです。追加後に「保留系統」で入れ替えられます。':'')),add);
-      node.append(offer);
-    }
-    node.append(skillSchools(member,{showAll:true,showMP:true,allocate:spendSP&&allocate,story}));
-    const reserve=member.reserveSkills || [];
-    if(reserve.length && swapSchool){
-      const box=section('保留系統');
-      const incoming=skillOptions('保留から使う系統','reserveSkillIn',reserve);
-      const outgoing=skillOptions('代わりに保留にする系統','reserveSkillOut',member.skills);
-      const swap=tag('button','jr-row-button','この2系統を入れ替える');
-      swap.type='button';swap.id='swapSkillReserve';
-      const preview=tag('section','gear-review-card');preview.setAttribute('aria-live','polite');
-      const accept=tag('button','jr-row-button','現在値の減少を確認して入れ替える');
-      const cancel=tag('button','jr-row-button','戻る');
-      cancel.type=accept.type='button';accept.id='swapSchoolApply';
-      let quote=null;
-      function project(){
-        const mon=story.roster.find(x=>x.uid===member.uid);
-        if(!mon||!incoming.selected()||!outgoing.selected())return null;
-        const clone=structuredClone(mon);
-        const a=mon.skills.find(x=>x.id===outgoing.selected()),b=mon.reserveSkills?.find(x=>x.id===incoming.selected());
-        if(!a||!b||!Companions.swapReserveSkill({roster:[clone]},mon.uid,a.id,b.id))return null;
-        return {a,b,old:Companions.battleStats(mon),next:Companions.battleStats(clone),hp:mon.hp,mp:mon.mp,
-          newHp:clone.hp,newMp:clone.mp,loss:mon.hp>clone.hp||mon.mp>clone.mp};
-      }
-      function draw(){
-        quote=project();swap.disabled=!quote;swap.hidden=false;
-        preview.replaceChildren();
-        if(!quote){preview.textContent=incoming.selected()&&outgoing.selected()?'現在の条件では入れ替えできません。':'保留と活動中から1系統ずつ選んでください。';return}
-        const {a,b,old,next,hp,mp,newHp,newMp}=quote;
-        const label=row=>BattleData.SKILLS[row.id].name+'（'+row.points+' SP）';
-        preview.append(tag('p','','保留へ　'+label(a)),tag('p','','活動へ　'+label(b)));
-        const diff=Object.entries({hp:'最大HP',mp:'最大MP',atk:'攻撃力',def:'守備力',spd:'素早さ',wis:'賢さ'})
-          .filter(([k])=>old[k]!==next[k]).map(([k,title])=>title+' '+old[k]+' → '+next[k]);
-        preview.append(tag('p','town-stats',diff.join('　')||'能力値は変わりません。'));
-        if(hp>newHp)preview.append(tag('p','town-gear-reason','現在HP '+hp+' → '+newHp));
-        if(mp>newMp)preview.append(tag('p','town-gear-reason','現在MP '+mp+' → '+newMp));
-        swap.textContent=quote.loss?'減少を確認する':'この2系統を入れ替える';
-      }
-      incoming.node.addEventListener('school-choice',draw);outgoing.node.addEventListener('school-choice',draw);
-      const apply=()=>{
-        if(!box.isConnected||!quote||JSON.stringify(quote)!==JSON.stringify(project()))return draw();
-        swapSchool(outgoing.selected(),incoming.selected());
-      };
-      swap.onclick=()=>{
-        if(!swap.isConnected||swap.disabled||swap.hidden)return;
-        if(!quote.loss)return apply();
-        swap.hidden=true;
-        preview.append(tag('p','','入れ替えを戻しても、減った現在HP・MPは回復しません。'),cancel,accept);
-        cancel.focus();
-      };
-      cancel.onclick=()=>{draw();swap.focus()};accept.onclick=()=>{if(accept.isConnected)apply()};
-      draw();
-      box.append(tag('p','jr-description','保留中も投入SPは残ります。保留中は効果がなく、配合で継承できません。活動中の系統と入れ替えて使えます。'),
-        incoming.node,outgoing.node,preview,swap);
-      node.append(box);
-    }
-    return node;
-
-    function allocate(skill,next) {
-      const choices=tag('div','jr-school-allocate');
-      const toNext=next?next.points-skill.points:0;
-      for(const [type,amount] of [['single',1],['next',toNext]]) {
-        if(type==='next' && amount<=1)continue;
-        const button=tag('button','jr-row-button',type==='single'?'＋1 SP':'次の習得まで ＋'+amount+' SP');
-        button.type='button';button.dataset.spendSp=skill.id;button.dataset.amount=type;
-        button.setAttribute('aria-label',skill.name+'に'+amount+' SPを割り振る');
-        button.disabled=!next || member.sp<amount;
-        button.onclick=()=>{
-          if(!button.isConnected || button.disabled)return;
-          const container=node.parentElement;
-          const open=new Set(Array.from(node.querySelectorAll('details[data-skill][open]'),fold=>fold.dataset.skill));
-          const scroll=container.scrollTop;
-          const term=node.querySelector('.r-search')?.value||'';
-          if(!spendSP(skill.id,amount))return;
-          const search=container.querySelector('.jr-skill-detail .r-search');
-          if(search&&term){search.value=term;search.dispatchEvent(new Event('input'))}
-          for(const fold of container.querySelectorAll('details[data-skill]')) {
-            fold.open=open.has(fold.dataset.skill);
-            if(fold.dataset.skill===skill.id) {
-              const focus=fold.querySelector('[data-amount="'+type+'"]:not(:disabled)')||fold.querySelector('summary');
-              focus.focus({preventScroll:true});
-            }
-          }
-          container.scrollTop=scroll;
-        };
-        choices.append(button);
-      }
-      return choices;
-    }
-  }
-  function skillOptions(label,id,schools){
-    const node=tag('div','jr-skill-options'), list=MenuCards.group(label);
-    node.id=id;
-    node.append(tag('h4','',label),list);
-    let value=null;
-    const buttons=schools.map(school=>{
-      const button=tag('button','jr-skill-option');
-      button.type='button';
-      button.append(tag('strong','',school.name),tag('small','',school.points+' / '+school.max+' SP'));
-      button.setAttribute('aria-pressed',String(school.id===value));
-      button.onclick=()=>{
-        value=school.id;
-        for(const pick of buttons)pick.setAttribute('aria-pressed',String(pick===button));
-        node.dispatchEvent(new Event('school-choice'));
-      };
-      list.append(button);
-      return button;
-    });
-    return {node,selected:()=>value};
   }
 
   function rosterList(roster,label,makeCard,focusUid=null){
@@ -478,7 +347,9 @@
   }
   function townShortcuts(sites,select){
     const node=page('jr-town-shortcuts');
-    const box=section('街のショートカット');
+    const box=tag('details','jr-section');
+    box.open=true;
+    box.append(tag('summary','jr-heading','街のショートカット'));
     const buttons=tag('div','jr-shortcut-grid');
     for(const site of sites){
       const button=rowButton('townShortcut-'+site.id,site.name,site.reason,site.icon,()=>select(site.id));
@@ -488,6 +359,50 @@
     }
     box.append(buttons);node.append(box);
     return node;
+  }
+  // A second dialog leaves the map, scroll position and menu's back route intact.
+  function chooseFacility(trigger,room,sites,select){
+    const owner=trigger.closest('#modal');
+    if(!owner?.open||owner.querySelector('#mapDestinations'))return;
+    const popup=tag('dialog','jr-map-picker');
+    popup.id='mapDestinations';
+    const title=tag('h2','',room.name);
+    title.id='mapDestinationsTitle';
+    popup.setAttribute('aria-labelledby',title.id);
+    popup.append(title,tag('p','','移動する施設を選んでください。'));
+    function dismiss(){
+      if(!popup.open)return;
+      popup.close();popup.remove();
+      trigger.removeAttribute('aria-expanded');
+      if(trigger.isConnected)trigger.focus({preventScroll:true});
+    }
+    for(const site of sites){
+      const button=rowButton('mapSite-'+site.id,site.name,site.reason,site.icon,()=>{
+        if(!popup.open||button.disabled)return;
+        dismiss();select(site);
+      });
+      button.dataset.mapSite=site.id;
+      button.disabled=!!site.reason;
+      popup.append(button);
+    }
+    const back=tag('button','jr-map-back','地図に戻る');
+    back.type='button';back.dataset.mapBack='';back.onclick=dismiss;
+    popup.append(back);
+    popup.addEventListener('cancel',e=>{e.preventDefault();dismiss();});
+    popup.addEventListener('keydown',e=>{
+      e.stopPropagation();
+      if(e.key==='Escape'){e.preventDefault();if(!e.repeat)dismiss();}
+      else if(e.repeat&&['Enter',' ','Spacebar'].includes(e.key))e.preventDefault();
+      else MenuCards.navigate(e);
+    });
+    popup.addEventListener('click',e=>{
+      if(e.target!==popup)return;
+      const r=popup.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();
+    });
+    owner.querySelector('.jr-map-chart').append(popup);
+    trigger.setAttribute('aria-expanded','true');
+    popup.showModal();
   }
   // Update one control in place. Member pins always refer to monster art.
   function artOptions(story,{uid,scope='global',canCommit,save,refresh,readOnly=false}){
@@ -705,5 +620,5 @@
     if(title)node.append(rowButton('toTitle','タイトルへ',null,'home',title));
     return node;
   }
-  window.Journal=Object.freeze({home,elements,artOptions,party,starter,items,equipment,settings,record,memberPicker,itemTargets,seedQuantity,skillRoster,skillDetail,townShortcuts});
+  window.Journal=Object.freeze({home,elements,artOptions,party,starter,items,equipment,settings,record,memberPicker,itemTargets,seedQuantity,skillRoster,townShortcuts,chooseFacility});
 })();

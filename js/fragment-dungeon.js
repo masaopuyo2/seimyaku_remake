@@ -297,11 +297,13 @@ window.FragmentDungeon = (() => {
         firstClear:!cleared(story),enemies,seed};
     }
 
-    function returnTown(game,run,story,reason) {
+    function returnTown(game,run,story,reason,firstClear=false) {
       if(!isCurrent(run,game) || !['exit','stone','clear','loss'].includes(reason))return false;
       if(reason==='exit' && !entryGate(game) || reason==='clear' && !atGuardian(game) ||
         reason==='stone' && !(story.bag.return>0))return false;
-      const destination=reason==='exit' ? run.returnWorld : Mine.safeTown(game.snapshot(),run);
+      // Meet the teacher back at the very stone the player used to depart.
+      const lesson=firstClear&&reason==='clear'&&record.tutorial&&story.r47&&!story.r47.seen['tune-return'];
+      const destination=reason==='exit'||lesson ? run.returnWorld : Mine.safeTown(game.snapshot(),run);
       if(gold&&!Eldora.valid(run,story.gold))return false;
       if(!game.restore(destination))return false;
       if(gold)Eldora.settle(story,run.eldora,reason);

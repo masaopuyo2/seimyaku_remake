@@ -146,8 +146,59 @@ dialog:has(.jr-page) #journalBack {
 
 .jr-skill-roster>.mc-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,228px),1fr)); }
 .jr-page .jr-skill-roster-count { margin:0 0 8px;color:var(--jr-muted);font-size:13px; }
-.jr-town-shortcuts { margin-bottom:12px; }
+.jr-town-shortcuts { margin-top:12px; }
 .jr-town-shortcuts .jr-section { margin:0; }
+.jr-town-shortcuts summary.jr-heading {
+  cursor:pointer;min-height:44px;margin-bottom:3px;list-style:none;user-select:none;
+}
+.jr-town-shortcuts summary::-webkit-details-marker { display:none; }
+.jr-town-shortcuts summary::before {
+  content:'';width:8px;height:8px;transform:rotate(-45deg);margin-inline:4px 3px;
+  border:solid currentColor;border-width:0 2px 2px 0;
+}
+.jr-town-shortcuts details[open] summary::before { transform:rotate(45deg) translate(-2px,-2px); }
+@media (max-width:540px) {
+  #modal[data-panel="map"]:has(.jr-travel) {
+    width:calc(100% - 16px);max-width:calc(100vw - 16px);padding-inline:clamp(8px,2.5vw,13px);
+  }
+}
+.jr-travel .jr-travel-help { margin:0 0 9px;color:#e5d9ba;font-size:13px;line-height:1.5; }
+.jr-map-chart.jr-travel .big-atlas > svg { max-height:none; }
+.jr-travel .atlas-place { fill:#1e393a;stroke:#849b92;stroke-width:1.2; }
+.jr-travel [data-status="seen"] .atlas-place { fill:#244641;stroke:#8cbaa6; }
+.jr-travel [data-status="here"] .atlas-place { fill:#493d29;stroke:#f0cb88;stroke-width:1.8; }
+.jr-travel [data-map-room] { outline:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent; }
+.jr-travel [data-map-room]:is(:active,:focus-visible,[aria-expanded="true"]) .atlas-place {
+  stroke:#fff0be;stroke-width:2.4;fill:#285853;
+}
+.jr-travel [aria-disabled="true"] { opacity:.6; }
+@media (hover:hover) {
+  .jr-travel [data-map-room]:hover .atlas-place { fill:#2c504c;stroke:#f5d391; }
+}
+#mapDestinations {
+  color:#f3efdb;margin:auto;width:min(340px,calc(100vw - 52px));
+  max-height:calc(100dvh - 24px);padding:16px;overflow:auto;overscroll-behavior:contain;
+  background:#13292e;border:1px solid #8a997d;border-top:3px solid #dfbd82;
+  border-radius:2px;box-shadow:0 8px 36px #061416bd;
+}
+#mapDestinations::backdrop { background:#041119aa; }
+#mapDestinations h2 { margin:0;font:700 21px/1.45 var(--serif);letter-spacing:.08em; }
+#mapDestinations p { margin:3px 0 12px;color:#c5d2cb;font-size:13px; }
+#mapDestinations .jr-row-button { min-height:52px;margin-top:6px; }
+#mapDestinations .jr-map-back {
+  width:100%;min-height:45px;margin-top:13px;background:#223a3c;border:1px solid #627773;
+  color:#e4e7d9;font-size:15px;font-weight:600;
+}
+#mapDestinations .jr-row-button:disabled { opacity:1;color:#96aca5;background:#15292e; }
+#mapDestinations .jr-row-button:disabled :is(.jr-arrow,.jr-icon) { opacity:.55; }
+@media (orientation:landscape) and (max-height:480px) {
+  #mapDestinations { width:min(510px,calc(100vw - 24px));padding:9px 13px; }
+  #mapDestinations[open] { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px; }
+  #mapDestinations :is(h2,p,.jr-map-back) { grid-column:1/-1; }
+  #mapDestinations p, #mapDestinations .jr-map-back,#mapDestinations .jr-row-button { margin:0; }
+  #mapDestinations .jr-row-button { min-height:47px;padding:4px 9px; }
+  #mapDestinations .jr-row-button:nth-last-child(2):nth-child(odd) { grid-column:1/-1; }
+}
 .jr-map-chart { width:100%;max-width:440px;margin:0 auto; }
 .jr-map-chart .big-atlas { height:auto;overflow:hidden; }
 .jr-map-chart .big-atlas > svg { height:auto;max-height:min(30dvh,212px); }
@@ -165,21 +216,8 @@ dialog:has(.jr-page) #journalBack {
   font-size:.82rem;line-height:1.4;font-variant-numeric:tabular-nums;
 }
 .jr-skill-card-sp[data-available=false] { border-color:#55706a;color:var(--jr-muted);background:#23393c; }
-.jr-page .jr-skill-balance {
-  position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;
-  gap:8px;min-height:43px;margin:7px 0 0;padding:5px 10px;
-  border:1px solid #a49062;background:#233834;color:var(--jr-ink);
-}
-.jr-skill-balance .jr-sp { color:#ffda96;font-size:1.3rem;font-variant-numeric:tabular-nums;line-height:1.25; }
-.jr-skill-balance[data-available=false] { border-color:#52706b; }
-.jr-skill-balance[data-available=false] .jr-sp { color:var(--jr-muted); }
-.jr-skill-detail .jr-tags { flex-wrap:wrap;gap:3px 7px; }
-.jr-skill-level { color:#ebcc93;white-space:nowrap; }
 .jr-school-count,.jr-school-next,.jr-school-stage { color:var(--jr-muted); font-size:12px; }
 .jr-school-next { padding:2px 12px 9px; }
-.jr-school-allocate { display:flex; gap:6px; padding:0 10px 6px; flex-wrap:wrap; }
-.jr-school-allocate .jr-row-button { width:auto; min-height:44px; flex:1 1 auto; justify-content:center; padding:5px 8px; }
-.jr-school-allocate .jr-row-button:disabled { opacity:.52; }
 .jr-school-stage { display:block; line-height:1.4; }
 .jr-school-tiers .learned .jr-school-stage { color:#a8d7b8; }
 .jr-school-tiers .jr-note-head { align-items:start; }
@@ -230,14 +268,11 @@ dialog[data-panel="seed-quantity"] #modalBtns button { font-size:clamp(14px,4vw,
 #modal[data-panel="seed-quantity"].seed-compact :is(#dialogTitle,#modalBtns) { margin-block:3px; }
 #modal[data-panel="seed-quantity"].seed-compact .jr-seeds { gap:5px; }
 .jr-roster-pages { display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0 0;color:var(--jr-muted);font-size:.81rem; }
-.jr-skill-options { margin:9px 0 12px; }
-.jr-skill-options h4 { margin:0 0 6px;font-size:.88rem;color:var(--jr-muted); }
-.jr-skill-option,.jr-fx-option {
+.jr-fx-option {
   display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:7px 10px;
   background:#1b3238;border:1px solid #476363;color:var(--jr-ink);text-align:left;
 }
-.jr-skill-option small { color:#c8d5ca;flex:none; }
-.jr-skill-option[aria-pressed="true"],.jr-fx-option[aria-pressed="true"] { border-color:var(--jr-gold);background:#2e463d; }
+.jr-fx-option[aria-pressed="true"] { border-color:var(--jr-gold);background:#2e463d; }
 .jr-fx-options { display:grid;gap:7px;margin:12px 0; }
 .jr-fx-options legend { color:var(--jr-gold); }
 .jr-current-tactic {

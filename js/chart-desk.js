@@ -230,7 +230,7 @@ window.ChartDesk=(()=>{
      if(cleaning&&trash.size)page.append(button('選択を解除（'+trash.size+'）',()=>{trash.clear();pieces(index)}));
      go('fragment-types',cleaning?'断片を整理':(index+1)+'個目の断片',page,back);scroll().scrollTop=0;return;
    }
-   const header=line();header.append(stone(selected.id),el('strong',selected.name+'の断片'),button('種類を変える',resetType));
+   const header=line();header.append(stone(selected.id),el('strong',F.pieceName(selected.id)),button('種類を変える',resetType));
    const panel=fold('範囲検索',ranges,filter.expanded||false);panel.ontoggle=()=>filter.expanded=panel.open;
    page.append(header,el('small',F.desc(selected.id),'r-note'),choice([['desc','高い順'],['asc','低い順']],filter.order||'desc',change('order')),panel);
    if(!cleaning&&other)page.append(options('目標級',[['','すべて'],...BattleData.RANKS.map((name,i)=>[String(i),name+'級'])],filter.goal||'',change('goal')));

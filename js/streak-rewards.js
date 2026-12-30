@@ -125,7 +125,7 @@ window.StreakRewards=(()=>{
         const piece=Fragments.gain(story,type.id,8,1,{band:[points,points],
           origin:['streak',story.streak.transactions,type.id,points]});
         if(!piece)return reject('断片を受け取れませんでした。');
-        return accept(type.name+'の断片 ×1（品質'+points+'）を手に入れた！');
+        return accept(Fragments.pieceName(type.id)+' ×1（品質'+points+'）を手に入れた！');
       }
       id=pick(topWeapons,random);
     }

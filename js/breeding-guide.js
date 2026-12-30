@@ -117,7 +117,7 @@ window.BreedingGuide = (() => {
   const displayName=id=>id===null?unknown:SPECIES[id].name;
   const searchKey=value=>value.normalize('NFKC').toLocaleLowerCase('ja').trim()
     .replace(/[ぁ-ゖ]/g,kana=>String.fromCharCode(kana.charCodeAt(0)+0x60));
-  const pageSize=8;
+  const pageSize=4;
 
   function catalogueImage(id) { return MonsterArt.image(id); }
 
@@ -192,8 +192,8 @@ window.BreedingGuide = (() => {
       return row;
     }
 
-    function renderDetail(entry) {
-      const body=element('div','jr-page br-page br-guide-page');
+    function renderDetail(entry,index=0) {
+      const body=element('div','ep-view jr-page br-page br-guide-page');
       const result=element('header','br-guide-completed');
       const copy=element('div');
       const name=element('h3','',displayName(entry.child));
@@ -204,7 +204,8 @@ window.BreedingGuide = (() => {
       result.append(portrait(entry.child,entry.rank!==null),copy);
       body.append(result,element('h3','br-guide-material-title','必要な素材'));
       const routes=element('ul','br-guide-routes');
-      for(const recipe of entry.routes){
+      if(entry.routes.length>1)body.append(pager(index,entry.routes.length,step=>renderDetail(entry,index+step)));
+      for(const recipe of entry.routes.slice(index,index+1)){
         const route=element('li','br-guide-route');
         route.dataset.guideRoute='';
         const materials=element('ul','br-guide-materials');
@@ -292,7 +293,7 @@ window.BreedingGuide = (() => {
 
     function materialPicker() {
       const held=heldMaterials();
-      const body=element('div','jr-page br-page br-guide-page br-guide-picker');
+      const body=element('div','ep-view jr-page br-page br-guide-page br-guide-picker');
       const toolbar=element('div','br-guide-picker-tools');
       const search=element('input','br-guide-search');
       search.type='search';
@@ -300,6 +301,7 @@ window.BreedingGuide = (() => {
       search.setAttribute('aria-label','所持素材の名前で検索');
       search.value=pickerState.query;
       const rankFilter=element('select','br-select');
+      rankFilter.dataset.r42='1';
       rankFilter.setAttribute('aria-label','素材のランク');
       rankFilter.add(new Option('全ランク',''));
       const ranks=new Set(held.map(([id])=>SPECIES[id].rank));
@@ -376,7 +378,7 @@ window.BreedingGuide = (() => {
     }
 
     function renderList(restorePosition=false) {
-      const body=element('div','jr-page br-page br-guide-page');
+      const body=element('div','ep-view jr-page br-page br-guide-page');
       if((story.roster ?? []).length){
         const tools=element('div','br-guide-material-filter');
         const choose=element('button','br-guide-page-turn',selectedMaterial===null?

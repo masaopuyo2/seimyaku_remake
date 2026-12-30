@@ -96,9 +96,10 @@
     for(let y=0;y<=height;y+=spacing) d += `M0 ${y+.5}h${width}`;
     root.append(svg('rect',{width,height,fill:colors.paper}), svg('path',{d,fill:'none',stroke:colors.grid,'stroke-width':0.65}));
   }
-  function render(g,expanded=false,hints=null) {
+  function render(g,expanded=false,hints=null,travel=null) {
     const {town,seen,rooms} = groupState(g,expanded,hints);
     const labeled = expanded && town;
+    const interactive=labeled&&travel;
     const current = g.floor.rooms[g.roomId];
     const title = town ? '灯台街ルノ・星灯城の案内図' : `地下 ${g.floorNumber} 階の地図`;
     const directions = current.key==='vault'?'南口から王立図書館':current.key==='tavern'?'南の扉から波止場':Object.keys(current.exits).map(d=>japaneseDirection[d]).join('・')+(current.key==='harbor'?'・三日月亭の扉':'');
@@ -107,18 +108,18 @@
     const destination = rooms.find(room=>['stairs','boss'].includes(goals.get(room.id)));
     const destinationLabel=destination ? `${goalMarks[goals.get(destination.id)].label}は${roomLabel(destination,town)}。` : '';
     const root = svg('svg',{
-      xmlns:NS, role:'img', 'aria-label':`${title}。現在地は${roomLabel(current,town)}。出口は${directions}。${destinationLabel}`,
+      xmlns:NS, role:interactive?'group':'img', 'aria-label':`${title}。現在地は${roomLabel(current,town)}。出口は${directions}。${destinationLabel}`,
       'font-family':'system-ui, sans-serif'
     });
     const xs = rooms.map(r=>r.gx), ys=rooms.map(r=>r.gy);
     const minX=Math.min(...xs), maxX=Math.max(...xs), minY=Math.min(...ys), maxY=Math.max(...ys);
     const dx = labeled ? 89 : expanded ? 53 : 25;
-    const dy = labeled ? 32 : expanded ? 37 : 21;
+    const dy = interactive ? 54 : labeled ? 32 : expanded ? 37 : 21;
     const spanX=(maxX-minX)*dx, spanY=(maxY-minY)*dy;
     const sideSpace=labeled ? townCardWidth + 14 : 60;
     const w = expanded ? Math.max(300,spanX+sideSpace) : Math.max(98,spanX+24);
-    const h = expanded ? Math.max(126,spanY+54) : Math.max(48,spanY+18);
-    const left=(w-spanX)/2, top=(h-spanY)/2+(expanded?5:0);
+    const h = interactive ? spanY+78 : expanded ? Math.max(126,spanY+54) : Math.max(48,spanY+18);
+    const left=(w-spanX)/2, top=(h-spanY)/2+(interactive?10:expanded?5:0);
     const pt = r => [left+(r.gx-minX)*dx,top+(r.gy-minY)*dy];
     root.setAttribute('viewBox',`0 0 ${w} ${h}`);
     if(expanded){
@@ -180,7 +181,38 @@
       const stateText = status === 'here' ? '現在地' : status==='seen'?'訪問済み':'未訪問';
       const node=svg('g',{'data-room':room.id,'data-status':status});
       node.append(svg('title',{},roomLabel(room,town)+'（'+stateText+'）'));
-      if (labeled) {
+      if(interactive){
+        const target=travel.get(room.key),multi=target?.sites.length>1;
+        const label=shortName[room.key]||room.name;
+        const ready=target&&target.sites.some(site=>!site.reason);
+        const active=status==='here';
+        node.classList.add('atlas-stop');
+        const bg=svg('rect',{class:'atlas-place',x:x-40,y:y-21,width:80,height:42,rx:2});
+        node.append(bg);
+        marker(node,x-32,y-(multi?7:0),status,3.1);
+        node.append(svg('text',{x:x+4,y:y+(multi?-6:1),'text-anchor':'middle','dominant-baseline':'middle',
+          fill:active?colors.gold:colors.text,'font-size':label.length>4?12.4:14,'font-weight':650},label));
+        if(multi)node.append(svg('text',{x,y:y+14,fill:active?colors.gold:'#aedfc9','text-anchor':'middle',
+          'font-size':11.5,'font-weight':600},target.sites.length+'施設  ›'));
+        if(ready){
+          // The transparent target extends over the surrounding gap, never another room.
+          node.append(svg('rect',{x:x-44,y:y-26,width:88,height:52,fill:'transparent'}));
+          node.setAttribute('data-map-room',room.key);
+          node.setAttribute('role','button');node.setAttribute('tabindex','0');
+          const action=multi?'施設を選ぶ':target.sites[0].name+'へ移動';
+          node.setAttribute('aria-label',label+'、'+stateText+'、'+action);
+          if(multi)node.setAttribute('aria-haspopup','dialog');
+          const choose=()=>target.select(node);
+          node.addEventListener('click',choose);
+          node.addEventListener('keydown',e=>{
+            if(!['Enter',' ','Spacebar'].includes(e.key)||e.altKey||e.metaKey||e.ctrlKey)return;
+            e.preventDefault();e.stopPropagation();
+            if(!e.repeat)choose();
+          });
+        }else{
+          node.setAttribute('aria-disabled','true');
+        }
+      }else if (labeled) {
         const color = status==='here'?colors.gold:status==='seen'?colors.seen:colors.unknown;
         const fill = status==='here'?'#403d31':status==='seen'?'#233e3c':'#183033';
         node.append(svg('rect',{x:x-townCardWidth/2,y:y-10.5,width:townCardWidth,height:21,rx:1,fill,stroke:color,'stroke-width':status==='here'?1.6:1}));

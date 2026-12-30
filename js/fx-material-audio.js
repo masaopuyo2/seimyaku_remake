@@ -203,8 +203,11 @@
       function place(name, offset, gain, pitch=1, stopBefore=seconds) {
         const at = Math.max(0,offset);
         if (stopBefore-at<.010) return;
-        const clip = sample(context,name);
-        const span = Math.min(stopBefore-at,clip.duration/pitch);
+        const take=window.R47Foley?.material(context,name);
+        const clip=take?.buffer??sample(context,name);
+        const seek=take?.offset??0;
+        if(take){pitch*=take.rate;gain*=take.level;}
+        const span = Math.min(stopBefore-at,(clip.duration-seek)/pitch);
         if (span<.009) return;
         const source=context.createBufferSource(), level=context.createGain();
         voices.push({source,level});
@@ -215,7 +218,7 @@
         level.gain.linearRampToValueAtTime(gain,from+.0009);
         level.gain.setValueAtTime(gain,until-fade);
         level.gain.linearRampToValueAtTime(0,until);
-        source.start(from);source.stop(until);
+        source.start(from,seek);source.stop(until);
       }
       function strike(at,index,gain,pitch) {
         const result = impactResult(outcomes,index);

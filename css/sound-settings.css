@@ -122,3 +122,7 @@
   .r6-sound-mix {padding: 7px 9px;}
   .r6-sound-page .r6-sound-section {margin-bottom: 5px;}
 }
+
+.r47-listen summary { cursor:pointer; padding:10px 2px 3px; color:var(--sound-gold); }
+.r47-listen-hint { font-size:14px; margin:8px 0; }
+.r47-listen .r6-sound-button { font-size:14px; }

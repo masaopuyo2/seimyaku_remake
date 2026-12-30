@@ -50,7 +50,12 @@ window.Mira=(()=>{
    }
    list=list.filter(n=>n.id!=='gateGuard'&&n.id!=='throneMira');
    if(g.roomId!==r.id)return list;
-   const move=g.motion;if(!move)return list;
+   const move=g.motion;
+   if(!move){
+     if(!lead.paused)return list;
+     const {x,y}=g.player;
+     return list.concat({id:'miraLead',role:'mira',leading:true,solid:false,dir:'left',x:x+1,y});
+   }
    const t=Math.min(1,move.elapsed/move.duration),d=arrows[move.direction||g.player.dir];
    let dir=move.direction||g.player.dir, x=g.player.x,y=g.player.y;
    const next=g.script?.directions[g.script.index];
@@ -141,6 +146,7 @@ window.Mira=(()=>{
     throne: 'さあ、道標まで案内するよ。',shops:'道具屋で薬を買えるよ。預かり所では仲間を入れ替えられるんだ。',
     trail:'中央の金色の星が結晶の道標。ここから坑道に行けるよ。'
   };
+  const stops={square:'bookshop',shops:'shops',trail:'waystone'};
   lead={s,where:m.stage};h.start();
   async function walk(){
    while(active()){
@@ -150,8 +156,21 @@ window.Mira=(()=>{
     const steps=end?path(g,finish[0],finish[1]):towards(g,route[i+1]);
     if(!steps)return fail();
     const vertical=steps.find(k=>k==='up'||k==='down');
-    // Leave the sign above the bookshop in view as Mira points it out.
-    bar('ミラ　'+words[key],skip,0,(outward&&key==='square')||(vertical?vertical==='up':g.player.y<=5));
+    const announce=()=>bar('ミラ　'+words[key],skip,0,(outward&&key==='square')||(vertical?vertical==='up':g.player.y<=5));
+    const tip=outward&&stops[key];
+    announce();
+    if(tip&&h.guideTopic&&s.r47&&!s.r47.legacy&&!m.skip&&!s.r47.topics.includes(tip)){
+      // Pause near the middle of the street, or directly below the stone.
+      // Splitting the route keeps the modal out of a running movement script.
+      const first=steps.splice(0,end?steps.length:Math.floor(steps.length/2));
+      if(!await g.walkScript(first,end?finish[2]:undefined))return fail();
+      if(!active())return;
+      clear();lead.paused=true;
+      await h.guideTopic(tip);
+      if(!active())return;
+      lead.paused=false;
+      if(steps.length)announce();
+    }
     if(!await g.walkScript(steps,end?finish[2]:undefined))return fail();
     if(!active())return;
     if(end){arrive(target);return}
@@ -197,7 +216,8 @@ window.Mira=(()=>{
    if(!r||!m||m.skip||!['stone','mine'].includes(m.stage)||b.kind!=='wild'||b.dungeonEvent||b.shadowChart)return;
    const seen=k=>m.seen.includes(k),beforeWin=!seen('won');
    const welcome=seen('won')&&!seen('farewell')&&b.outcome==='win';
-   const teachMeat=seen('farewell')&&!seen('meat')&&b.enemies.some(u=>!Recruitment.targetError(s,b,u));
+   const guided=window.WhistleStory?.lesson(s,b);
+   const teachMeat=(s.r47?guided||seen('fight'):seen('farewell'))&&!seen('meat')&&b.enemies.some(u=>!Recruitment.targetError(s,b,u));
    if(!teachMeat&&(!beforeWin&&!welcome||r?.id!=='moss-mine'))return;
    const note=(host,text)=>{const el=document.createElement('p');el.className='mira-note';el.textContent=text;host.prepend(el)};
    let pending='',automatic=false;
@@ -205,10 +225,12 @@ window.Mira=(()=>{
     deck(panel,group){
      if(b.outcome||group.querySelector('[data-bf="auto"][aria-pressed="true"]'))return;
      let key='start',message='';
-     if(teachMeat&&!seen('meat')){
+     if(guided&&BattleData.ITEMS[b.pendingItem?.id]?.kind==='meat'){
+       message='ミラ　準備できたね。「行動開始」で勝てば、あの子がついてくるよ！';pending='meat'
+     }else if(teachMeat&&!seen('meat')){
        const meat=Object.entries(s.bag).some(([id,count])=>count>0&&BattleData.ITEMS[id]?.kind==='meat');
        key=meat?'items':'';
-       message=meat?'「道具・肉」で肉をあげると、勝った後に仲間になりやすいよ。使うかは自由だよ。':'肉を手に入れたら「道具・肉」で勧誘を試せるよ。';pending='meat'
+       message=guided&&meat?'ミラ　こっちを見てるね。「道具・肉」で'+(s.bag.meat?'香草肉':'肉')+'をあげてから、「行動開始」で勝つと仲間になるよ。':meat?'「道具・肉」で肉をあげると、勝った後に仲間になりやすいよ。使うかは自由だよ。':'肉を手に入れたら「道具・肉」で勧誘を試せるよ。';pending='meat'
      }else if(beforeWin&&!seen('fight')){
        const a=b.allies[0];message='ミラ　相棒は HP '+a.hp+' ／ MP '+a.mp+'。「行動開始」で自分で戦ってくれるよ。';pending='fight'
      }else if(beforeWin&&b.turn>=2&&!seen('orders')){
@@ -223,10 +245,10 @@ window.Mira=(()=>{
      if(beforeWin&&b.outcome==='win')mark(m,'won')
     },
     reward(host){
-     if(automatic||b.outcome!=='win'||seen('farewell')||!seen('won')||Recruitment.pendingJoins(s,b).length)return;
+     if(s.r47||automatic||b.outcome!=='win'||seen('farewell')||!seen('won')||Recruitment.pendingJoins(s,b).length)return;
      note(host,'ミラ　勝つと経験値が入るよ。仲間になる魔物もいるんだ。'+(seen('orders')?'':'「命令する」は今の指示、「作戦」は戦い方だよ。')+'もう大丈夫そうだね。困ったら城門においで！')
     },
-    finish(){if(b.outcome==='win'&&seen('won')){mark(m,'orders');mark(m,'farewell')}}
+    finish(){if(b.outcome==='win'&&seen('won')){mark(m,'orders');if(!s.r47||b.caught)mark(m,'farewell')}}
    }
  }
  return {fresh,read,field,people,resume,advance,directory,depart,combat,stop}

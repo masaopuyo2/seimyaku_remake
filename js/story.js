@@ -681,6 +681,7 @@ window.CampaignStory = (() => {
   function marker(state, person) {
     if (!state) return null;
     if (person === 'harborKeeper' && harborRescueReady(state)) return 'reward';
+    if (state.r47 && WhistleStory.extra(state,person).length)return 'event';
     if ((person === 'gateGuard' && !state.flags.guardCleared) ||
         (person === 'lord' && state.flags.guardCleared && !state.flags.audienceComplete) ||
         (person==='arena' && CampaignStory.royalOpen(state) && !CampaignStory.finalOpen(state)) ||
@@ -695,6 +696,8 @@ window.CampaignStory = (() => {
     const list = sceneLines(state, scene);
     const row = list?.[page];
     if (!row) return null;
+    if(state.r47 && scene==='audience' && row.choice)
+      return {scene,page,count:list.length,speaker:'飼育係ナギ',actor:'nagi',text:'倉で出会った三匹だよ。誰と一緒に行こうか？',choices:starters};
     return { scene, page, count: list.length, speaker: row.speaker, actor: row.actor,
       ...(isCampaignScene(scene) ? {title:campaignEvent(scene).title} : {}),
       text: typeof row.text === 'function' ? row.text(state) : row.text,
@@ -783,9 +786,10 @@ window.CampaignStory = (() => {
   function objectiveStep(state) {
     const goal=(text,room,point)=>({text,room,point});
     if (state.flags.audienceComplete && !state.roster.length) return goal('波止場の灯台守に会いに行く','harbor','harborKeeper');
+    const extra=WhistleStory.goal(state);
+    if(extra)return extra;
     const campaignGoal=CampaignStory.objectiveStep(state);
     if(campaignGoal)return campaignGoal;
-    if (state.arenaWins === 1 && !state.breedingHistory?.length) return goal('職人通りの継晶の工房を訪ねよう','shops','synthesis');
     if (state.mineCleared && !state.arenaWins) return goal('格闘場でGランクに挑もう','arenaInterior','arena');
     if (state.arenaWins>0 && state.arenaWins<=7) return goal('格闘場で'+BattleData.RANKS[state.arenaWins]+'ランクに挑もう','arenaInterior','arena');
     if (state.arenaWins===8) return {...goal('星脈の天測台へ向かう','trail','dungeonGate'),routeId:'route-19'};
@@ -948,6 +952,7 @@ window.CampaignStory = (() => {
     if(typeof raw.lastTrip==='string' && raw.lastTrip.length<=64)restored.lastTrip=raw.lastTrip;
     if(raw.masterNotes)restored.masterNotes=MasterNotes.restore(raw.masterNotes);
     if(raw.mira){const route=Mira.read(raw.mira,restored);if(route)restored.mira=route}
+    if(!WhistleStory.restore(raw,restored))return null;
     return restored;
   }
 

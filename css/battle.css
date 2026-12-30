@@ -127,9 +127,8 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
   content:'';position:absolute;top:calc(100% + var(--bf-guide,0px));left:var(--bf-tip-x,50%);width:7px;height:4px;
   transform:translateX(-50%);background:#e7cc85;clip-path:polygon(0 0,100% 0,100% 25%,75% 25%,75% 55%,58% 55%,58% 100%,42% 100%,42% 55%,25% 55%,25% 25%,0 25%);
 }
-.bf-meat-chance small{color:#cce0b9;font:600 9px/1.1 system-ui,sans-serif}
+.bf-meat-chance small{color:#cce0b9;font:600 clamp(10px,1.45vw,13px)/1.2 system-ui,sans-serif}
 .bf-meat-rate{font:inherit}
-.bf-long-rate .bf-meat-rate{font-size:clamp(11px,2vw,15px)}
 .bf-meat-gauge{display:block;width:100%;height:3px;background:#41524a}
 .bf-meat-gauge:before{content:'';display:block;width:100%;height:100%;background:#e2cd82;transform-origin:left;animation:bf-meat-gain .45s steps(7,end) both}
 @keyframes bf-meat-rise{from{transform:translateY(4px)}to{transform:translateY(0)}}

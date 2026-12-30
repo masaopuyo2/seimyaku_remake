@@ -10,7 +10,7 @@ window.FragmentUI = (() => {
   };
   const page=()=>node('div',null,'jr-page fr-page');
   const rankName=rank=>BattleData.RANKS[rank] ?? '―';
-  const pieceName=piece=>Fragments.TYPES.find(type=>type.id===piece.type).name+'の断片';
+  const pieceName=type=>Fragments.pieceName(type);
   const pointLabel=amount=>FragmentPoints.display(amount)+' pt';
   const rangeName=(min,max)=>min===max ? String(min) : min+'〜'+max;
   const tuningLabel=id=>'+ '+rangeName(...FragmentPoints.adjustment(id))+' pt';
@@ -28,8 +28,8 @@ window.FragmentUI = (() => {
     const img=new Image(size,size);img.src=type==='eldora'?GrandMarket.art[12]:icons[type][size];img.alt='';img.className='fr-gem';return img;
   }
   function decorate(row,text){
-    if(typeof text!=='string'||!text.includes('の断片'))return;
-    const t=Fragments.TYPES.slice().sort((a,b)=>b.name.length-a.name.length).find(t=>text.includes(t.name+'の断片'));
+    if(typeof text!=='string'||!text.includes('断片'))return;
+    const t=Fragments.TYPES.slice().sort((a,b)=>b.name.length-a.name.length).find(t=>text.includes(pieceName(t.id))||text.includes(t.name+'の断片'));
     if(t)row.prepend(icon(t.id,32));
   }
   function stone(type,size=27) {
@@ -40,7 +40,7 @@ window.FragmentUI = (() => {
     return glyph;
   }
 
-  function open(story,{show,back,save,commit,launch,eggs,image,routeStatus,canCommit=()=>true}) {
+  function open(story,{show,back,practice=false,commit,launch,eggs,image,routeStatus,canCommit=()=>true}) {
     if(!story || typeof show!=='function')return;
     const picked=[null,null];
     let tuning=null;
@@ -89,10 +89,97 @@ window.FragmentUI = (() => {
       const availability=routeStatus?.(route);
       DungeonDetail.open(story,{record:route,show,image,back:previous,enter:()=>launchRoute(route),
         canEnter:availability?.canEnter!==false,reason:availability?.reason,
-        section:intro?'煌めく断片と森の断片で開く練習用の星脈。最奥のヌシを討伐すると自分の断片で探索先を作れるようになる。':''});
+        objective:intro&&availability?.canEnter!==false?'「出発」で森へ。３階のヌシを倒そう。':'',
+        section:intro?'煌めく断片と森の断片を合わせて開いた星脈。ヌシを倒すと、手持ちの断片で新しい星脈を作れる。':''});
     }
 
     const {saved,departures,pieces:fragmentOptions}=ChartDesk.open(story,{go,home,commit,routeDetails,enterButton,picked,createPage,stone,tuning:()=>tuning});
+    // These two pieces are the keeper's. Setting them on the altar is local
+    // to this panel; only the completed tutorial route goes into the save.
+    function lesson(){
+      const existing=Fragments.find(story,Fragments.TUTORIAL_ID);
+      if(existing){routeDetails(existing,home,true);return;}
+      const body=page(),slots=node('div',null,'fr-slots');
+      body.classList.add('fr-practice');
+      const view=node('div',null,'fr-altar');
+      const atlas=new Image();
+      atlas.alt='';atlas.draggable=false;
+      atlas.onerror=()=>{atlas.remove();view.classList.add('fr-no-art');};
+      atlas.src=window.WhistleSheets?.tuning||'assets/story/tuning.webp';
+      view.append(atlas);
+      const guide=node('div',null,'fr-teacher');
+      const line=node('p'),count=node('span');
+      line.setAttribute('role','status');
+      guide.append(node('b','調律師'),count,line);
+      const motion=window.BattleSettings?.mode!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if(motion)body.classList.add('fr-animated');
+      const create=action('断片を組み合わせる',combine,'primary fr-button');
+      create.dataset.fragmentCreate='';
+      const pieces=['spark','forest'].map((type,index)=>{
+        const name=pieceName(type);
+        const toggle=()=>{
+          if(!body.isConnected||busy||body.classList.contains('fr-opened'))return;
+          const piece=pieces[index];
+          piece.placed=!piece.placed;
+          render();
+          if(piece.placed)window.WhistlePlayer?.audition(pieces.every(p=>p.placed)?'ring':'tap');
+          else window.GameSound?.play('select');
+        };
+        const slot=action(null,toggle,'fr-button fr-slot');
+        slot.dataset.fragmentSlot=index;
+        slot.id='practice-'+type;
+        slot.setAttribute('aria-label',name);
+        const state=node('small');
+        slot.append(stone(type),node('strong',name),state);
+        slots.append(slot);
+        // The two sockets in the upper-left illustration are also tappable.
+        const socket=node('label',null,'fr-socket');
+        socket.htmlFor=slot.id;socket.setAttribute('aria-hidden','true');
+        socket.append(stone(type,32));view.append(socket);
+        return {slot,socket,state,placed:false};
+      });
+      function render(){
+        const placed=pieces.filter(p=>p.placed).length;
+        for(const p of pieces){
+          p.slot.setAttribute('aria-pressed',String(p.placed));
+          p.socket.classList.toggle('fr-filled',p.placed);
+          p.state.textContent=p.placed?'外す':'台に置く';
+        }
+        count.textContent='断片　'+placed+' / 2';
+        create.disabled=placed!==2;
+        line.textContent=placed===0?'まず一つ、台に置いてみてください。\n手持ちの断片は減りませんよ。':
+          placed===2?'二つの音が重なりましたね。\n「断片を組み合わせる」をどうぞ。':
+          pieces[0].placed?'澄んだ音がしますね。\n次は森の断片を置いてください。':
+          'ほら、森の匂いがしますね。\n次は煌めく断片を置いてください。';
+      }
+      async function combine(){
+        if(!body.isConnected||!mayChange()||create.disabled||!pieces.every(p=>p.placed))return;
+        busy=true;create.disabled=true;
+        let saved=false;
+        try{
+          saved=await commit(d=>!Fragments.find(d,Fragments.TUTORIAL_ID)&&!!Fragments.tutorial(d));
+        }catch{saved=false;}
+        finally{busy=false;}
+        if(!body.isConnected||!canCommit())return;
+        const route=Fragments.find(story,Fragments.TUTORIAL_ID);
+        if(!saved||!route){
+          line.textContent='星脈を保存できませんでした。\nもう一度お試しください。';
+          create.disabled=false;return;
+        }
+        body.classList.add('fr-opened');
+        view.append(node('strong',route.name,'fr-world'));
+        line.textContent='道が開きました。\n３階で森のヌシが待っていますよ。';
+        create.textContent='調律成功';
+        for(const p of pieces)p.slot.disabled=true;
+        window.WhistlePlayer?.audition('chime');
+        await new Promise(resolve=>setTimeout(resolve,motion?1350:550));
+        if(body.isConnected&&canCommit())routeDetails(route,home,true);
+      }
+      render();
+      body.append(view,guide,slots,create);
+      go('fragment-practice','はじめての調律',body,home);
+    }
+
     function tuningOptions(){
       const body=page();
       const list=node('div',null,'fr-option-list');
@@ -127,7 +214,7 @@ window.FragmentUI = (() => {
         const button=action(null,()=>fragmentOptions(index),'fr-button fr-slot');
         button.dataset.fragmentSlot=String(index);
         button.append(node('span','断片 '+(index+1),'fr-slot-label'));
-        if(stockRow)button.append(stone(stockRow.type),node('strong',pieceName(stockRow)),node('small',pointLabel(stockRow.points)+'・#'+stockRow.id));
+        if(stockRow)button.append(stone(stockRow.type),node('strong',pieceName(stockRow.type)),node('small',pointLabel(stockRow.points)+'・#'+stockRow.id));
         else button.append(node('span','＋','fr-add'),node('strong','断片を選ぶ'));
         slots.append(button);
       }
@@ -224,13 +311,8 @@ window.FragmentUI = (() => {
       }else{
         const trial=routes.find(route=>route.tutorial);
         const first=deskButton(trial ? 'はじめての調律を続ける' : 'はじめての調律',
-          trial ? trial.name+'の最奥でヌシを倒す' : '用意された断片で星脈を開いて探索する',()=>{
-          if(!mayChange())return;
-          const route=Fragments.tutorial(story);
-          if(!route)return;
-          save?.();
-          routeDetails(route,home,true);
-        },'primary fr-button fr-desk-button');
+          trial ? trial.name+'の最奥でヌシを倒す' : '用意された断片で星脈を開いて探索する',
+          ()=>{if(body.isConnected&&mayChange())lesson();},'primary fr-button fr-desk-button');
         first.dataset.fragmentTutorial='';
         tasks.append(first);
       }
@@ -260,7 +342,8 @@ window.FragmentUI = (() => {
       show('fragment-study',title,body,buttons,back);
     }
 
-    home();
+    if(practice&&Fragments.unlocked(story)&&!Fragments.find(story,Fragments.TUTORIAL_ID))lesson();
+    else home();
   }
 
   return Object.freeze({open,decorate});

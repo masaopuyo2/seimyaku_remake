@@ -1,0 +1,627 @@
+/* 15 faces per page. The middle and bottom rows stay fixed even on an
+   empty page. Keep the footer outside every editable panel. */
+#modal[open]:has(#dialogBody>:is(.ep-sheet,.ep-view)){
+  --line:#3e5757;--muted:#b3c6bf;--paper:#f2eedf;--gold:#e8c98b;
+  --ep-surface:#172f34;--ep-well:#10252b;--ep-border:#58746c;
+  --ep-button:linear-gradient(110deg,#223a3e,#1c3037);--ep-selected:#2e463d;
+  --ep-a:#a1d4bc;--ep-b:#ebce94;--room:min(100dvh - 10px,884px);
+  position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:36px minmax(0,1fr) 44px;gap:6px;margin:auto;
+  width:min(464px,calc(100vw - 10px));height:var(--room);max-height:var(--room);
+  max-width:calc(100vw - 8px);background:linear-gradient(148deg,#1b3539,#14272e 42%,#10222a);
+  border:1px solid #798879;border-radius:0;box-shadow:inset 0 2px #c9b27f,0 18px 74px #010e15ba;
+  color:var(--paper);padding:6px 7px 8px;overflow:visible;letter-spacing:0;
+}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) .modal-head{
+  position:absolute;right:8px;top:6px;height:36px;margin:0;z-index:2;
+}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) .eyebrow{display:none}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalX{
+  width:38px;height:36px;min-height:0;margin:0;padding:0;border:0;
+  background:none;color:var(--muted);box-shadow:none;outline-offset:-3px;
+}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #dialogTitle{
+  margin:0 42px 0 6px;padding:0;grid-row:1;align-self:center;text-align:left;letter-spacing:.04em;
+  font:700 clamp(17px,5.3vw,22px)/1.25 var(--serif);color:var(--paper);text-wrap:balance;
+}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #dialogTitle:before{
+  content:'◆';font:500 10px/1 var(--sans);color:var(--gold);margin-right:8px;vertical-align:.3em;
+}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #dialogBody{
+  margin:0;grid-row:2;min-width:0;min-height:0;max-height:none;height:100%;padding:0;
+  overflow:visible;scrollbar-gutter:auto;color:var(--paper);font:400 14px/1.4 var(--sans);
+}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalBtns{
+  display:flex;flex-flow:row nowrap;gap:6px;padding:0;margin:0;border:none;grid-row:3;
+}
+#modal :is(.ep-sheet,.ep-view){
+  height:100%;min-height:0;width:100%;gap:6px;font-variant-numeric:tabular-nums;
+}
+#modal .ep-sheet{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,49fr) minmax(0,19fr) minmax(0,23fr)}
+#modal .ep-view{display:flex;flex-direction:column}
+#modal :where(.ep-sheet,.ep-view) :where(div,section,span,p,h2,h3,button,label,select){margin:0;min-width:0}
+#modal :where(.ep-sheet,.ep-view) img{image-rendering:pixelated;object-fit:contain;pointer-events:none;user-select:none}
+#modal .ep-plate{border:1px solid var(--line);border-radius:1px;background:var(--ep-surface);min-height:0}
+#modal :where(.ep-sheet,.ep-view) :where(button,select,input),#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalBtns button{
+  border:1px solid var(--ep-border);border-radius:2px;box-shadow:none;text-shadow:none;
+  padding:5px;min-width:0;min-height:0;touch-action:manipulation;cursor:pointer;
+  font:600 14px/1.25 var(--sans);color:var(--paper);background:var(--ep-button);letter-spacing:0;
+}
+#modal :where(.ep-sheet,.ep-view) :is(input,select){width:100%;font-size:16px;padding-inline:6px}
+#modal :where(.ep-sheet,.ep-view) input{background:var(--ep-well);cursor:text}
+#modal :where(.ep-sheet,.ep-view) button:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+#modal :where(.ep-sheet,.ep-view) button:disabled,#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalBtns button:disabled{opacity:.52;cursor:default}
+#modal .ep-tabs{display:flex;gap:5px;min-height:36px}
+#modal .ep-tabs button{flex:1;min-width:0;padding:4px 2px;font-size:13px}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalBtns button{
+  flex:1 1 0;min-width:0;padding:0 2px;margin:0;height:100%;font-size:clamp(13px,3.8vw,15px);
+}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalBtns button:first-child:not(.primary){
+  color:#d4e0d5;background:#233a3b;
+}
+#modal .ep-tabs button[aria-pressed=true],#modal .ep-tools button[aria-pressed=true]{
+  border-color:var(--gold);background:var(--ep-selected);color:#f8dc9d;
+}
+#modal :where(.ep-sheet,.ep-view) button.primary,#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalBtns button.primary{
+  background:linear-gradient(120deg,#f2d69e,#dfbd7f);color:#28281f;border-color:#f4d9a4;
+  box-shadow:inset 0 0 0 2px #a9854a3b;font-weight:700;
+}
+#modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalBtns button.primary{flex-grow:1.35}
+#modal .ep-board{
+  display:grid;grid-template-rows:clamp(33px,4.8dvh,40px) minmax(0,1fr) clamp(32px,4.6dvh,39px);
+  grid-template-columns:minmax(0,1fr);gap:5px;padding:7px 9px;background:var(--ep-well);
+}
+#modal .ep-tools,#modal .ep-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#modal .ep-nav{grid-template-columns:1fr 1fr 2.9fr 1fr 1fr}
+#modal .ep-board :is(button,select){font-size:13px;text-align:center;padding:0 1px;white-space:nowrap}
+#modal .ep-order{font-size:13px;cursor:pointer;appearance:none;text-align-last:center}
+#modal .ep-order option,#modal .ep-select option{background:var(--ep-surface);color:var(--paper)}
+#modal .ep-nav button{color:var(--gold);font:500 20px/1 var(--sans)}
+#modal .ep-nav .ep-count{color:var(--paper);font:500 clamp(11px,3.25vw,13px)/1.2 var(--sans);opacity:1}
+#modal .ep-faces{
+  display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(5,minmax(0,1fr));gap:5px;
+  min-height:0;place-items:center;padding:2px 0;container-type:size;
+  touch-action:pan-y;user-select:none;-webkit-touch-callout:none;
+}
+#modal .ep-faces :is(.ep-card,.ep-space){
+  position:relative;isolation:isolate;width:min(18cqw,31cqh);aspect-ratio:1;
+  min-height:0;border:1px solid var(--ep-border);border-radius:2px;
+  background:radial-gradient(ellipse at 50% 70%,#375851,#1b3338 78%);padding:0;touch-action:pan-y;
+}
+#modal .ep-faces .ep-space{background:#14292d;border:1px solid #2d4546}
+#modal .ep-card img{position:absolute;inset:2%;width:96%;height:96%;filter:drop-shadow(0 2px 1px #05161799)}
+#modal .ep-card .ep-tag,#modal .ep-card .ep-mark{
+  font:650 clamp(10px,1.46dvh,12px)/1.28 var(--sans);text-align:center;min-width:16px;padding:0 2px;
+  position:absolute;left:-3px;top:-3px;color:#d2dfd1;border:1px solid #6a8378;border-radius:2px;background:#142b2e;
+}
+#modal .ep-card .ep-mark{left:auto;top:auto;right:-3px;bottom:-3px;background:#323b2f;color:var(--gold);border-color:#b29c6a}
+#modal .ep-card.ep-unfit img{opacity:.58}
+#modal .ep-faces .ep-card[aria-pressed=true]{
+  --ring:var(--gold);outline:2px solid var(--ring);outline-offset:0;z-index:1;
+  background:#344b43;border-color:var(--ep-well);
+}
+#modal .ep-faces .ep-card[data-parent=A]{--ring:var(--ep-a)}
+#modal .ep-faces .ep-card[data-parent=B]{--ring:var(--ep-b)}
+#modal .ep-card[aria-pressed=true] .ep-mark{background:var(--ring);border-color:var(--ring);color:#13292a}
+#modal .ep-empty{grid-area:1/1/-1/-1;display:grid;gap:12px;text-align:center}
+#modal .ep-empty button{min-height:40px}
+#modal .ep-jump,#modal .ep-find{padding:4px;gap:10px}
+#modal .ep-jump{padding-top:12dvh}
+#modal .ep-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
+#modal .ep-view.ep-find :is(select,input,button),#modal .ep-jump input{height:clamp(37px,5.6dvh,48px);margin-top:3px}
+#modal .ep-view.ep-find :is(label,small){font-size:13px;color:var(--muted)}
+#modal .ep-amount{color:var(--gold);font-size:15px;text-align:center}
+#modal .ep-identity{display:flex;gap:12px;align-items:center;flex:none;height:clamp(88px,16dvh,134px);padding:6px 10px;background:linear-gradient(110deg,#25413f,#1a3035 72%)}
+#modal .ep-identity img{width:26%;height:100%}
+#modal .ep-identity strong{color:var(--paper);font:700 17px/1.45 var(--serif)}
+#modal .ep-stats-view{display:flex;flex-direction:column;gap:clamp(5px,1dvh,11px)}
+#modal .ep-stats-view{flex:1;padding:clamp(6px,1.2dvh,12px);font-size:14px}
+#modal .ep-attributes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#modal .ep-stat{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:7px;background:var(--ep-well);border-radius:1px}
+#modal .ep-stat strong{color:var(--gold)}
+#modal .ep-card .ep-reference{top:-3px;right:-3px;bottom:auto;background:#214a45}
+#modal .ep-stats-view .ep-pin{flex:.82;border-color:#a49062}
+#modal .ep-stat-diff{display:grid;grid-template-columns:auto 1fr;text-align:right;padding:3px 6px;row-gap:0}
+#modal .ep-stat-diff>:last-child{grid-column:2;font-size:12px}
+#modal .ep-up{color:var(--mint)}
+#modal .ep-down{color:#ffb19b}
+@media(max-height:580px){
+  #modal .ep-stats-view:has(.ep-versus){font-size:12px;gap:3px}
+  #modal .ep-stats-view .ep-versus{font-size:12px;line-height:1.25}
+  #modal .ep-stat-diff{padding-block:1px}
+}
+#modal .ep-status{font-size:13px;line-height:1.45;color:var(--muted)}
+#modal .ep-profile-body{display:flex;flex-direction:column;gap:5px;flex:1;min-height:0}
+#modal .ep-profile-bar{display:flex;align-items:center;justify-content:space-between;gap:3px}
+#modal .ep-profile-bar small{font-size:12px}
+#modal .ep-profile-bar .ep-tier-nav{flex:none}
+#modal .ep-profile-schools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#modal .ep-profile-schools button{
+  display:flex;gap:2px;align-items:center;padding:0 3px;font-size:13px;
+  height:clamp(32px,5.7dvh,44px);white-space:nowrap;
+}
+#modal .ep-profile-schools button[aria-pressed=true]{border-color:var(--gold);background:var(--ep-selected)}
+#modal .ep-profile-schools small{color:var(--muted);font-size:11px}
+#modal .ep-profile-schools span{overflow:hidden;text-overflow:ellipsis}
+#modal .ep-profile-schools b{color:var(--gold);margin-left:auto;font-size:12px}
+#modal .ep-profile-body .ep-glance{flex-basis:0}
+#modal .ep-profile-moves{display:grid;grid-template-rows:repeat(3,minmax(0,1fr))}
+#modal .ep-profile-moves .ep-move{
+  display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:7px 9px;
+  text-align:left;background:var(--ep-well);border-color:var(--line);
+}
+#modal .ep-profile-moves .ep-move .ep-tree-head{align-items:center}
+#modal .ep-profile-moves .ep-move p{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;font:400 13px/1.45 var(--sans);color:#c6d8d0;
+}
+@media(max-height:664px){
+  #modal .ep-profile-moves .ep-move p{-webkit-line-clamp:1}
+}
+@media(max-height:690px),(max-width:345px){
+  #modal .ep-profile-bar small,#modal .ep-profile-schools b{font-size:11px}
+  #modal .ep-profile-schools button{font-size:12px;padding:0 3px;height:clamp(30px,5.3dvh,36px)}
+  #modal .ep-profile-moves .ep-move{padding:4px 6px;gap:2px}
+  #modal .ep-profile-moves .ep-move p{font-size:12px}
+}
+@media(max-height:620px){
+  #modal .rk-details:has(.ep-profile-body)>.rk-profile{flex-basis:19%}
+  #modal .ep-profile-schools{gap:3px}
+  #modal .ep-profile-bar .ep-tier-nav button{width:30px;height:28px}
+  #modal .ep-stats-view:has(.ep-profile-body){gap:3px;padding:4px}
+}
+@media(max-height:690px),(max-width:345px){
+  #modal .ep-view.ep-find{gap:5px}
+  #modal .ep-fields{gap:4px 8px}
+  #modal .ep-identity{height:82px;font-size:12px}
+  #modal .ep-identity strong{font-size:13px}
+  #modal .ep-stats-view{font-size:13px;gap:5px}
+  #modal .ep-board{padding:5px 7px}
+  #modal .ep-nav{gap:3px;grid-template-columns:1fr 1fr 3.1fr 1fr 1fr}
+  #modal .ep-nav .ep-count{font-size:11px}
+  #modal .ep-tools :is(button,select){font-size:12px}
+}
+@media(max-height:560px){
+  #modal[open]:has(#dialogBody>:is(.ep-sheet,.ep-view)){grid-template-rows:32px minmax(0,1fr) 36px;gap:3px;padding-block:2px}
+  #modal .ep-board{grid-template-rows:28px minmax(0,1fr) 26px;padding-block:3px}
+  #modal .ep-nav .ep-flip{font-size:17px}
+  #modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) .modal-head{top:2px;height:32px}
+  #modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalX{height:32px}
+  #modal .ep-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #modal .ep-view.ep-find :is(select,input,button){height:30px}
+}
+/* Explanations stay inside the workshop, above the controls that opened them. */
+#modal .ep-hint[open]{
+  position:fixed;inset:0;margin:auto;width:min(354px,calc(100vw - 46px));height:fit-content;
+  max-width:none;max-height:calc(100dvh - 28px);padding:14px 14px 12px;
+  background:linear-gradient(145deg,#203e40,#132a32 72%);color:var(--paper);
+  border:1px solid #819480;border-radius:2px;box-shadow:inset 0 2px #cdb582,0 12px 36px #040d14aa;
+  text-align:left;letter-spacing:0;font:400 14px/1.65 var(--sans);overflow-wrap:anywhere;
+}
+#modal .ep-hint::backdrop{background:#0513179e}
+#modal .ep-hint .ep-hint-label{display:flex;align-items:center;justify-content:space-between;color:var(--gold);font-size:12px}
+#modal .ep-hint .ep-hint-label span{color:var(--muted);font-variant-numeric:tabular-nums}
+#modal .ep-hint h3{margin:5px 0 0;font:700 18px/1.5 var(--serif)}
+#modal .ep-hint p{white-space:pre-line;margin:7px 0 0;padding-top:7px;border-top:1px solid var(--line)}
+#modal .ep-hint-nav{display:flex;gap:6px;margin-top:14px}
+#modal .ep-hint-nav button{flex:1;min-height:40px;font-size:14px}
+#modal .ep-hint-nav .ep-hint-close{flex:1.25;color:var(--gold)}
+#modal .ep-hint-nav .ep-hint-confirm{flex:1.45}
+@media(max-width:345px),(max-height:560px){
+  #modal .ep-hint[open]{width:min(340px,calc(100vw - 32px));padding:10px 11px;font-size:13px}
+  #modal .ep-hint h3{font-size:16px}
+}
+/* Workshop parent and reserve details. */
+#modal .ep-training{--step:clamp(4px,.9dvh,7px);gap:var(--step)}
+#modal .ep-training .ep-student{
+  display:grid;grid-template-columns:20% minmax(0,1fr) auto;gap:6px;align-items:center;flex:none;
+  padding:4px 8px 4px 4px;height:clamp(61px,11dvh,97px);grid-template-rows:minmax(0,1fr);
+  background:linear-gradient(110deg,#25413f,#1a3035 72%);border-color:#476361;
+}
+#modal .ep-student img{height:100%;width:100%}
+#modal .ep-student strong{display:block;font:700 clamp(14px,4.5vw,18px)/1.45 var(--serif);overflow-wrap:anywhere}
+#modal .ep-student small{color:var(--muted);font:500 12px/1.25 var(--sans);white-space:nowrap}
+#modal .ep-student span{display:block;font-size:12px;color:var(--muted)}
+#modal .ep-student .ep-balance{padding-left:8px;text-align:right;border-left:1px solid var(--ep-border)}
+#modal .ep-balance b{display:block;color:var(--gold);font-size:24px;line-height:1.25}
+#modal .ep-training>.ep-tabs{flex:none}
+#modal .ep-training .ep-save{font-size:12px;margin-top:auto;line-height:1.4;flex:none}
+#modal .ep-training .ep-save.ep-notice{color:var(--gold)}
+#modal .ep-tree-head{display:flex;gap:3px;align-items:baseline;justify-content:space-between}
+#modal .ep-tree-head strong{font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modal .ep-tree-head span{font:500 12px/1.2 var(--sans);white-space:nowrap;color:var(--gold);flex:none}
+#modal .ep-glance{flex:1 0 80px;min-height:0;display:flex;flex-direction:column;gap:4px}
+#modal .ep-glance>.ep-tree-head{align-items:center;min-height:36px;gap:6px;color:var(--gold)}
+#modal .ep-glance>.ep-tree-head>b{margin-right:auto;font-size:14px;white-space:nowrap}
+#modal .ep-tier-nav:not([hidden]){display:flex;align-items:center;gap:5px}
+#modal .ep-tier-nav button{width:36px;height:34px;padding:0;font:500 18px/1 var(--sans);color:var(--gold)}
+#modal .ep-tier-nav span{font-size:12px;color:var(--paper);font-variant-numeric:tabular-nums}
+#modal .ep-milestones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,54px);gap:4px;flex:1;min-height:0;align-content:start}
+#modal .ep-milestones .ep-tier{
+  display:flex;align-items:center;padding:1px 6px;text-align:left;gap:5px;
+  background:var(--ep-surface);border-color:var(--line);font-size:13px;font-weight:500;
+}
+#modal .ep-tier b{flex:none;min-width:2.2em;color:var(--muted);font:600 12px/1.3 var(--sans);text-align:right}
+#modal .ep-tier span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#modal .ep-milestones .ep-learned :is(span,b){color:var(--ep-a)}
+#modal .ep-milestones .ep-upcoming{border-color:#ac9968}
+#modal .ep-milestones .ep-upcoming b{color:var(--gold)}
+#modal .ep-swap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;flex:1;min-height:0}
+#modal .ep-swap-choices{display:grid;min-height:0;grid-template-rows:auto repeat(7,minmax(0,1fr));gap:3px;text-align:center;color:var(--gold);font-size:13px}
+#modal .ep-swap-choices button{display:flex;align-items:center;justify-content:space-between;gap:2px;font-size:13px;padding:0 4px;line-height:1.2}
+#modal .ep-swap-choices button[aria-pressed=true]{background:var(--ep-selected);border-color:var(--gold);color:var(--gold)}
+#modal .ep-swap-choices small{color:var(--muted);font-size:11px;white-space:nowrap}
+#modal .ep-reserve-pages{display:flex;gap:4px;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
+#modal .ep-reserve-pages button{font-size:12px;width:28%;min-height:32px}
+#modal .ep-swap-quote{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;line-height:1.35;font-size:12px}
+#modal .ep-swap-quote button{font-size:12px;min-height:32px;color:var(--gold)}
+#modal .ep-swap-quote b{color:#ffbf99}
+#modal:has(.ep-exchange) #modalBtns #swapSkillReserve{flex-grow:1.7}
+@media(max-width:370px),(max-height:660px){
+  #modal .ep-tree-head strong{font-size:13px}
+  #modal .ep-tree-head span{font-size:11px}
+  #modal .ep-student strong{font-size:14px}
+  #modal .ep-student span{font-size:11px}
+  #modal .ep-tier b{font-size:11px}
+  #modal .ep-milestones .ep-tier{font-size:12px;padding:1px 4px}
+  #modal .ep-glance>.ep-tree-head{min-height:32px}
+  #modal .ep-glance>.ep-tree-head>b{font-size:13px}
+  #modal .ep-tier-nav button{height:31px}
+  #modal .ep-swap-choices button{font-size:12px}
+}
+@media(max-width:345px),(max-height:590px){
+  #modal .ep-training{--step:4px}
+  #modal .ep-training .ep-student{height:58px;padding:2px 5px;gap:4px;grid-template-columns:17% minmax(0,1fr) auto}
+  #modal .ep-training .ep-balance b{font-size:19px}
+  #modal .ep-training .ep-save{font-size:11px}
+  #modal .ep-training .ep-tabs{min-height:30px}
+  #modal .ep-tree-head strong{font-size:12px}
+  #modal .ep-glance>.ep-tree-head{min-height:30px;gap:3px}
+  #modal .ep-glance>.ep-tree-head>b{font-size:12px}
+  #modal .ep-tier-nav{gap:3px}
+  #modal .ep-tier-nav button{width:31px;height:30px}
+  #modal .ep-milestones{gap:3px}
+  #modal .ep-swap-choices button{font-size:11px}
+  #modal .ep-reserve-pages button,#modal .ep-swap-quote button{min-height:27px;padding-block:1px}
+}
+/* Skills in the workshop. The upper list explains, the lower one selects.
+   Only the gold button on the current row can start an allocation or swap. */
+#modal .ep-skill-board{
+  --row:clamp(36px,5.6dvh,48px);--action:clamp(81px,23vw,96px);--bar:clamp(34px,5.1dvh,42px);
+  display:flex;flex-direction:column;min-height:0;flex:1;gap:6px;
+}
+#modal .ep-board-preview,#modal .ep-board-schools{
+  position:relative;display:flex;flex-direction:column;min-height:0;
+  border:1px solid #4b6663;border-radius:2px;background:#10262b;
+}
+#modal .ep-board-preview{flex:1 0 0;min-height:clamp(127px,22dvh,184px)}
+#modal .ep-board-schools{flex:0 1 auto;max-height:calc(7 * var(--row) + var(--bar) + 2px)}
+#modal .ep-tier-title,#modal .ep-board-heading{
+  display:flex;align-items:center;justify-content:space-between;flex:none;
+  background:#213c3f;color:var(--gold);padding:0 11px;gap:5px;
+  height:var(--bar);border-bottom:1px solid var(--line);font:500 12px/1.2 var(--sans);
+}
+#modal .ep-tier-title strong{font:700 clamp(16px,4.5vw,19px)/1.2 var(--serif);color:var(--paper)}
+#modal .ep-tier-title strong:before{content:'◆';font:500 10px/1 var(--sans);color:var(--gold);margin-right:7px;vertical-align:.25em}
+#modal .ep-board-range{margin-left:auto;color:#afd0c7;font-size:11px;padding-right:6px}
+#modal .ep-board-heading{
+  display:grid;grid-template-columns:minmax(0,1fr) auto var(--action);
+  padding:0 0 0 11px;column-gap:0;white-space:nowrap;
+}
+#modal .ep-board-heading b{text-align:center;font-weight:600;color:var(--gold);font-size:12px}
+#modal .ep-board-heading span{color:#c8d8d1}
+#modal .ep-board-heading span+span{padding-right:8px}
+#modal .ep-board-thumb{
+  position:absolute;top:0;right:0;width:3px;border-radius:1px;
+  background:#c8ae78;opacity:.9;pointer-events:none;
+}
+#modal .ep-board-tiers,#modal .ep-board-list{
+  min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;
+  scrollbar-width:none;
+}
+#modal :is(.ep-board-list,.ep-board-tiers)::-webkit-scrollbar{display:none}
+#modal .ep-board-tiers{flex:1}
+#modal .ep-board-unknown{color:var(--muted);height:100%;display:grid;place-items:center;text-align:center;padding:10px}
+#modal .ep-board-tiers .ep-tier{
+  display:flex;gap:10px;align-items:center;height:var(--tier-height,38px);width:100%;padding:0 12px 0 8px;
+  border:0;border-bottom:1px solid #314a4a;border-radius:0;background:transparent;
+  text-align:left;font-size:14px;font-weight:500;color:#dde5dc;touch-action:pan-y;
+}
+#modal .ep-board-tiers .ep-tier:nth-child(odd){background:#152e33}
+#modal .ep-board-tiers .ep-tier small{width:22px;text-align:center;font-size:12px;color:#9db5af}
+#modal .ep-board-tiers .ep-tier b{margin-left:auto;font-size:14px}
+#modal .ep-board-tiers .ep-learned :is(small,b,span){color:var(--ep-a)}
+#modal .ep-board-tiers .ep-upcoming{box-shadow:inset 2px 0 #d0ad6c}
+#modal .ep-board-tiers .ep-upcoming :is(small,b,span){color:#ffda97;font-weight:700}
+#modal .ep-board-list .ep-school{
+  display:grid;grid-template-columns:minmax(0,1fr) var(--action);align-items:stretch;
+  height:var(--row);position:relative;border-bottom:1px solid #3c5555;background:var(--ep-surface);
+}
+#modal .ep-board-list .ep-school:nth-child(even){background:#162b31}
+#modal .ep-board-list .ep-school.ep-current{box-shadow:inset 3px 0 var(--gold);background:#304a40}
+#modal .ep-board-list .ep-board-select{
+  display:flex;align-items:center;gap:4px;text-align:left;white-space:nowrap;grid-row:1;grid-column:1;
+  padding:0 8px 0 5px;font-size:14px;touch-action:pan-y;border:0;background:none;
+}
+#modal .ep-board-list .ep-board-select:only-child,#modal .ep-board-list .ep-board-select:has(+[hidden]){
+  grid-column:1/-1;padding-right:calc(var(--action) + 8px);
+}
+#modal .ep-board-select strong{overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#modal .ep-board-select b{color:#d8e1d9;margin-left:auto;min-width:1.7em;text-align:right;font-size:14px}
+#modal .ep-board-select .ep-board-mark{width:17px;flex:none;text-align:center;color:var(--ep-a);font-weight:700}
+#modal .ep-board-select .ep-board-badge{font:500 11px/1 var(--sans);color:#b0c8c3}
+#modal .ep-board-list .ep-current .ep-board-select :is(strong,b){color:#ffe0a1}
+#modal .ep-board-list .ep-board-action{
+  grid-column:2;grid-row:1;margin:3px 4px 3px 0;padding:0 2px;border-color:#d5b877;
+  font:700 13px/1.2 var(--sans);color:#2b281c;background:linear-gradient(#f6d99d,#dfbd7f);
+}
+#modal .ep-board-list .ep-board-action[hidden]{display:none}
+#modal .ep-board-list .ep-board-action:disabled{opacity:1;color:#c8d6cc;background:#243c39;border-color:#506957}
+#modal .ep-board-list .ep-board-action:focus-visible{outline-color:#674b1d}
+@media(hover:hover){
+  #modal .ep-board-list .ep-board-select:hover,#modal .ep-board-tiers .ep-tier:hover{background-color:#8ec4a612}
+}
+#modal .ep-training:not(.ep-exchange) .ep-student{
+  height:clamp(39px,7dvh,60px);grid-template-columns:45px minmax(0,1fr);
+  gap:6px;padding:1px 7px 1px 2px;border:0;background:transparent;
+}
+#modal .ep-training:not(.ep-exchange) .ep-student strong{white-space:nowrap;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+#modal .ep-training:not(.ep-exchange) .ep-student span{white-space:nowrap;font-size:12px}
+#modal .ep-student-info{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px;align-items:center}
+#modal .ep-student-info .ep-save:empty{display:none}
+#modal .ep-student-info .ep-save{grid-column:1/-1;margin:0;font:500 11px/1.25 var(--sans)}
+/* The sheet sits over the schools, leaving learned and potential gains in view. */
+#modal .ep-board-tiers .ep-pending{background:#394938;box-shadow:inset 3px 0 #f3cc7d}
+#modal .ep-board-tiers .ep-pending :is(small,b,span){color:#ffdd96;font-weight:700}
+#modal .ep-training .ep-board-tiers:has(.ep-pending) .ep-upcoming{box-shadow:none}
+#modal .ep-training .ep-board-tiers:has(.ep-pending) .ep-upcoming :is(small,b,span){font-weight:500;color:#d4e0d8}
+#modal .ep-board-list .ep-staged .ep-delta{
+  margin-left:auto;flex:none;font:600 12px/1.3 var(--sans);color:#f5d38b;
+}
+#modal .ep-board-list .ep-staged .ep-board-select b{margin-left:0;color:#ffde99}
+#modal .ep-hint.ep-allocation[open]{
+  inset:auto 0 max(7px,calc((100dvh - var(--room)) / 2 + 6px)) 0;
+  width:min(448px,calc(100vw - 22px));margin:0 auto;padding:11px 12px 9px;
+  border-color:#9b9877;background:linear-gradient(155deg,#223e40,#142c32 80%);
+  box-shadow:inset 0 2px #d4b87c,0 -6px 16px #06191f70;
+}
+#modal .ep-allocation::backdrop{background:#05131723}
+#modal .ep-training:has(.ep-allocation[open]) .ep-board-schools{
+  visibility:hidden;flex:0 0 var(--ep-amount-space,160px);max-height:none;
+}
+#modal .ep-training:has(.ep-allocation[open]) .ep-board-preview{min-height:0}
+#modal .ep-training:has(.ep-allocation[open]) .ep-save{display:none}
+#modal .ep-allocation-title,#modal .ep-allocation-step,#modal .ep-allocation-bounds{
+  display:flex;align-items:center;justify-content:space-between;gap:5px;
+}
+#modal .ep-allocation-title{padding-bottom:6px;border-bottom:1px solid #526963}
+#modal .ep-allocation-title h3{margin:0;font-size:16px;line-height:1.3}
+#modal .ep-allocation-rest{color:#f5d594;white-space:nowrap;font:600 13px/1.4 var(--sans)}
+#modal .ep-allocation-step,#modal .ep-allocation-bounds{display:grid;grid-template-columns:1fr .67fr 1fr .67fr 1fr}
+#modal .ep-allocation-step{margin-top:5px}
+#modal .ep-allocation-step button,#modal .ep-allocation-bounds button{height:39px;padding:0;font-size:13px}
+#modal .ep-allocation-step :is([data-amount=single],[data-amount=minus]){font-size:16px}
+#modal .ep-allocation-bounds{margin-top:7px}
+#modal .ep-allocation-bounds button{height:32px;font-size:12px}
+#modal .ep-allocation-step :is([data-amount=single],[data-amount=next]){
+  background:#3d4233;border-color:#96825b;color:#ffdd9b;
+}
+#modal .ep-allocation-step :is([data-amount=minus],[data-amount=prev]){
+  background:#214348;border-color:#568884;color:#baece1;
+}
+#modal .ep-allocation-total{grid-column:2/5;text-align:center;font:600 16px/1.4 var(--sans)}
+#modal .ep-allocation-delta{
+  text-align:center;font:700 19px/39px var(--sans);background:var(--ep-well);color:#ffe1a1;
+}
+#modal .ep-allocation-preview{
+  min-height:32px;display:flex;align-items:center;justify-content:center;
+  font:500 13px/1.35 var(--sans);color:#aee2c7;
+}
+#modal .ep-allocation .ep-hint-nav{margin:0}
+#modal .ep-commit-note{display:block;text-align:center;margin-top:6px;color:#bdd0c7;font:500 12px/1.3 var(--sans)}
+@media(max-width:345px),(max-height:590px){
+  #modal .ep-hint.ep-allocation[open]{padding:8px 8px 6px}
+  #modal .ep-allocation-step,#modal .ep-allocation-bounds{gap:3px}
+  #modal .ep-allocation-title h3{font-size:15px}
+  #modal .ep-allocation-rest{font-size:12px}
+  #modal .ep-allocation-step button{font-size:12px}
+  #modal .ep-allocation-preview{min-height:28px;font-size:12px}
+  #modal .ep-allocation-delta{font-size:16px}
+  #modal .ep-allocation .ep-commit-note{font-size:11px}
+}
+@media(max-width:345px),(max-height:590px){
+  #modal .ep-skill-board{--action:75px;--row:36px;--bar:30px;gap:4px}
+  #modal .ep-tier-title,#modal .ep-board-heading{height:30px;padding-inline:7px;font-size:11px}
+  #modal .ep-board-heading b{font-size:11px}
+  #modal .ep-board-heading{padding-right:0}
+  #modal .ep-board-list .ep-board-select{gap:3px;font-size:13px;padding-left:3px}
+  #modal .ep-board-select .ep-board-mark{width:14px}
+  #modal .ep-board-list .ep-board-action{font-size:12px}
+  #modal .ep-board-tiers .ep-tier{font-size:13px}
+}
+#modal .br-result-portrait .ep-spark{
+  padding:0;position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;
+  z-index:3;overflow:hidden;background:transparent;border:none;border-radius:0;box-shadow:none;
+}
+#modal .br-result-portrait.ep-coming .ep-spark{background:#10253b}
+#modal .br-result-portrait.ep-coming[data-ceremony=star] .ep-spark{background:#10152f}
+#modal .ep-spark .ep-skip{
+  position:absolute;bottom:5px;right:6px;font:500 12px/1.4 var(--sans);color:#edd9b0;
+  border-radius:3px;background:#08172bd9;padding:2px 6px;
+}
+#modal .ep-spark canvas{
+  height:100%;width:auto;max-width:100%;image-rendering:pixelated;display:block;
+}
+#modal .br-result-portrait:is([data-ceremony=ss],[data-ceremony=star]){container-type:inline-size}
+#modal .br-result-portrait.ep-coming .ep-birth-rank{visibility:hidden}
+#modal .br-result-portrait .ep-birth-rank{
+  position:absolute;z-index:4;top:5px;left:5px;pointer-events:none;
+  display:flex;width:max-content;align-items:center;gap:.28em;white-space:nowrap;
+  font:700 clamp(11px,3.6cqw,14px)/1.1 var(--serif);
+  color:var(--jr-gold,#e8c98b);background:#102529;
+  border-block:1px solid currentColor;border-inline:1px solid #7d7657;
+  padding:.18em .52em;box-shadow:0 1px 4px #06141980;
+}
+#modal .ep-birth-rank span{font-size:1.58em;color:#ffe8b1;line-height:1}
+#modal .ep-birth-rank small{font:600 .84em/1.4 var(--sans);padding-right:.46em;border-right:1px solid #7d7657}
+@media(prefers-reduced-motion:no-preference){
+  #modal .ep-birth-rank.ep-rank-reveal{animation:ep-rank-land 1.12s ease-out}
+  #modal .ep-birth-rank.ep-rank-short{animation:ep-rank-land .36s ease-out}
+}
+@keyframes ep-rank-land{
+  0%,70%{top:50%;left:50%;transform:translate(-50%,-50%)}
+  0%{opacity:.75;font-size:6.9cqw}
+  11%,70%{opacity:1;font-size:5.8cqw}
+  100%{top:5px;left:5px;transform:translate(0,0)}
+}
+
+
+/* Reserve Mira's two-line invitation for the entire tutorial encounter, so
+   the front row and all six commands stay in place when an item is queued. */
+@media (orientation:portrait) and (max-width:700px){
+  .bf-screen .bf-container.bf-mira{--command-room:201px}
+  .bf-screen .bf-container.bf-mira .bf-deck>.mira-note{line-height:1.35;font-size:12px}
+}
+
+
+/* Index of remembered scenes, with small contact prints. No undiscovered
+   chapters, future numbering or percent-complete hints are shown. */
+#modal[data-panel=r47Index]:has(.ws-album){width:min(760px,calc(100vw - 16px))}
+#modal[data-panel=r47Index] .ws-album{display:block}
+#modal .ws-album>.ws-note{font-size:13px;line-height:1.65;padding:6px 3px}
+#modal .ws-album>.ws-note:first-child{
+  border-left:3px solid var(--jr-gold);padding:7px 9px;background:#203e40;color:#fae4ad;
+}
+#modal .ws-album>.ws-unread{border-color:#aa955c;background:#3c402e;color:#f7d598;margin-block:5px}
+#modal .ws-album .ws-jump{
+  display:flex;align-items:center;gap:6px;justify-content:space-between;
+  background:#183137;border-bottom:1px solid var(--jr-border);position:sticky;
+  top:0;z-index:2;min-height:52px;padding-inline:6px;
+}
+#modal .ws-jump strong{font:700 16px/1.5 var(--serif,serif);color:var(--jr-gold);letter-spacing:.02em}
+#modal .ws-jump select{
+  max-width:57%;width:170px;font:600 15px/1.25 var(--sans,sans-serif);
+  min-height:40px;border:1px solid #5c7973;padding:5px 8px;border-radius:4px;
+  color:#f5edd9;background:#203d43;cursor:pointer;touch-action:manipulation;
+}
+#modal .ws-album .ws-index{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#modal .ws-album .ws-chapter{margin:10px 0 2px;font:700 16px/1.5 var(--serif,serif);color:#ecd098;scroll-margin-top:57px}
+#modal .ws-index button{
+  background:#1c343d;padding:4px 7px 4px 4px;display:flex;gap:10px;
+  align-items:center;min-width:0;min-height:56px;scroll-margin-top:58px;
+  font-size:14px;color:#f3e8d4;text-align:left;overflow-wrap:anywhere;border-radius:4px;
+}
+#modal .ws-index button:is(:hover,:focus-visible){background:#214344;border-color:#cfaf74}
+#modal .ws-thumb{
+  position:relative;isolation:isolate;display:block;flex:none;width:80px;aspect-ratio:16/9;
+  background:#12242a;overflow:hidden;border-radius:2px;pointer-events:none;
+}
+#modal .ws-thumb img{
+  position:absolute;height:auto;width:200%;max-width:none;max-height:none;
+  margin:0;padding:0;image-rendering:pixelated;visibility:hidden;
+}
+@media (max-width:618px){#modal .ws-album .ws-index{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:365px){#modal .ws-jump strong{font-size:14px}#modal .ws-jump select{max-width:50%;font-size:14px}}
+/* The field and town share the same party bar, including in the reserve view. */
+#modal .ep-training.ep-party .ep-student{
+  height:clamp(52px,9dvh,76px);padding:0;gap:5px;
+  grid-template-columns:40px clamp(46px,8.6dvh,72px) minmax(0,1fr) 40px;
+  border:none;background:none;
+}
+#modal .ep-party .ep-party-arrow{
+  display:grid;place-items:center;align-self:stretch;min-height:40px;
+  font:400 28px/1 var(--sans);padding:0;color:var(--gold);
+}
+#modal .ep-party-identity,#modal .ep-party-meta{display:flex;align-items:center;gap:7px}
+#modal .ep-party .ep-student .ep-party-identity strong{
+  flex:1;font-size:clamp(14px,4.5vw,17px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+}
+#modal .ep-ordinal{margin-left:auto;flex:none}
+#modal .ep-party .ep-student .ep-party-meta span{display:inline;font-size:12px;white-space:nowrap}
+#modal .ep-party-meta b{color:#f8d698;font-size:12px;white-space:nowrap}
+#modal .ep-training .ep-party-copy .ep-save{margin:0;font:500 11px/1.28 var(--sans)}
+#modal .ep-party-copy:has(.ep-save:not(:empty)) .ep-party-meta{display:none}
+#modal .ep-party .ep-tier-name{min-width:0;flex:1;display:flex;align-items:center}
+#modal .ep-party .ep-party-arrow[hidden]{display:none}
+#modal .ep-training.ep-party .ep-solo{grid-template-columns:clamp(46px,8.6dvh,72px) minmax(0,1fr);padding-inline:7px}
+#modal .ep-party .ep-school-info{
+  flex:1;padding:0;display:flex;align-items:center;gap:7px;border:0;background:none;
+  height:var(--bar);text-align:left;
+}
+#modal .ep-party .ep-school-info strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#modal .ep-party .ep-school-info strong:before{margin-right:6px}
+#modal .ep-party .ep-school-info small{color:#a2c0b8;font-size:13px;flex:none}
+#modal .ep-party .ep-board-select b[data-limit]{white-space:nowrap;flex:none}
+#modal .ep-party .ep-board-select b[data-limit]:after{
+  content:attr(data-limit);font-size:11px;color:#aec4bb;font-weight:500;
+}
+#modal .ep-party .ep-school.ep-mastered .ep-board-select{grid-column:1/-1;padding-right:calc(var(--action) + 8px)}
+#modal .ep-complete{
+  grid-row:1;grid-column:2;pointer-events:none;justify-self:center;align-self:center;
+  color:#94c8ac;font-size:12px;
+}
+#modal .ep-party .ep-board-list .ep-staged .ep-board-select b:after{display:none}
+#modal .ep-party .ep-board-list .ep-mastered.ep-current .ep-complete{color:#c2e4bc}
+#modal .ep-party .ep-swap-choices button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#modal .ep-party .ep-swap-choices button[aria-pressed=true]{box-shadow:inset 3px 0 #cead6d}
+#modal .ep-party .ep-swap-quote{
+  font-size:12px;background:#10252b;border:1px solid #45615e;padding:6px 8px;
+}
+#modal .ep-party .ep-swap-grid{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#modal .ep-party .ep-swap-choices{grid-template-rows:auto repeat(7,minmax(36px,1fr));text-align:left}
+#modal .ep-party .ep-one-reserve{display:flex;flex-direction:column;gap:9px}
+#modal .ep-party .ep-one-reserve .ep-swap-choices{
+  flex:1 0 auto;display:flex;flex-direction:column;gap:0;
+}
+#modal .ep-party .ep-one-reserve .ep-swap-choices:first-child{flex:none}
+#modal .ep-party .ep-one-reserve .ep-swap-choices>b{padding:0 3px 4px;color:#ccdbce;font-size:12px}
+#modal .ep-party .ep-one-reserve button{
+  flex:1 0 36px;max-height:60px;padding:0 10px;text-align:left;font-size:14px;
+  border-radius:0;border-color:#3a5554;border-width:0 0 1px;background:#182f34;
+}
+#modal .ep-party .ep-one-reserve button:nth-child(odd){background:#14282f}
+#modal .ep-party .ep-one-reserve button[aria-pressed=true]{
+  background:#304a40;color:#ffe0a1;box-shadow:inset 3px 0 var(--gold);
+}
+#modal .ep-party .ep-one-reserve button small{font-size:13px}
+#modal .ep-party .ep-one-reserve [data-skill-in]{min-height:40px}
+#modal .ep-party .ep-one-reserve [data-skill-in] span{flex:1}
+#modal .ep-party .ep-one-reserve .ep-see-effect{color:var(--gold);font-size:12px;margin-left:14px}
+#modal .ep-party .ep-one-reserve [data-skill-out][aria-pressed=true] span:before{content:'✓';margin-right:8px}
+#modal .ep-party .ep-swap-quote span{flex:1 0 100%}
+#modal .ep-party .ep-swap-quote button{width:100%}
+#modal .ep-party .ep-swap-quote b{line-height:1.25}
+#modal .ep-party .ep-save{font-size:12px}
+#modal:has(.ep-party) #modalBtns #epPartyReserve{flex:1.6;color:#f4d897}
+#modal:has(.ep-party) #modalBtns #epPartyFind{flex:.72}
+#modal:has(.ep-party) #modalBtns #epCommitSP{flex:1.25}
+#modal .ep-party .ep-party-find[open]{
+  display:flex;flex-direction:column;gap:8px;width:min(412px,calc(100vw - 28px));
+  inset:max(14px,calc((100dvh - min(70dvh,490px)) / 2)) 0 auto;
+  height:fit-content;max-height:min(70dvh,490px);padding:10px 12px 12px;
+}
+#modal .ep-find-head{display:flex;align-items:center;gap:9px}
+#modal .ep-find-head h3{margin:0;font-size:16px}
+#modal .ep-find-head small{color:var(--muted)}
+#modal .ep-find-head button{width:72px;min-height:36px;margin-left:auto}
+#modal .ep-party-find input.r-search{
+  width:100%;height:41px;flex:none;font-size:16px;padding:5px 10px;margin:0;
+  background:#0c2128;color:var(--paper);border:1px solid #5a7870;
+}
+#modal .ep-party-find input.r-search:focus{outline:1px solid #dec28b}
+#modal .ep-find-hits{overflow:auto;overscroll-behavior:contain}
+#modal .ep-find-hits button{
+  display:grid;grid-template-columns:1fr auto;min-height:44px;align-items:center;gap:3px;
+  text-align:left;width:100%;border:0;border-bottom:1px solid var(--line);padding:6px 10px;
+}
+#modal .ep-find-hits button span{color:var(--muted);font-size:12px}
+#modal .ep-find-hits button small{grid-column:1/-1;color:#f7d696}
+@media(max-width:345px),(max-height:590px){
+  #modal .ep-training.ep-party .ep-student{grid-template-columns:35px 42px minmax(0,1fr) 35px;gap:4px;height:46px}
+  #modal .ep-party .ep-student .ep-party-meta span,#modal .ep-party-meta b,#modal .ep-party .ep-ordinal{font-size:11px}
+  #modal .ep-party .ep-student .ep-party-identity strong{font-size:14px}
+  #modal .ep-party .ep-swap-quote,#modal .ep-training.ep-party .ep-save{font-size:11px}
+  #modal .ep-party .ep-board-select b[data-limit]{font-size:13px}
+  #modal .ep-party .ep-board-select b[data-limit]:after{font-size:10px}
+  #modal .ep-party .ep-board-list .ep-board-select{font-size:13px}
+}

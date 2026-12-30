@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const preference = 'seimyaku2.audio-mix.v1';
-  const defaults = Object.freeze({master:100, bgm:60, se:85, muted:false, musicMode:'remaster'});
+  const defaults = Object.freeze({master:100, bgm:60, se:85, muted:false, effectsMode:'remaster', musicMode:'remaster'});
   const referenceLevel = Object.freeze({bgm:.80, se:1.10});
   const levels = ['master','bgm','se'];
   const startCue = { notes: [392, 494, 659], interval: .075, decay: .23, gain: .047 };
@@ -9,8 +9,7 @@
     enter: startCue, start: startCue,
     select: { notes: [494], interval: 0, decay: .12, gain: .050 },
     toggle: { notes: [659], interval: 0, decay: .19, gain: .04 },
-    room:   { notes: [440, 554], interval: .075, decay: .20, gain: .023 },
-    floor:  { notes: [392, 494, 587, 784], interval: .075, decay: .23, gain: .044 },
+    gold:   { notes: [1174.66, 1567.98], interval: .066, decay: .23, gain: .044 },
     talk:   { notes: [392], interval: 0, decay: .085, gain: .025, wave: 'triangle' },
     hit:    { notes:[560,1120], ends:[220,500], interval:.008, decay:.11, gain:.035, wave:'triangle' },
     heavy:  { notes:[390,780], ends:[125,280], interval:.009, decay:.17, gain:.046, wave:'triangle' },
@@ -27,6 +26,7 @@
     }
     if (typeof value?.muted === 'boolean') next.muted = value.muted;
     if (value?.musicMode === 'classic' || value?.musicMode === 'remaster') next.musicMode = value.musicMode;
+    if (value?.effectsMode === 'classic' || value?.effectsMode === 'remaster') next.effectsMode = value.effectsMode;
     return Object.freeze(next);
   }
 
@@ -129,9 +129,11 @@
     const cue = cues[kind];
     const bus=cue&&channel();
     if (!bus) return;
+    const stop=window.R47Foley?.play(bus,kind);
+    if (stop) return stop;
     const {context,output}=bus;
     try {
-      const start = context.currentTime + .008;
+      const start = context.currentTime + .008, voices=[];
       cue.notes.forEach((frequency, index) => {
         const at = start + index * cue.interval;
         const voice = context.createOscillator();
@@ -147,7 +149,9 @@
         voice.onended = () => { voice.disconnect(); envelope.disconnect(); };
         voice.start(at);
         voice.stop(at + cue.decay + .006);
+        voices.push(voice);
       });
+      return ()=>{for(const voice of voices)voice.stop();};
     } catch { /* The adventure also runs when audio output is unavailable. */ }
   }
 

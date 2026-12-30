@@ -310,6 +310,11 @@
   window.addEventListener('seimyaku-audio-settings',labelSound);
   labelSound();
   const say = kind => GameSound.play(kind);
+  function lootSound(receipt) {
+    // A mixed chest plays one cue. A capped prize left on the ground plays none.
+    if(receipt.kind==='gold' && receipt.amount>0)say('gold');
+    else if(receipt.amount>0 || receipt.extras?.some(extra=>extra.amount>0))say('select');
+  }
   function textNode(tag,txt,cls) {const n=document.createElement(tag);if(cls)n.className=cls;n.textContent=txt;return n;}
   function starterImage(id,uid) { return MonsterArt.image(id,uid); }
   function setScreen(id) {
@@ -345,6 +350,349 @@
     }
     window.AdventureMusic?.setScene(track);
   }
+  // R47. The scene player owns input only while a frame is on screen. World
+  // transitions still pass through the existing story, guide and battle APIs.
+  const tale=window.WhistleStory;
+  function fieldAfterTale(last,after) {
+    cinematic=false;
+    resetInputs();
+    if(battle){
+      const interlude=battle.campaignInterlude;
+      if(interlude)delete battle.campaignInterlude;
+      mountCombat({resumed:!interlude&&last!=='royal'});
+      return;
+    }
+    syncMusic();syncDialogue();persist();schedule();
+    if(cinematic)return;
+    if(after){after();return;}
+    // Recover the non-combat continuation from the completed scene, even
+    // after restoring a book. Replays never enter fieldAfterTale.
+    if(last==='join'&&mine){topic('join');return;}
+    if(game.area==='town'&&!current()){
+      if(last==='tune'&&DungeonRoutes.atFragmentGate(game)){
+        openFragments();return;
+      }
+      if((last==='glass'||last==='chime')&&game.room.key==='shops'&&game.interaction()?.id==='synthesis'){
+        topic('workshop',workshopSuggestion);return;
+      }
+      if(last==='moon'&&game.room.key==='library'){
+        libraryEvent({id:'bookshelf',shelf:'F'});return;
+      }
+    }
+    // No function is stored in a save. A reloaded pre-boss frame can only
+    // start the encounter physically present at the saved guardian.
+    const route=activeDungeon();
+    if(route&&mine&&tale.challenge(story,route,game.floorNumber).includes(last)&&route.engine.atGuardian(game)){
+      startEncounter(route.engine.boss(mine,game,story));return;
+    }
+    if(!current()&&resumeMira())return;
+    if(!current())maybePlayEnding();
+    if(!cinematic&&!modal.open)el('gameCanvas').focus({preventScroll:true});
+  }
+  function reel(ids=[],after=null){
+    if(!story?.r47||!isPlaying()||WhistlePlayer.active||cinematic||modal.open)return false;
+    tale.enqueue(story,ids);
+    if(!tale.pending(story))return false;
+    const owner=story,token=sceneToken;
+    const active=()=>owner===story && isPlaying() && token===sceneToken && !stopped;
+    resetInputs();cinematic=true;game.setPaused(true);el('dialogue').hidden=true;
+    el('floorToast').classList.remove('show');
+    for(const b of fieldShortcuts)b.disabled=true;
+    function step(){
+      if(!active())return;
+      const id=tale.pending(owner);
+      const data=tale.props(owner,id,game.gender);
+      const battleNext=['royal','astoria','answer','mineguard','reeva','nebula','guardians','disc1','disc2','disc3',
+        'root','shell','frost','tablet','fall','furnace','garden','gate1','gate2','gate3','gate4','gate5'].includes(id);
+      WhistlePlayer.play(data,{
+        // Only the last illustration before returning to play gets a closing beat.
+        linger:action=>id!=='tune'&&owner.r47.queue.length===1&&!(id==='shore'&&action==='stone'&&tale.has(owner,'moon')),
+        last:battleNext?'戦いへ':id==='tune'?'調律してみる':id==='tune-return'?'話を終える':id==='scale'?'受け取る':id==='reverse'?'街へ戻る':id==='hand'?'相棒を選ぶ':id==='reunion'?'見届ける':'進む　▸',
+        page(n){if(active()){owner.r47.page=n;persist();}},
+        choose(key,value){if(active()&&key==='signal')tale.signal(owner,value);},
+        finish(action){
+          if(!active())return;
+          if(!tale.finish(owner,id,action)){step();return;}
+          if(tale.pending(owner)){step();return;}
+          tale.finishDialogue(owner);
+          fieldAfterTale(id,after);
+        }
+      });
+    }
+    step();return true;
+  }
+  function replayTale(id){
+    if(!tale.has(story,id)||!isPlaying()||cinematic||battle||modal.open)return;
+    const owner=story;
+    resetInputs();cinematic=true;game.setPaused(true);
+    WhistlePlayer.play(tale.props(owner,id,game.gender,true),{linger:()=>true,finish(){
+      if(story!==owner)return;
+      cinematic=false;syncMusic();syncPause();schedule();taleIndex(id);
+    }});
+  }
+  function readingList(){
+    return tale.chapters(story,mine?{route:activeDungeon()?.sourceId,floor:game.floorNumber,wins:mine.campaignWins}:{});
+  }
+  function startsChapter(list,index){
+    return index>0&&index<list.length&&WhistleScript.get(list[index]).part!==WhistleScript.get(list[index-1]).part;
+  }
+  function readTogether(first,resume=false){
+    if(!story||!isPlaying()||battle||cinematic||modal.open||WhistlePlayer.active)return;
+    const owner=story,token=sceneToken;
+    const active=()=>owner===story&&token===sceneToken&&!stopped&&isPlaying();
+    const {list,done,next,page}=readingList();
+    if(!list.includes(first)||(!done.has(first)&&first!==next))return;
+    const mark=owner.whistleReading??={v:1,read:[]};
+    resetInputs();cinematic=true;game.setPaused(true);
+    function back(){
+      cinematic=false;syncMusic();syncPause();schedule();taleIndex();
+    }
+    function open(index,at=0){
+      if(!active())return;
+      const id=list[index],more=index+1<list.length;
+      const data=tale.readingProps(owner,id,game.gender,list);
+      const firstRead=!done.has(id);
+      const rows=WhistleScript.pages(id,data.flags);
+      // A newly earned optional scene can change a reconstructed branch.
+      // Never resume past an unanswered choice on that branch.
+      if(!rows[at])at=0;
+      if(id==='sea'&&!mark.signal&&!data.locked&&at>1)at=1;
+      const started=WhistlePlayer.play({...data,serial:true,firstRead,page:at},{
+        last:!more?'手帖に戻る':startsChapter(list,index+1)?'次の章を読む　▸':'次の話へ　▸',
+        linger:()=>!more,
+        page(n){
+          if(!active()||!firstRead)return;
+          mark.id=id;mark.page=n;persist();
+        },
+        choose(key,value){
+          if(active()&&key==='signal'&&firstRead)mark.signal=value;
+        },
+        finish(action){
+          if(!active())return;
+          if(action==='exit'){back();return;}
+          if(firstRead){
+            done.add(id);mark.read.push(id);
+            delete mark.id;delete mark.page;persist();
+          }
+          if(more)open(index+1);else back();
+        }
+      });
+      if(!started)back();
+    }
+    open(list.indexOf(first),resume&&first===next?page:0);
+  }
+  function readingCard(body,plan){
+    const {list,done,next,page}=plan;
+    if(!list.length)return;
+    const count=list.filter(id=>done.has(id)).length;
+    const card=textNode('section','','ws-reading');
+    const top=textNode('div','','ws-reading-top');
+    const id=next||list[0],scene=WhistleScript.get(id);
+    const thumb=WhistleArt.thumbnail(tale.readingProps(story,id,game.gender,list));
+    if(thumb){thumb.querySelector('img').loading='eager';top.append(thumb);}
+    const label=textNode('div','');
+    const part=/^[A-GS]$/.test(scene.part)?scene.part+'ランク':scene.part;
+    label.append(textNode('small',next?part+(page?'　しおり '+(page+1)+'頁':''):count+'話読了'),
+      textNode('strong',next?scene.title:'旅に追いついた！'));
+    top.append(label);card.append(top);
+    const note=next?'一話読み終えると、次の話が開きます。途中で閉じても、続きから読めます。':
+      done.has('reverse')?'最後まで読んでくれて、ありがとう。':'旅が進むと、新しい話がここに届きます。';
+    card.append(textNode('p',note));
+    const controls=textNode('div','','ws-reading-controls');
+    const fromStart=()=>closeThen(()=>readTogether(list[0]));
+    const continuing=next&&(count||page);
+    const resumeLabel=page?'しおりの続きから':startsChapter(list,list.indexOf(next))?'次の章を読む':'次の話を読む';
+    const main=RUI.button(continuing?resumeLabel:'最初から読む',
+      continuing?()=>closeThen(()=>readTogether(next,true)):fromStart,'primary');
+    main.id='readStory';controls.append(main);
+    if(continuing)controls.append(RUI.button('最初から読む',fromStart,'sub-action'));
+    card.append(controls);body.append(card);
+  }
+  function taleIndex(focusId){
+    if(!story||battle||cinematic)return;
+    const keeper=story,body=textNode('div','','jr-page ws-album');
+    const plan=readingList();
+    readingCard(body,plan);
+    const add=(label,fn,cls='')=>{const b=RUI.button(label,fn,'jr-row-button '+cls);body.append(b);return b;};
+    if(!story.r47){
+      body.append(textNode('p','旧版のままでも読めます。切り替え後の保存にはR47以降が必要です。旧版の記録を残すなら、先に「セーブ引き継ぎ」で書き出してください。','ws-note'));
+      if(game.area==='town'&&!current())add('この先をＲ４７で遊ぶ',()=>{
+        if(keeper!==story||staleDisk(campaignKey)||keeper.r47)return;
+        keeper.r47=tale.fresh(true);
+        const scout=keeper.roster.find(m=>m.origin==='scout');
+        if(scout)tale.recordScout(keeper,scout);
+        persist();hud();taleIndex();
+      });
+      if(CampaignStory.availableEndings(story).length)add('これまでのエンディング',openEndingArchive);
+    }
+    const clue=tale.clue(story);
+    if(clue)body.append(textNode('p','手がかり　'+clue,'ws-note'));
+    const go=(id,ids,txt)=>{const b=add(txt,()=>closeThen(()=>reel(ids)),'ws-unread');b.dataset.tale=id;};
+    const s=story;
+    if(s.r47&&game.area==='town'){
+      if(tale.clear(s,12)&&!tale.has(s,'stone'))go('shore',tale.has(s,'pond')?['shore']:['pond','shore'],'月映しの沼のほとりへ　再戦なし');
+      if(tale.has(s,'pond')&&!tale.has(s,'moon'))body.append(textNode('p','星灯城の正面広間から西へ。図書館奥の右の棚で、冒険者の手記を探そう。','ws-note'));
+      if(tale.read(s,'c-tide')&&!tale.read(s,'c-dragon'))body.append(textNode('p','伝言　城門のミラが呼んでいる。','ws-note'));
+      if(tale.has(s,'sea')&&s.arenaWins<8&&!tale.has(s,'loan'))body.append(textNode('p','波止場で見張りをしている王様に合図を報告できる。','ws-note'));
+      if(tale.clear(s,17)&&!tale.has(s,'decode'))body.append(textNode('p',tale.has(s,'shutters')?'もう一度、雷綿の高塔を最初から登ろう。':'王立図書館の司書に塔の「瞼」を尋ねよう。','ws-note'));
+      if(s.endingViews?.surface&&!tale.campaign(s,'reverse-brief')&&!tale.has(s,'again'))go('again',['again'],'波止場の倉に向かう');
+      if(s.r47.legacy){
+        for(const [no,id] of [[11,'fault'],[15,'sea'],[17,'tower']]){
+          if(tale.clear(s,no)&&!tale.has(s,id)&&!(no===15&&s.endingViews?.surface))
+            go(id,[id],'調査する　'+WhistleScript.get(id).title);
+        }
+        if(CampaignStory.availableEndings(s).some(k=>!tale.has(s,k)))add('旧版のエンディング',openEndingArchive);
+      }
+    }
+    const known=plan.list.filter(id=>tale.has(s,id)||plan.done.has(id)).map(id=>WhistleScript.get(id));
+    const list=textNode('div','','ws-index');
+    const bar=textNode('div','','ws-jump');
+    const pick=textNode('select','','ws-go');
+    pick.dataset.r42='1';pick.setAttribute('aria-label','読んだ章に移動');
+    pick.append(new Option('章を選ぶ',''),new Option('手帖の先頭','top'));
+    bar.append(textNode('strong','回想　'+known.length+'場面'),pick);
+    const headers=new Map();
+    let target;
+    for(const row of known){
+      if(!headers.has(row.part)){
+        const label=/^[A-GS]$/.test(row.part)?row.part+'ランク':row.part;
+        const heading=textNode('h3',label,'ws-chapter');
+        headers.set(row.part,heading);
+        list.append(heading);pick.append(new Option(label,row.part));
+      }
+      const b=RUI.button(row.title,()=>closeThen(()=>tale.has(s,row.id)?replayTale(row.id):readTogether(row.id)),'jr-row-button');
+      const thumb=WhistleArt.thumbnail(tale.readingProps(s,row.id,game.gender,plan.list));
+      if(thumb)b.prepend(thumb);
+      b.dataset.recall=row.id;
+      if(row.id===focusId)target=b;
+      list.append(b);
+    }
+    pick.onchange=()=>{
+      const anchor=headers.get(pick.value);
+      if(pick.value==='top')el('dialogBody').scrollTop=0;
+      else if(anchor){
+        anchor.scrollIntoView({block:'start'});
+        anchor.nextElementSibling?.focus({preventScroll:true});
+      }
+      pick.value='';
+    };
+    if(!plan.list.length)list.append(textNode('p','旅を進めると、ここに物語が記録されます。','ws-note'));
+    if(known.length)body.append(bar,textNode('p','読み返しても、旅の進行や持ち物は変わりません。','ws-note'));
+    body.append(list);
+    sheet('r47Index','二度の口笛','物語の手帖',[body],[backButton(menu)],menu);
+    if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});}
+  }
+  function workshopSuggestion(){
+    const owner=story,ids=tale.workshopPair(owner);
+    if(!ids){workshop();return;}
+    const pair=textNode('div','','ws-pair');
+    for(const uid of ids){
+      const mon=owner.roster.find(m=>m.uid===uid);
+      const cell=textNode('div',''),image=starterImage(mon.species,uid);
+      if(image)cell.append(image);
+      cell.append(textNode('b',mon.nickname||BattleData.SPECIES[mon.species].name),
+        textNode('span','#'+uid+'　Lv.'+mon.lv));
+      pair.append(cell);
+    }
+    sheet('r47Pair','継晶の工房','三つ目の音',[pair,
+      textNode('p','この二匹から生まれる子を見てみる？　候補を見るだけなら、二匹は手元に残るよ。','ws-note')],[
+      {id:'pairLater',label:'また今度'},
+      {id:'pairPreview',label:'見てみる',primary:true,run:()=>{
+        if(owner===story)workshop(null,null,tale.workshopPair(owner));
+      }}
+    ]);
+    el('pairLater').focus({preventScroll:true});
+  }
+  const topics={
+    join:['新しい仲間','勧誘した仲間は控えに入るよ。職人通りの預かり所で出撃メンバーと入れ替えよう。','party'],
+    guardian:['初めての守護獣','野生の魔物よりずっと手ごわいよ。肉で誘うことはできないから、回復と作戦を忘れずに。','combat'],
+    workshop:['継晶の工房','Ｇ優勝後、Lv.10以上の二匹で子の候補を比べよう。配合すると親二匹は手元を離れるよ。残したい子には預かり所で「配合保護」を。','breed'],
+    ranch:['預かり所','控えの子を選んで、出撃の四枠に迎えよう。枠が足りなければ「交換へ」。配合の親にしたくない子は「配合保護」で守れるよ。','party'],
+    fragments:['星脈の調律台','職人通りから北へ。金色の星の右下が調律台だよ。最初は借りた断片で「きらめきの森」を開いて、３階のヌシを倒そう。そのあとは手持ちの断片を２個使うよ。作った星脈には何度でも行けるからね。','mine'],
+    armory:['武器屋','装備できる仲間を見てから選ぼう。能力の変化も忘れずに。','town'],
+    shop:['道具屋','帰灯石と野草薬を忘れずに。仲間を増やしたいなら、香草肉も持っていこう。','town'],
+    arena:['格闘場','職人通りを東に抜けて、前庭の北の建物に入ろう。左の受付でＧランクに挑めるよ。三回戦を勝ち抜くと、新たな星路が開くよ。','arena'],
+    bookshop:['継技の書房','広場の右上、本の看板が目印だよ。店の前で「調べる」を押してみて。買った書を１冊使うと、仲間１匹に新しいスキルを教えられるよ。','skill'],
+    shops:['職人通りの四つの店','お店の前で「調べる」を押してね。仲間が増えたら左下の預かり所へ。','town'],
+    waystone:['結晶の道標','金色の星の下で、上を向いてね。「調べる」を押したら、まずは「苔灯りの坑道」へ行ってみよう。','mine'],
+    training:['修練場','仲間を育てるための連戦だよ。受付で条件を確かめよう。','combat'],
+    inn:['三日月亭','休みたいときは店主へ。お客さんから魔物たちの話も聞けるよ。','town']
+  };
+  const topicMaps={bookshop:'bookshop',shops:'shops',waystone:'trail',shop:'shop',armory:'weapon',ranch:'ranch',
+    workshop:'workshop',arena:'arenaExterior',inn:'inn'};
+  const townStops=['bookshop','shops','waystone'];
+  function topicIndex(){
+    const list=textNode('div','','ws-topic-list');
+    const entries=new Set([...Object.keys(topicMaps),...story.r47.topics]);
+    for(const id of entries){
+      const btn=RUI.button(id==='shops'?'職人通り':topics[id][0],()=>topicView(id,null,topicIndex),'jr-row-button');
+      btn.dataset.topic=id;list.append(btn);
+    }
+    sheet('r47Topics','ミラの街案内','TOPIC',[list],[backButton(menu)],menu);
+  }
+  function topicView(id,done,back){
+    const [title,copy,chapter]=topics[id],body=[];
+    const map=topicMaps[id],index=townStops.indexOf(id);
+    if(map)body.push(StarterGuide.townMap(map,game.gender));
+    if(id==='shops'){
+      const key=textNode('div','','ws-shop-key');
+      for(const [shop,job] of [['道具屋','薬と勧誘用の肉'],['武器屋','武器の購入・装備'],['預かり所','出撃と控えの交代'],['継晶の工房','Ｇランク優勝で配合']]){
+        const row=textNode('div','');row.append(textNode('b',shop),textNode('span',job));key.append(row);
+      }
+      body.push(key);
+    }
+    body.push(textNode('p',copy,'ws-note'));
+    const heading=!back&&cinematic&&index>=0?'TOPIC　ミラの街案内　'+(index+1)+' / 3':'TOPIC';
+    sheet('r47Tip',title,heading,body,[
+      {id:'topicDetail',label:'詳しく見る',stay:true,run:()=>StarterGuide.open({sheet,state:{gender:game.gender},back:()=>topicView(id,done,back),chapter})},
+      {id:'topicNext',label:back?'一覧に戻る':'続ける',primary:true,stay:!!back,run:back||done}
+    ],back);
+    el('topicNext').focus({preventScroll:true});
+  }
+  let topicReturn=null;
+  function topic(id,after,tour=false){
+    if(!story?.r47||story.mira?.skip||story.r47.legacy||story.r47.topics.includes(id)||!topics[id]){
+      after?.();return;
+    }
+    const owner=story;
+    const mark=()=>{owner.r47.topics.push(id);persist();};
+    // Reloading an unread tour stop should still show its directions.
+    if(!tour)mark();
+    const done=()=>{
+      if(topicReturn!==done)return;
+      topicReturn=null;
+      if(owner!==story)return;
+      if(tour)mark();
+      after?.();
+    };
+    topicReturn=done;
+    topicView(id,done);
+  }
+  function storyAt(g,event){
+    const id=event.id;
+    if(!story?.r47||!story.flags.audienceComplete||g.area!=='town')return false;
+    if(id==='harborKeeper'&&!story.roster.length)return false;
+    if((id==='harborKeeper'||id==='sailor')&&story.endingViews?.surface&&!tale.campaign(story,'reverse-brief')&&
+        !story.r47.legacy&&!tale.has(story,'again'))return reel(['again']);
+    const extra=tale.extra(story,id);
+    if(extra.length)return reel(extra);
+    if(id==='bookshelf'&&game.room.key==='library'&&event.shelf==='F'&&story.arenaWins>=5){
+      // Catalogue stays accessible, including before meeting the scribe.
+      return false;
+    }
+    const tip=({arena:'arena',ranch:'ranch',shop:'shop',armory:'armory',trainingHall:'training',
+      bookshop:'bookshop',inn:'inn'})[id];
+    if(!tip||story.mira?.skip||story.r47.legacy||story.r47.topics.includes(tip))return false;
+    topic(tip,()=>onInteraction(g,event));return true;
+  }
+  function afterInterlude(prepared,scene){
+    if(!story?.r47||!['answer','astoria'].includes(scene))return false;
+    if(reel([scene]))return true;
+    // A retry resumes the next fight, never its first half or its recovery.
+    if(prepared===battle){delete prepared.campaignInterlude;mountCombat();}
+    return true;
+  }
+
   function isPlaying(){return screen==='gameScreen';}
   function current(){return game.area==='town' && story ? Story.current(story) : null;}
   function locked(){return !isPlaying() || modal.open || cinematic || Boolean(current());}
@@ -375,6 +723,8 @@
   function people(g,r) {
     let list=r.npcs||[];
     if(!story)return list;
+    if(r.key==='harbor'&&tale.extra(story,'harborKing').length)
+      list=[...list,{id:'harborKing',role:'lieve',x:10,y:6,dir:'down'}];
     if(r.key==='trail' && Fragments.unlocked(story))list=[...list,{id:'fragmentKeeper',role:'keeper',x:11,y:7,dir:'left'}];
     const scene=Story.current(story);
     if(r.key==='square' && scene?.scene==='opening') list=[...list,{id:'gateGuard',role:'mira',x:9,y:8,dir:'down'}];
@@ -390,7 +740,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       game.finishScript(false);game.motion=null;game.stride=0;
       game.roomId=game.floor.byKey[key];game.visited.add(game.roomId);
       game.player={x,y,dir};game.invalidatePaint();resetInputs();mapSignature='';
-      cinematic=false;syncPause();redraw=true;say('room');game.emit('onChange');schedule();
+      cinematic=false;syncPause();redraw=true;game.emit('onChange');schedule();
       shade.classList.add('lift');setTimeout(()=>shade.remove(),180);
     },155);
   }
@@ -430,12 +780,20 @@ function libraryMove(key,x=9,y=11,dir='up'){
     let offset=0,last=0;
     function catalog(){
       const box=textNode('div','','libraryScroll libraryList');
+      if(room==='library'&&shelf==='F'&&owner.r47&&owner.arenaWins>=5){
+        const item=textNode('button','');
+        const known=tale.has(owner,'moon');
+        item.append(textNode('span','月を釣る男'),textNode('small',known?'既読':'未読'));
+        item.classList.toggle('fresh',!known);item.dataset.book='moon';
+        item.onclick=()=>closeThen(()=>known?replayTale('moon'):reel(['moon']));
+        box.append(item);
+      }
       list.forEach((b,i)=>{
         const can=L.available(owner,b),read=owner.library.readIds.includes(b.id);
         const item=textNode('button','');
         item.append(textNode('span',can?b.title:'封じられた本'),textNode('small',can?read?'既読':'未読':'封印'));
         item.classList.toggle('sealed',!can);item.classList.toggle('fresh',can&&!read);
-        item.onclick=()=>{offset=box.scrollTop;last=i;readBook(b);};
+        item.onclick=()=>{offset=box.scrollTop;last=[...box.children].indexOf(item);readBook(b);};
         box.append(item);
       });
       sheet('libraryShelf',list.some(b=>L.available(owner,b))?title:'封じられた書架',game.room.name,[box],[{label:'棚を離れる'}]);
@@ -518,7 +876,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
             sheet('goldChest',reward.trap?'呪われた宝箱':'宝箱を開ける前に','黄金郷エルドラ',
               [textNode('p',reward.text,'r-note')],[{label:'立ち去る'},{label:'開ける',primary:true,run:()=>chest(reward.site.id)}]);
           }else if(reward?.battle){battle=reward.battle;mountCombat()}
-          else if(reward){mapSignature='';hud();persist();say('select');showToast(reward.text)}
+          else if(reward){mapSignature='';hud();persist();lootSound(reward);showToast(reward.text)}
           else if(FieldLoot.opened(mine,FieldLoot.chestAt(g)))showToast('この宝箱は開けたあとだ');
         }
         chest();
@@ -526,6 +884,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       }
       return false;
     }
+    if(storyAt(g,event))return true;
     if(event.id==='observationGate' && ObservationRoutes.atEntrance(g)){
       openObservationRoutes();
       return true;
@@ -549,8 +908,11 @@ function libraryMove(key,x=9,y=11,dir='up'){
         textNode('p','私の南にある石台が調律台です。断片を2個組み合わせて星脈を作り、調律台から出発できます。','fr-hint'),
         textNode('p','通常の星路へ向かうなら、中央の金色の星を調べてください。','fr-hint')
       );
-      if(!Fragments.tutorialDone(story))
-        guide.append(textNode('p','最初は台に用意した断片で調律を試し、できた星脈の最奥を目指してください。','fr-hint'));
+      const trial=Fragments.find(story,Fragments.TUTORIAL_ID);
+      const advice=trial?.claimed?'旅先で手に入れた断片を二つ、合わせてみてください。同じ種類でも大丈夫。使った断片はなくなりますが、作った星脈には何度でも行けますよ。':
+        trial?'「はじめての調律を続ける」から、きらめきの森へ。３階にいるヌシを倒したら、またここでお会いしましょう。':
+        '最初の二つは私のをお貸しします。石の台を調べてくださいね。';
+      guide.append(textNode('p',advice,'fr-hint'));
       sheet('fragment-guide','調律師','星路の入口',[guide],[{label:'閉じる',primary:true}]);
       return true;
     }
@@ -564,7 +926,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(event.id==='inn'||event.id==='tavernOut'){
         resetInputs();
         if(TavernFacility.transport(g,event.id==='inn')){
-          say('room');redraw=true;g.emit('onChange');schedule();
+          redraw=true;g.emit('onChange');schedule();
         }
         return true;
       }
@@ -602,16 +964,25 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(view.scene==='audience' && view.page===0) {performApproach();} else {syncDialogue();}
     persist();return true;
   }
-  function workshop(initialSpecies=null,exit=null){
+  function workshop(initialSpecies=null,exit=null,initialPair=null){
     if(!story||!isPlaying()||game.area!=='town'||game.room?.key!=='shops'||game.interaction()?.id!=='synthesis'||!Breeding.unlocked(story))return;
       const owner=story;
-      const isHere=()=>story===owner && isPlaying() && game.area==='town' && game.room?.key==='shops';
+      const isHere=()=>story===owner && isPlaying() && game.area==='town' && game.room?.key==='shops' &&
+        game.interaction()?.id==='synthesis' && Breeding.unlocked(owner);
       say('talk');
       BreedingWorkshop.open(owner,{
         show:(id,title,body,buttons,back)=>sheet(id,title,'SYNTHESIS',[body],buttons,back),
         image:starterImage,save:persist,canCommit:()=>!staleDisk(campaignKey),
-        commit:fn=>commitTown(owner,fn,true),
-        isHere,notes:notesPage,initialSpecies,exit,
+        commit:fn=>commitTown(owner,draft=>isHere()&&fn(draft),true),
+        isHere,notes:notesPage,initialSpecies,exit,initialPair,
+        visitRanch:uid=>{
+          if(!isHere()||!canUseTownShortcuts()||owner.party.includes(uid)||!owner.roster.some(m=>m.uid===uid))return;
+          useTownShortcut(shortcutSites.find(site=>site.id==='ranch'),owner);
+          const here=()=>game.room?.key==='shops'&&game.interaction()?.id==='ranch';
+          if(!here())return;
+          persist();
+          topic('ranch',()=>openFacility('ranch',here,uid));
+        },
         trainParent:(uid,back)=>{
           if(typeof back!=='function' || !isHere() || !canCommitJournal('breed'))return;
           if(!owner.roster.some(mon=>mon.uid===uid && mon.lv>=10))return;
@@ -629,6 +1000,11 @@ function libraryMove(key,x=9,y=11,dir='up'){
       show:(id,title,body,buttons,goBack)=>sheet(id,title,readOnly?'装備':'灯台街ルノ',[body],buttons,goBack),
       image:starterImage, save:persist, canCommit:()=>!readOnly&&isHere()&&!staleDisk(campaignKey),
       commitGear:change=>commitTown(owner,draft=>!readOnly&&isHere()&&change(draft),true),
+      commit:change=>commitTown(owner,draft=>{
+        if(readOnly||kind!=='ranch'||!isHere()||!Companions.canArrangeParty(owner))return false;
+        Companions.bindPartyLocation(draft,()=>isHere()&&Companions.canArrangeParty(owner));
+        return change(draft);
+      },true),
       isHere,uid,back,readOnly,direct,rename:editNickname
     });
   }
@@ -657,8 +1033,16 @@ function libraryMove(key,x=9,y=11,dir='up'){
     });
   }
 
-  function showFinale(route,phase,after) {
+  function showFinale(route,phase,after,detail='') {
     const token=++sceneToken;
+    const intermediate=phase==='victory'&&game.area==='mine';
+    const completed=phase==='clear'||(phase==='victory'&&!intermediate);
+    const completion=completed?route.name+'を踏破した！':'';
+    if(completion){
+      clearTimeout(toastTimer);
+      el('floorToast').classList.remove('show');
+      rememberNotice([completion,detail].filter(Boolean).join('　'));
+    }
     cinematic=true;
     finalePhase=phase;
     starCaveFinaleMusic=route?.starCave === true && route.campaignPresentation?.floor===100;
@@ -677,20 +1061,25 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(hadStarCaveMusic)syncMusic();
       if(isPlaying())el('gameCanvas').focus({preventScroll:true});
     }
-    DungeonFinale.show(route,phase).then(finish,finish);
+    DungeonFinale.show(route,phase,{completion,detail,intermediate}).then(finish,finish);
   }
 
   function dungeonStairs(g) {
-    resetInputs();say('floor');
+    resetInputs();
     const route=activeDungeon();
     if(showStarCaveArrival(route))return;
-    if(route?.campaign){
+    if(story?.r47&&route?.campaign&&!route.starCave){
+      const cut=route.sourceId===20?({18:'upstream',32:'drain'})[g.floorNumber]:null;
+      if(cut&&reel([cut]))return;
+      if(route.engine.phase(mine,g.floorNumber)){showStepNotices(floorLabel(g.floorNumber,route)+'　守り手の気配がする');return;}
+    }else if(route?.campaign){
       const level=CampaignStory.fieldScene(route.id,g.floorNumber,'level');
       if(level){showCampaignScene(level);return;}
       const gate=route.engine.phase(mine,g.floorNumber);
       if(gate){showStepNotices(floorLabel(g.floorNumber,route)+'　'+gate.title);return;}
     }
-    if(atFinalFloor(g,route) && !route.cleared(story)){
+    if(atFinalFloor(g,route) && !route.cleared(story) &&
+      !(story?.r47&&(tale.challenge(story,route,g.floorNumber).length||tale.victory(story,route).length))){
       showFinale(route,'arrival');
       return;
     }
@@ -709,7 +1098,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       const owner=story,trip=mine,floor=game.floorNumber;
       BookVoyage.visit({story,run:mine,route:activeDungeon(),floor,sheet,say,
         current:()=>owner===story && mine===trip && game.floorNumber===floor && game.interaction()?.kind==='merchant',
-        commit:change=>commitBooks(owner,change)});
+        commit:change=>commitSkills(owner,change)});
       return true;
     }
     const state=eventState();
@@ -903,7 +1292,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const report=town&&story.arenaWins>=5&&FrontStory.pending(story,'sailor');
     const lead=mira?.id==='c-dragon'?mira:report?.id==='c-tide'?report:town && !CampaignStory.objective(story)?FrontStory.next(story):null;
     const direction=town ? Story.guidance(story,game.floor,r,objective) : '';
-    const leadText=[town&&r.key==='hall'?'← 王立図書館':'',direction,lead ? eventContact(lead)+'に話す' : ''].filter(Boolean).join(' ／ ');
+    const clue=town&&tale.clue(story);
+    const leadText=[town&&r.key==='hall'?'← 王立図書館':'',clue?'物語　'+clue:direction,clue?'':lead ? eventContact(lead)+'に話す' : ''].filter(Boolean).join(' ／ ');
     el('storyLead').hidden=!leadText;
     const hint=el('storyLeadText');
     if(town && (r.key==='hall'||r.key==='library')){
@@ -941,8 +1331,11 @@ function libraryMove(key,x=9,y=11,dir='up'){
     redraw=true;
   }
   const notices=[];
-  function showToast(txt) {
+  function rememberNotice(txt) {
     if(txt){notices.unshift(String(txt));notices.splice(40);}
+  }
+  function showToast(txt) {
+    rememberNotice(txt);
     clearTimeout(toastTimer);
     const b=el('floorToast'),discovery=/特殊配合レシピを発見|配合の(?:手引き|手がかり|古文書|秘伝書)/.test(txt);
     b.classList.toggle('has-recipe',discovery);
@@ -1037,10 +1430,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
     });
   }
   // Publish only after the existing revision-checked IndexedDB transaction succeeds.
-  // Use the same indexed transaction for the book, wallet, learner and optional run stock.
-  const commitBooks=(owner,change)=>commitTown(owner,change,true,null,true);
-  async function commitTown(owner,change,whole=false,renameUid=null,books=false,seed=null){
-    if(owner!==story||!modal.open||!isPlaying()||(mine&&renameUid===null&&!books&&!seed)||battle||saveAction||saveBlocked||!vault)return false;
+  // Both SP allocation and skill books must work with a live dungeon run.
+  const commitSkills=(owner,change)=>commitTown(owner,change,true,null,true);
+  async function commitTown(owner,change,whole=false,renameUid=null,skills=false,seed=null){
+    if(owner!==story||!modal.open||!isPlaying()||(mine&&renameUid===null&&!skills&&!seed)||battle||saveAction||saveBlocked||!vault)return false;
     const panel=modal.dataset.panel;
     saveAction=true;modal.inert=true;
     try{
@@ -1048,8 +1441,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
       // A failed draft did not alter the live story. Retry from that story with
       // a fresh identity check and the original IndexedDB compare-and-set.
       if(!modal.open||panel!==modal.dataset.panel||owner!==story||saveBlocked||pendingSave)return false;
-      const run=books&&mine?structuredClone(mine):mine;
-      const draft=structuredClone(story),ok=books?change(draft,run):change(draft);
+      const run=skills&&mine?structuredClone(mine):mine;
+      const draft=structuredClone(story),ok=skills?change(draft,run):change(draft);
       if(!ok)return false;
       const opened=whole?ObservationRoutes.notifyNew(draft):[];
       if(whole)Story.pruneArt(draft);
@@ -1066,7 +1459,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
           throw Error(CampaignVault.corrupt);
       }
       if(!data || !nonRegressing(value)|| !sameData(draft.masterNotes,data.story.masterNotes) ||
-          books && (!sameData(draft.skillBooks,data.story.skillBooks)||!sameData(run,data.mine)||
+          skills && (!sameData(draft.skillBooks,data.story.skillBooks)||!sameData(run,data.mine)||
            !sameData(draft.roster.map(m=>[m.skills,m.reserveSkills]),data.story.roster.map(m=>[m.skills,m.reserveSkills]))))throw Error(CampaignVault.corrupt);
       const entry=await vault.save(raw,data,head,playMs,legacyTime);
       if(seed){
@@ -1078,7 +1471,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(savedName)mon.nickname=savedName;
         else delete mon.nickname;
       }else if(whole){
-        if(books&&mine){
+        if(skills&&mine){
           Object.assign(mine,run);
           // FragmentDungeon caches the live engine by chart identity. Keep the
           // unchanged charts so visits, purchases and lessons cannot detach it.
@@ -1192,7 +1585,9 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return;}
       const opening=Arena.royal(story,SessionRandom.fresh());
       if(!opening){showToast('出場できる仲間を編成してください');return;}
-      battle=opening;mountCombat();
+      battle=opening;
+      if(!story.royalWon&&reel(['royal']))return;
+      mountCombat();
     };
     sheet('royalContest','王の試練','格闘場受付',[
       textNode('p',CampaignStory.finalOpen(owner)?'リーヴェ「腕試しといこうか。何度でも受けて立つぞ。」':
@@ -1308,7 +1703,6 @@ function libraryMove(key,x=9,y=11,dir='up'){
         loading=true;let ok;
         try{ok=ObservationRoutes.chooseDoor(run,game,story,i)}finally{loading=false}
         if(!ok)return;
-        say('floor');
         const notice=DungeonEvents.label(eventSite()?.kind);
         returnToField(g.name+'から地下2階へ'+(notice?'　'+notice+'を見つけた！':''));
       };
@@ -1344,7 +1738,6 @@ function libraryMove(key,x=9,y=11,dir='up'){
           let chosen;
           try{chosen=ObservationRoutes.chooseDoor(run,game,story,gate);}finally{loading=false;}
           if(!chosen)return;
-          say('floor');
           const notice=DungeonEvents.label(eventSite()?.kind);
           returnToField(door.name+'の扉から地下2階へ'+(notice?'　'+notice+'を見つけた！':''));
         });
@@ -1428,7 +1821,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     showFinale(CampaignDungeons.presentation(route,phase,100),'victory',()=>{
       StarCaveStory.mark(story,'defeat');
       hud();persist();
-      if(story.orbState?.choice)cavePrize();else showStepNotices(route.name+'を踏破した！');
+      if(story.orbState?.choice)cavePrize();
     });
   }
 
@@ -1478,12 +1871,14 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const atDesk=()=>isPlaying() && !cinematic && !current() && !mine && !battle &&
       DungeonRoutes.atFragmentGate(game);
     if(!atDesk())return;
+    const practice=Fragments.unlocked(owner)&&!Fragments.find(owner,Fragments.TUTORIAL_ID);
+    if(practice&&owner.r47&&tale.need(owner,'tune')&&reel(['tune']))return;
     const canCommit=()=>owner===story && atDesk() && Fragments.unlocked(owner) && modal.open &&
       modal.dataset.panel?.startsWith('fragment-') && !staleDisk(campaignKey);
     say('talk');
     FragmentUI.open(owner,{
       show:(id,title,body,buttons,goBack)=>sheet(id,title,'星路の入口',[body],buttons,goBack),
-      save:persist,canCommit,commit:fn=>commitTown(owner,fn),eggs:goBack=>openEggs(goBack),image:starterImage,
+      practice,canCommit,commit:fn=>commitTown(owner,fn),eggs:goBack=>openEggs(goBack),image:starterImage,
       routeStatus:record=>{
         const route=DungeonRoutes.get(record.id,owner);
         const canEnter=Boolean(route?.engine.canEnter(owner));
@@ -1539,7 +1934,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(route.starCave){
         if(!showStarCaveArrival(route))showStepNotices(route.name+'・'+startFloor+'階から探索を始めた');
       }
-      else if(route.campaign)showCampaignScene(CampaignStory.fieldScene(route.id,1,'arrival'));
+      else if(route.campaign){
+        if(owner.r47){if(route.sourceId===20)reel(['below']);}
+        else showCampaignScene(CampaignStory.fieldScene(route.id,1,'arrival'));
+      }
     });
   }
   function askWithdrawal(reason,back=null) {
@@ -1558,10 +1956,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
         back?backButton(back):{label:'戻る'}],back);
     if(stone)el('confirmWithdrawal').focus({preventScroll:true});
   }
-  function withdraw(reason) {
+  function withdraw(reason,firstClear=false) {
     loading=true;
     try {
-      if(!activeDungeon()?.engine.returnTown(game,mine,story,reason))return false;
+      if(!activeDungeon()?.engine.returnTown(game,mine,story,reason,firstClear))return false;
       story.tavernTrip=((story.tavernTrip||0)+1)%1000000000;
       mine=null;
     } finally { loading=false; }
@@ -1610,6 +2008,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       title:phase?.title ?? '祭壇の光',lines:['祭壇が再び光を放った。']
     };
     const awakening=phase?.phaseId==='end-astnok';
+    if(!route.starCave&&afterInterlude(prepared,awakening?'answer':phase?.phaseId==='surface-astria'?'astoria':''))return;
     showCampaignScene({...scene,awakening,lines:recovery ? [...scene.lines,recovery] : scene.lines,
       species:phase?.enemies[phase.leadIndex ?? 0]?.species,button:awakening?'終星魔王アストノクに挑む':'決戦を続ける'},
       ()=>{
@@ -1641,6 +2040,14 @@ function libraryMove(key,x=9,y=11,dir='up'){
       {...phase,victory:'イリュゼの杖から月影が離れ、光と影がそれぞれの溝を下っていく。波止場へ向かっていた逆流は、ここで途切れた。'} :
       phase,owner.floorNumber);
     if(next.kind==='floor'){
+      if(story.r47&&!route.starCave){
+        const ids=tale.victory(story,defeated,owner.floorNumber);
+        if(route.sourceId===20&&[18,32].includes(game.floorNumber))ids.push(game.floorNumber===18?'upstream':'drain');
+        tale.enqueue(story,ids);
+        returnToField();
+        if(!reel()&&eventSite())dungeonStairs(game);
+        return;
+      }
       returnToField();
       showFinale(defeated,'victory',()=>{
         const level=CampaignStory.fieldScene(route.id,game.floorNumber,'level');
@@ -1662,11 +2069,16 @@ function libraryMove(key,x=9,y=11,dir='up'){
     try {
       moveToCourt(route.sourceId);
     }finally {loading=false;}
+    if(story.r47){
+      tale.enqueue(story,tale.victory(story,defeated,owner.floorNumber));
+      returnToField();
+      if(!reel()&&!cinematic&&!current())maybePlayEnding();
+      return;
+    }
     returnToField();
     showFinale(defeated,'victory',()=>{
       syncDialogue();
       if(!current())maybePlayEnding();
-      showStepNotices(route.name+'を踏破した！');
     });
   }
 
@@ -1724,6 +2136,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
   function maybePlayEnding() {
     if(!story || game.area!=='town' || !isPlaying() || current() || cinematic || modal.open)return;
     const id=CampaignStory.pendingEnding(story);
+    if(id&&story.r47&&reel([id]))return;
     if(id)openCampaignEnding(id);
   }
 
@@ -1745,8 +2158,9 @@ function libraryMove(key,x=9,y=11,dir='up'){
         battle=RecipeDiscovery.openShadow(story,chart,owner.shadowOffer);
         if(battle){mountCombat();return;}
       }
-      withdraw('clear');
-      returnToField(route.name+'を踏破した！');
+      const returned=withdraw('clear');
+      returnToField();
+      if(returned)showFinale(route,'clear');
     }
     leaveShadowPrompt=()=>decide(false);
     sheet('shadowPrompt','謎の巨大な気配','星脈の断片',[
@@ -1789,8 +2203,11 @@ function libraryMove(key,x=9,y=11,dir='up'){
           return streakWrite(()=>BattleCore.step(story,owner,command),result=>result?.ok).then(
             result=>result||{ok:false,reason:'勝ち抜きの記録を確認してください。'});
         }
-        const result=BattleCore.step(story,battle,command,mine?.eldora);
+        // Eldora credits a temporary purse. Announce it here, not a second time on return.
+        const ledger=mine?.eldora, before=ledger?.pending ?? story.gold;
+        const result=BattleCore.step(story,battle,command,ledger);
         if(result.ok){
+          if((ledger?.pending ?? story.gold)>before)result.earnedGold=true;
           if(result.advanced)guide?.turn();
           grantDungeonBattlePrize(owner);
           if(owner.outcome==='win' && !owner.royal){
@@ -1814,7 +2231,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
           if(route?.observation && owner.kind==='boss' && owner.outcome==='win'){
             owner.reward.push(...ObservationRoutes.claim(story,mine,owner));
           }
-          if(chapterBoss && owner.outcome==='win')CampaignDungeons.recordWin(mine,owner,story);
+          if(chapterBoss && owner.outcome==='win'){
+            const recorded=CampaignDungeons.recordWin(mine,owner,story);
+            if(recorded&&chapterBoss.phaseId==='end-astnok')tale.keepParty(story,owner.allies);
+          }
           if(route?.starCave && owner.outcome==='lose')CampaignDungeons.recordStarCaveLoss(story,owner);
           persist();
         }
@@ -1845,8 +2265,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(owner.shadowOffer && route?.fragment && owner.outcome==='win'){offerShadow(owner,route);return;}
         combatView?.destroy();combatView=null;battle=null;
         if(owner.shadowChart){
-          if(route?.fragment)withdraw('clear');
-          returnToField(owner.outcome==='win'?'巨大な気配が静まった。':'星脈から離れた。');
+          const returned=route?.fragment&&withdraw('clear');
+          const detail=owner.outcome==='win'?'巨大な気配が静まった。':'星脈から離れた。';
+          returnToField(returned?'':detail);
+          if(returned)showFinale(route,'clear',null,detail);
           return;
         }
         if(chapterBoss && owner.outcome==='win'){
@@ -1869,7 +2291,9 @@ function libraryMove(key,x=9,y=11,dir='up'){
         }
         if(owner.royal){
           if(Arena.returnAfterDefeat(story,owner,game)){returnToField('灯台広場に帰還した');return;}
+          if(owner.outcome==='win'&&tale.has(story,'royal'))tale.enqueue(story,'thanks');
           returnToField(owner.outcome==='win'?'王の試練に勝利した！':'格闘場の受付に戻った');
+          reel();
           return;
         }
         if(owner.kind==='arena'){
@@ -1885,26 +2309,35 @@ function libraryMove(key,x=9,y=11,dir='up'){
           const first=won && owner.reward.includes('初優勝');
           const unlock=rank===0?'　配合の工房を利用できます':
         first && rank===2?'　星路の入口の調律台が使えるようになりました':first?'　星路の解放条件が進みました':'';
+          if(first)tale.enqueue(story,tale.ranks[rank]);
           const contact=first && FrontStory.next(story,rank+1);
           returnToField(won?name+'ランク優勝！'+unlock+(contact?'　'+eventContact(contact)+'に「！」':''):
             '格闘場の受付に戻った');
-          return;
+          reel();return;
         }
         const boss=owner.kind==='boss' || owner.encounter?.kind==='boss';
         let message='';
         if(owner.outcome==='lose'){withdraw('loss');message='灯台広場に帰還した';}
         if(boss && owner.outcome==='win' && route){
           const first=route.fragment || route.observation ? owner.firstClear : !route.cleared(story);
-          const returned=withdraw('clear');
-          message=route.name+'を踏破した！';
-          if(first && returned){
+          const returned=withdraw('clear',first);
+          if(returned){
+            const film=first&&story.r47&&tale.enqueue(story,tale.victory(story,route));
             returnToField();
-            showFinale(route,'victory',()=>showStepNotices(message));
+            if(film)reel([],()=>showFinale(route,'clear'));
+            else showFinale(route,first?'victory':'clear');
             return;
           }
         }
         if(owner.outcome==='escape')message=['逃げきった！',...owner.reward].join('　');
+        const firstScout=story.r47?.friendUid===story.nextUid-1&&owner.outcome==='win'&&owner.caught&&!story.r47.legacy&&
+          !story.mira?.skip&&!story.r47.topics.includes('join')&&!tale.has(story,'join');
+        const joined=firstScout&&owner.caught===story.r47.friend&&route?.id==='moss-mine'&&
+          !story.mineCleared&&tale.enqueue(story,'join');
+        if(firstScout&&!joined&&story.mira)story.mira.stage='done';
         returnToField(message);
+        if(joined)reel();
+        else if(firstScout)topic('join');
       }
     });
   }
@@ -1922,7 +2355,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       return null;
     },
     onArtReady:()=>{redraw=true;schedule();},
-    onRoom:g=>{if(inFrame)stage=5;showHeld(g.held);say('room');},onStairs:dungeonStairs,
+    onRoom:g=>{if(inFrame)stage=5;showHeld(g.held);},onStairs:dungeonStairs,
     dungeonNpc:(g,room)=>{
       const actor=DungeonEvents.masterActor(room,mine,g.floorNumber,patrolTick(),g.player);
       return actor && {...actor,frame:patrolTick()%3};
@@ -1956,7 +2389,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       const encounter=quiet?null:activeDungeon()?.engine.onStep(mine,g,story);
       if(found){
         if(found.amount)FieldLoot.spark(g.room,found.site);
-        mapSignature='';say('select');
+        mapSignature='';lootSound(found);
         stepNotices.push(found.text);
       }
       if(lastPurifiedStep && !mine.purifySteps)stepNotices.push('浄化の粉の効果が切れた。');
@@ -1986,6 +2419,16 @@ function libraryMove(key,x=9,y=11,dir='up'){
         const challenge=()=>{
           if(mine===run && !battle)startEncounter(route.engine.boss(run,g,story));
         };
+        if(story.r47&&route.sourceId===17&&route.cleared(story)&&tale.has(story,'shutters')&&!tale.has(story,'decode')){
+          if(withdraw('clear')){tale.enqueue(story,'decode');returnToField();reel();}
+          return;
+        }
+        if(story.r47&&!route.starCave&&!route.fragment&&!route.observation){
+          const ids=tale.challenge(story,route,g.floorNumber);
+          const begin=()=>{if(!reel(ids,challenge))challenge();};
+          if(route.id==='moss-mine'&&!story.mineCleared){topic('guardian',begin);return;}
+          if(ids.length||route.campaign||tale.victory(story,route).length){begin();return;}
+        }
         if(route.campaign){
           const phase=route.engine.phase(run,g.floorNumber);
           if(phase)showFinale(CampaignDungeons.presentation(route,phase,g.floorNumber),'challenge',challenge);
@@ -2105,7 +2548,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
       // Retry the paint alone. A completed step must never be executed twice.
       if(!retryPaint){
         stage=1;maybeShowHatch();
-        stage=2;game.update(dt);
+        // Keep the first step of a guided walk visible after an illustration.
+        stage=2;if(!WhistlePlayer.revealing)game.update(dt);
       }
       if(!isPlaying() || away || document.hidden)return;
       stage=4;
@@ -2170,6 +2614,14 @@ function libraryMove(key,x=9,y=11,dir='up'){
   });
 
   function syncDialogue() {
+    if(!cinematic&&!modal.open&&!battle&&story?.r47&&story.dialogue){
+      const ids=tale.dialogue(story);
+      if(ids){
+        if(tale.pending(story)){if(reel())return;}
+        if(reel(ids))return;
+        tale.finishDialogue(story);
+      }
+    }
     const view=current();el('dialogue').hidden=!view||cinematic; syncPause();hud();
     if(!view || cinematic){paintField();return;}
     el('floorToast').classList.remove('show');el('speaker').textContent=view.speaker;el('pageNumber').textContent=`${view.page+1} / ${view.count}`;el('dialogText').textContent=view.text;
@@ -2225,6 +2677,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(!story?.mira || !isPlaying() || game.area!=='town'||battle||mine||modal.open||current()||cinematic||stopped)return false;
     return Mira.resume(story,game,{
       sheet,save:persist,ready:resumeMira,
+      guideTopic:id=>new Promise(resolve=>topic(id,resolve,true)),
       start(){cinematic=true;resetInputs();syncPause();hud();schedule()},
       end(){cinematic=false;resetInputs();syncDialogue();persist();schedule()},
       manual(){cinematic=false;resetInputs();syncDialogue();persist();schedule();showToast('案内を中断した。現在の目的を確認しよう。')},
@@ -2278,6 +2731,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
         game.area==='town' && game.room?.key==='shops' && game.interaction()?.id==='ranch');
     }
     loading=false;
+    if(tale.pending(story)&&(!battle||battle.campaignInterlude||battle.royal)){
+      viewport();hud();schedule();
+      if(reel())return;
+    }
     if(battle?.campaignInterlude===true){
       const route=activeDungeon();
       returnToField();
@@ -2286,7 +2743,9 @@ function libraryMove(key,x=9,y=11,dir='up'){
     }
     if(battle){mountCombat({resumed:true});return;}
     if(mine?.dungeonId==='star-vein-end' && mine.legacyFinalClear && withdraw('clear')){
-      moveToCourt(28);returnToField('終焉の星脈を踏破した！');return;
+      moveToCourt(28);returnToField();
+      if(!cinematic)showFinale({name:'終焉の星脈'},'clear');
+      return;
     }
     viewport();hud();syncDialogue();persist();schedule();say('start');
     if(!current()&&resumeMira())return;
@@ -2304,7 +2763,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
   function press(id,dir){if(lost || stopped || locked()||held.get(id)===dir)return;held.delete(id);held.set(id,dir);updateHeld();}
   function release(id){if(held.delete(id)&&isPlaying())updateHeld();}
   window.addEventListener('keydown',e=>{
-    if(finalePhase)return;
+    if(finalePhase||WhistlePlayer.active)return;
     if(modal.open && e.repeat && ['Enter',' ','Spacebar'].includes(e.key)){e.preventDefault();return;}
     if(!isPlaying()||modal.open||e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.key==='Escape'){e.preventDefault();if(!e.repeat&&!cinematic)menu();return;}
@@ -2361,6 +2820,13 @@ function libraryMove(key,x=9,y=11,dir='up'){
     {id:'observationGate',name:'観測の星路',room:'trail',icon:'pin'},
     {id:'synthesis',name:'継晶の工房',room:'shops',icon:'skills'}
   ];
+  // The remaining map labels have no shortcut in the original facility list.
+  // Land inside the room, never on a transition or a story trigger.
+  const mapLandings=[
+    {room:'harbor',at:[15,5]}, {room:'gate',at:[9,7]}, {room:'corridor',at:[12,7]},
+    {room:'arenaExterior',at:[9,6]}, {room:'arenaFloor',at:[9,9]},
+    {room:'library',at:[4,8]}, {room:'vault',at:[9,11]}
+  ];
   function canUseTownShortcuts() {
     return isPlaying() && game.area==='town' && Boolean(game.room) &&
       story?.flags.audienceComplete && !loading && !battle && !cinematic && !current() &&
@@ -2373,12 +2839,13 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const [x,y]=site.at??[counter.x,counter.y+1];
     const player={x,y,dir:'up'};
     const probe=Object.assign(Object.create(game),{roomId:room.id,player,motion:null});
-    if(probe.interaction()?.id!==site.id)return null;
+    if(site.id&&probe.interaction()?.id!==site.id)return null;
     if(!game.isWalkable(room,player.x,player.y) || room.interactions.some(point=>
       point.mode==='step' && point.x===player.x && point.y===player.y))return null;
     return {roomId:room.id,player};
   }
   function shortcutUnavailable(site,position=shortcutPosition(site)) {
+    if(site.room==='vault'&&(!story.library?.vaultOpened||RoyalLibrary.rank(story)<5))return '未解放';
     if(site.id==='synthesis' && !Breeding.unlocked(story))return '格闘場Gランク優勝後';
     return position ? '' : '移動できません';
   }
@@ -2389,25 +2856,41 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(staleDisk(campaignKey)){showToast(saveBlocked||'保存処理中です。');return;}
     resetInputs();
     if(game.restore({...game.snapshot(),...position})){
-      say('room');
       el('gameCanvas').focus({preventScroll:true});
     }
   }
   function mapSheet(back=null) {
     if(!isPlaying()||cinematic)return;
     const hints=lootHints();
-    const box=textNode('div','','big-atlas');box.append(Atlas.render(game,true,hints));
-    const chart=textNode('div','','jr-map-chart');chart.append(box,Atlas.legend(game,hints));
+    const box=textNode('div','','big-atlas');
+    const chart=textNode('div','','jr-map-chart');
     const body=[chart];
+    let travel=null;
     if(canUseTownShortcuts()){
+      chart.classList.add('jr-travel');
       const owner=story;
-      const page=Journal.townShortcuts(shortcutSites.map(site=>({...site,reason:shortcutUnavailable(site)})),dest=>{
-        const site=shortcutSites.find(row=>row.id===dest);
-        if(site && owner===story && modal.open && modal.dataset.panel==='map' && page.isConnected &&
-          canUseTownShortcuts() && !shortcutUnavailable(site))closeThen(()=>useTownShortcut(site,owner));
-      });
-      body.unshift(page);
+      const valid=()=>owner===story&&modal.open&&modal.dataset.panel==='map'&&chart.isConnected&&canUseTownShortcuts();
+      const move=site=>{
+        if(valid()&&site&&!shortcutUnavailable(site))closeThen(()=>useTownShortcut(site,owner));
+      };
+      const sites=shortcutSites.map(site=>({...site,reason:shortcutUnavailable(site)}));
+      travel=new Map();
+      for(const room of game.floor.rooms){
+        const choices=sites.filter(site=>site.room===room.key);
+        const landing=mapLandings.find(site=>site.room===room.key);
+        if(!choices.length&&landing)choices.push({...landing,name:room.name,reason:shortcutUnavailable(landing)});
+        if(!choices.length)continue;
+        travel.set(room.key,{sites:choices,select:trigger=>{
+          if(!valid()||!trigger.isConnected||modal.querySelector('#mapDestinations'))return;
+          if(choices.length===1)move(choices[0]);
+          else Journal.chooseFacility(trigger,room,choices,move);
+        }});
+      }
+      chart.append(textNode('p','地名を押して移動。施設も選べます。','jr-travel-help'));
+      body.push(Journal.townShortcuts(sites,dest=>move(sites.find(row=>row.id===dest))));
     }
+    box.append(Atlas.render(game,true,hints,travel));
+    chart.append(box,Atlas.legend(game,hints));
     sheet('map',game.area==='town'?'灯台街と星灯城':locationName(),'AREA MAP',body,
       back?[backButton(back)]:[{label:'地図を閉じる',primary:true}],back);
   }
@@ -2463,6 +2946,16 @@ function libraryMove(key,x=9,y=11,dir='up'){
       const tools=textNode('div','','sg-tools');
       tools.append(textNode('div',elapsedLabel({playMs,legacyTime}),'r-time'),StarterGuide.menuLink(()=>starterGuide(true)));
       page.prepend(tools);
+      const diary=RUI.button('物語の手帖　　二度の口笛',()=>taleIndex(),'jr-row-button');
+      if(!story.r47||story.r47.legacy){
+        const plan=readingList();
+        if(plan.next)diary.append(textNode('small',story.whistleReading?.read.length||plan.page?'続きが読めます':'序章から読めます','ws-diary-hint'));
+      }
+      diary.id='whistleBook';tools.after(diary);
+      if(story.r47){
+        const tips=RUI.button('TOPIC　ミラの街案内',topicIndex,'jr-row-button');
+        tips.id='topicBook';diary.after(tips);
+      }
       page.append(RUI.button('マスターのメモ　'+(story.masterNotes?.length||0)+'件',()=>notesPage(menu),'jr-row-button'));
     }
     if(mine?.eldora){const note=textNode('div',Eldora.info(story,mine.eldora),'r-panel');note.style.whiteSpace='pre-line';page.prepend(note)}
@@ -2473,7 +2966,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(story.orbState?.held)page.prepend(RUI.button('預けた宝珠を受け取る　残り '+story.orbState.held+'個',()=>cavePrize(true),'jr-row-button'));
     }
     const endings=town && game.area==='town' ? CampaignStory.availableEndings(story) : [];
-    sheet('menu','冒険メニュー','JOURNAL',[page],endings.length ?
+    sheet('menu','冒険メニュー','JOURNAL',[page],story?.r47&&game.area==='town'?
+      [{id:'endgameArchive',label:'物語を振り返る',stay:true,run:()=>taleIndex()}] : endings.length ?
       [{id:'endgameArchive',label:'物語を振り返る',stay:true,run:openEndingArchive}] : []);
   }
   function canCommitJournal(panel) {
@@ -2773,40 +3267,25 @@ function libraryMove(key,x=9,y=11,dir='up'){
     (card || el('journalBack')).focus({preventScroll:focusUid===null});
   }
   function skillTraining(uid,exitRoster,workshop=null) {
-    const owner=story;
-    const panel=workshop?'breed-training':'skillTraining';
-    const findMember=()=> (workshop?owner.roster:Companions.activeParty(owner)).find(mon=>mon.uid===uid);
-    const member=Companions.details(findMember());
-    const back=workshop?.back ?? (()=>skillRoster(exitRoster,uid));
-    if(!member)return back();
-    const refresh=()=>skillTraining(uid,exitRoster,workshop);
-    const canCommit=()=>owner===story && page.isConnected &&
-      Boolean(findMember()) && (!workshop || workshop.isHere()) && canCommitJournal(panel);
-    const page=Journal.skillDetail(member,starterImage,(skillId,amount)=>{
-      if(!canCommit() || !Companions.spendSP(owner,uid,skillId,amount))return false;
-      persist();refresh();return true;
-    },(outgoing,incoming)=>{
-      if(!canCommit() || !Companions.swapReserveSkill(owner,uid,outgoing,incoming))return;
-      persist();refresh();showToast('活動中の系統を入れ替えました');
-      el('reserveSkillIn')?.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
-    },owner,()=>{
-      if(!canCommit())return;
-      const dest=Companions.addSignature(owner,uid);
-      if(!dest)return;
-      persist();refresh();
-      const reserve=dest==='reserve';
-      showToast(reserve?'固有スキルを保留系統に追加しました':'固有スキルを追加しました');
-      const target=reserve?el('reserveSkillIn')?.querySelector('button'):
-        document.querySelector('details[data-skill="'+member.availableSignature+'"]');
-      if(!reserve&&target)target.open=true;
-      target?.scrollIntoView({block:'nearest'});
-    });
-    const action=workshop?{...backButton(back),label:'配合へ戻る'}:backButton(back);
-    const active=workshop?[]:Companions.activeParty(owner);
-    const body=[page];
-    if(active.length>1)body.unshift(memberNav(active,uid,next=>skillTraining(next,exitRoster)));
-    sheet(panel,workshop?'親のスキル振り分け':'スキル育成','SKILLS',body,[action],back);
-    (page.querySelector('details[data-skill] > summary') || el('journalBack')).focus({preventScroll:true});
+    const owner=story,run=mine;
+    const show=(id,title,body,buttons,prev)=>sheet(id,title,'SKILLS',[body],buttons,prev);
+    if(workshop){
+      WhistleRoster.training(owner,uid,workshop.back,show,
+        change=>canCommitJournal('breed-training')&&commitTown(owner,draft=>workshop.isHere()&&change(draft),true));
+      return;
+    }
+    async function commit(change,current){
+      if(owner!==story||mine!==run||!canCommitJournal('skillTraining'))return false;
+      let solved=false;
+      const saved=await commitSkills(owner,draft=>{
+        if(mine!==run||!Companions.activeParty(draft).some(m=>m.uid===current)||!change(draft))return false;
+        solved=MasterNotes.resolve(draft);
+        return true;
+      });
+      if(saved&&solved)showToast('マスターのメモの謎が解けた！');
+      return saved;
+    }
+    WhistleRoster.training(owner,uid,current=>skillRoster(exitRoster,current,true),show,commit,{party:true});
   }
   const fieldRecovery=new Set(['heal','mp','mix','revive']);
   const fieldKinds=new Set([...fieldRecovery,'seed','levelMax']);
@@ -2869,7 +3348,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       shop,back,here,field:area==='mine',
       show:(id,title,body,buttons,goBack)=>sheet('book-'+id,title,
         (shop?'灯台広場':'道具')+(id==='list'?'':shop?'　継技の書房':'　スキルの書'),[body],buttons,goBack),
-      commit:change=>here()&&commitBooks(owner,(draft,run)=>here()&&change(draft,run))
+      commit:change=>here()&&commitSkills(owner,(draft,run)=>here()&&change(draft,run))
     };
   }
 
@@ -3638,7 +4117,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R46-24.sav');
+        exportFile(blob,'Seimyaku2_Save_R47.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
@@ -3847,7 +4326,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const state=fromMenu?{
       gender:game.gender,hasPartner:story.flags.audienceComplete,hasTeam:story.party.length>0,
       exploring:inDungeon(),alone:story.party.length===1,reserve:story.roster.length>story.party.length,
-      firstBreed:story.arenaWins===1&&!story.breedingHistory?.length,
+      firstBreed:tale.goal(story)?.point==='synthesis',preparingF:story.arenaWins===1,
       firstArena:!story.arenaWins&&story.mineCleared,newcomer:!story.arenaWins
     }:null;
     const back=fromMenu?()=>{
@@ -3871,7 +4350,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
   });
 
 
-  function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話・看板','相手や看板の隣でそちらを向き、中央の操作ボタン、Enter、Space。看板の前では「読む」と表示されます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。「現在の目的」の下に、次に通る出口が表示されます。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「冒険の書」→「ひらく」を選ぶと再開できます。']];
+  function help(fromSettings=false){const rows=[['移動','矢印キー・WASD、または画面の十字キー。長押しで連続移動。'],['会話・看板','相手や看板の隣でそちらを向き、中央の操作ボタン、Enter、Space。看板の前では「読む」と表示されます。'],['地図','ミニマップを押して拡大。金のひし形が現在地です。街では地名を押して移動できます。「現在の目的」の下に、次に通る出口が表示されます。'],['記録','位置と会話の進行を自動保存します。同じブラウザで「冒険の書」→「ひらく」を選ぶと再開できます。']];
     const nodes=rows.map(([name,value])=>{const r=document.createElement('div');r.className='help-line';r.append(textNode('b',name),textNode('span',value));return r;});
     const back=fromSettings?settingsPage:null;
     sheet('help','操作方法','FIELD GUIDE',nodes,[diagnosticsButton(),back?backButton(back):{label:'閉じる',primary:true}],back);}
@@ -3895,7 +4374,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
   el('modalX').onclick=()=>{
     if(stopped || saveAction)return;
     modalConfirm=null;
-    if((modal.dataset.panel==='breed-training'||modal.dataset.panel?.startsWith('library')) && modalBack)modalBack();
+    if(modalBack && (modal.querySelector('#dialogBody > :is(.ep-view,.ep-sheet)') ||
+      ['breed-training','nickname'].includes(modal.dataset.panel)||modal.dataset.panel?.startsWith('library')))modalBack();
     else modal.close();
   };
   modal.addEventListener('cancel',e=>{
@@ -3919,7 +4399,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
       const after=campaignPanelClose;
       campaignPanelClose=null;
       after?.();
-    }else if(actAfter)actAfter();
+    }else if(topicReturn&&(previous==='r47Tip'||previous==='starter-guide')){(actAfter||topicReturn)();}
+    else if(actAfter)actAfter();
     else if(['dungeonRoutes','observationRoutes','observationDoors'].includes(previous) && isPlaying())
       el('gameCanvas').focus({preventScroll:true});
     else if(previous==='starter' && current()?.choices)all('.starter-choice')[choiceIndex]?.focus({preventScroll:true});
@@ -3943,11 +4424,11 @@ function libraryMove(key,x=9,y=11,dir='up'){
     loading=true;
     try {
       game.startTown(gender);
-      const draft={version:2,world:game.snapshot(),story:{...Story.initialState(difficulty),mira:Mira.fresh()},mine:null,battle:null};
+      const draft={version:2,world:game.snapshot(),story:{...Story.initialState(difficulty),mira:Mira.fresh(),r47:tale.fresh()},mine:null,battle:null};
       raw=JSON.stringify(draft);
       // Validate the round trip before replace() can move the previous campaign.
       const checked=validateCampaign(raw)?.story;
-      if(RecipeDiscovery.saveFormat(draft)!==19 || checked?.mira?.stage!=='intro' ||
+      if(RecipeDiscovery.saveFormat(draft)!==28 || !checked?.r47 || checked?.mira?.stage!=='intro' ||
          checked.mira.skip!==false || checked.dialogue?.scene!=='opening' || checked.dialogue.page!==0)
         throw Error('incomplete opening');
     } catch(error) {

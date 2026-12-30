@@ -59,6 +59,7 @@ window.Fragments = (() => {
     {id:'fragmentTuning5',name:'調律Ⅴ'},
   ].map(Object.freeze));
   const byType = new Map(TYPES.map(type=>[type.id,type]));
+  const pieceName=id=>byType.get(id).name+(id==='spark'?'断片':'の断片');
   const byTuning = new Map(TUNING.map(tuning=>[tuning.id,tuning]));
   const eligibleSpecies = mon => Boolean(mon && mon.rank<=MAX_RANK && mon.size!==X_SIZE &&
     !mon.rewardOnly && !mon.trainingOnly && !mon.boss);
@@ -445,7 +446,7 @@ window.Fragments = (() => {
   function rewardName(reward) {
     if(reward.kind==='egg')return (reward.result.denPlus?'巣窟産・':'')+Eggs.types[reward.result.type].name;
     const count=reward.count>1?' ×'+reward.count:'';
-    if(reward.kind==='fragment')return byType.get(reward.type).name+'の断片（'+
+    if(reward.kind==='fragment')return pieceName(reward.type)+'（'+
       (reward.points===undefined ? RANKS[reward.rank]+'級' : points.display(reward.points)+' pt')+'）'+count;
     return (reward.kind==='item'?ITEMS:WEAPONS)[reward.id].name+count;
   }
@@ -637,5 +638,5 @@ window.Fragments = (() => {
   return Object.freeze({TYPES,NORMAL,FAMILY,SPECIAL,available,desc,summary,depth,effects,affinity,qualityBand,settleBoss,nestPlus,TUNING,TUTORIAL_ID,eggRates:Object.freeze(eggRates),rareRates:Object.freeze(rareRates),
     unlocked,state,find,tutorialDone,stock,gain,key,rewardRank,dropGrade,dropType,
     eligibleSpecies,wildEligible,hasAddedStarBoss,starBosses:Object.freeze(starBosses),tutorial,create,rewardName,deliver,claim,collect,restore,normalizeChart,
-    chartIndex,chartNumber,displayName,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});
+    chartIndex,chartNumber,displayName,pieceName,isFavorite,toggleFavorite,entryCount,recordEntry,rewardStatus});
 })();

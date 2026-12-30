@@ -55,6 +55,7 @@ window.RecipeDiscovery=(()=>{
   // Protect every new campaign write, including manual saves and JSON exports.
   function saveFormat(save){
     if(!save?.story)return 1;
+    if(save.story.r47)return 28; // R46 drops the episode checkpoint and replay party.
     // R46-23 cannot resume a new ruleset or validate new orb pairings involving 825.
     if(save.battle?.starRules===24 || save.story.roster?.some(m=>m.awakened &&
         (m.species===825||m.awakened.donor===825)))return 27;

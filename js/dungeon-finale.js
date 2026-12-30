@@ -31,7 +31,7 @@ window.DungeonFinale = (() => {
     ice:['#95c7db','#ecf0f1','#455980'], light:['#cfaa66','#ffe2a7','#5e514c'],
     storm:['#b39ed7','#efe4ff','#4b4760']
   };
-  const cues=Object.freeze({arrival:1250,victory:1500});
+  const arrivalDelay=1250, intermediateDelay=1500;
   const tile=16;
   const fragmentPlaces={
     moss:['根と光の奥座','葉がひと斉に震えた。','葉のあいだから光がこぼれた。','moss'],
@@ -120,26 +120,33 @@ window.DungeonFinale = (() => {
   }
 
   let active=null;
-  function show(route,phase) {
+  function show(route,phase,{completion='',detail='',intermediate=false}={}) {
     const entry=describe(route);
-    if(!entry || !['arrival','challenge','victory'].includes(phase))return Promise.resolve();
+    // A route without a guardian illustration still has a completion message.
+    const compact=phase==='clear'||(!entry&&!!completion);
+    if(!compact&&(!entry||!['arrival','challenge','victory'].includes(phase)))return Promise.resolve();
+    const manual=compact||phase==='victory'&&!intermediate;
+    const starCaveFinal=!compact&&entry.starCaveFinal;
     if(active)return active.done;
     const dialog=node('dialog','df-card');
     dialog.id='dungeonFinale';
-    dialog.dataset.phase=phase;
-    dialog.dataset.theme=entry.theme;
+    dialog.dataset.phase=compact?'clear':phase;
+    dialog.dataset.theme=compact?'light':entry.theme;
+    if(manual)dialog.dataset.acknowledge='';
     dialog.setAttribute('aria-labelledby','dungeonFinaleTitle');
-    const [light,bright]=palettes[entry.theme];
+    const [light,bright]=palettes[dialog.dataset.theme];
     dialog.style.setProperty('--df-accent',light);
     dialog.style.setProperty('--df-highlight',bright);
-    const art=illustration(route,entry,phase==='challenge' || entry.starCaveFinal);
+    if(!compact)dialog.append(illustration(route,entry,phase==='challenge'||starCaveFinal));
     const content=node('div','df-content');
-    const label=node('p','df-label',phase==='arrival'?route.name:entry.place);
-    const title=node('h2','df-title',phase==='arrival'?entry.place:entry.name);
+    const label=node('p','df-label',compact?'探索の記録':phase==='arrival'?route.name:entry.place);
+    const title=node('h2','df-title',compact?completion:phase==='arrival'?entry.place:entry.name);
     title.id='dungeonFinaleTitle';
     title.dataset.finaleTitle='';
     content.append(label,title);
-    if(phase==='arrival'){
+    if(compact){
+      if(detail)content.append(node('p','df-line',detail));
+    }else if(phase==='arrival'){
       const goal=node('p','df-line',entry.arrival ??
         (route.fragment?'最奥　星路のヌシに近づこう':'最奥　守護獣に近づこう'));
       goal.dataset.finaleLine='';
@@ -150,10 +157,11 @@ window.DungeonFinale = (() => {
       line.dataset.finaleLine='';
       dialog.setAttribute('aria-describedby',line.id);
       content.append(line);
+      if(completion)content.append(node('p','df-completion',completion));
     }
     const actions=node('div','df-actions');
-    const skip=node('button','df-skip',entry.starCaveFinal && phase!=='challenge' ?
-      (phase==='arrival'?'進む':'灯台街へ戻る') : 'スキップ');
+    const skip=node('button','df-skip',starCaveFinal && phase!=='challenge' ?
+      (phase==='arrival'?'進む':'灯台街へ戻る') : manual?'閉じる':'スキップ');
     skip.type='button';
     skip.dataset.finaleSkip='';
     actions.append(skip);
@@ -165,7 +173,7 @@ window.DungeonFinale = (() => {
       actions.append(next);
       focus=next;
     }
-    dialog.append(art,content,actions);
+    dialog.append(content,actions);
     document.body.append(dialog);
 
     let resolve;
@@ -181,7 +189,9 @@ window.DungeonFinale = (() => {
       resolve();
     }
     active={done,finish};
-    actions.addEventListener('click',event=>{if(event.target.closest('button'))finish();});
+    dialog.addEventListener('click',event=>{
+      if(manual||event.target.closest('button'))finish();
+    });
     dialog.addEventListener('close',finish,{once:true});
     dialog.addEventListener('cancel',event=>{
       event.preventDefault();
@@ -200,7 +210,9 @@ window.DungeonFinale = (() => {
       finish();
       return done;
     }
-    if(cues[phase] && !entry.starCaveFinal)timer=setTimeout(finish,cues[phase]);
+    // Only a floor transition can advance on its own. Town messages wait for input.
+    if(!starCaveFinal&&phase==='arrival')timer=setTimeout(finish,arrivalDelay);
+    if(!starCaveFinal&&phase==='victory'&&intermediate)timer=setTimeout(finish,intermediateDelay);
     return done;
   }
 

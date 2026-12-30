@@ -277,7 +277,7 @@ window.FieldLoot = (() => {
       {band:material.band,origin:['drop',profile.key,seed,site.id]});
     if(piece){
       const {type,rank}=material;
-      const name=Fragments.TYPES.find(entry=>entry.id===type).name+'の断片（'+FragmentPoints.display(piece.points)+' pt）';
+      const name=Fragments.pieceName(type)+'（'+FragmentPoints.display(piece.points)+' pt）';
       awards.push({kind:'fragment',id:type,rank,points:piece.points,amount:1,name,text:name+' ×1'});
     }
     if(site.kind==='chest'){
@@ -407,7 +407,7 @@ window.FieldLoot = (() => {
       // Before the altar opens, retain the exact roll instead of drawing again later.
       const points=piece?piece.points:FragmentPoints.quality(FragmentPoints.seedFor(1,origin),band);
       if(!piece)Fragments.state(story).pending.push({kind:'fragment',type,rank:grade,points,count:1,master:true});
-      const name=Fragments.TYPES.find(entry=>entry.id===type).name+'の断片（'+FragmentPoints.display(points)+' pt）';
+      const name=Fragments.pieceName(type)+'（'+FragmentPoints.display(points)+' pt）';
       return {category:'fragment',kind:'fragment',type,rank:grade,points,text:name+(piece?' ×1':' ×1（調律台で受取待ち）')};
     }
     if(roll<80)return store('tuning',random()<.5?'fragmentTuning3':'fragmentTuning4');
@@ -462,7 +462,7 @@ window.FieldLoot = (() => {
         state(run).opened.push(site.id);d.opened++;
         if(battle)return {battle:Eldora.prepare(battle,run,encounter),site};
         const amount=Eldora.add(story,d,Eldora.config.coins);
-        return {site,text:'宝箱の奥から '+amount.toLocaleString('ja-JP')+' G！　帰還時に受取'}
+        return {kind:'gold',amount,site,text:'宝箱の奥から '+amount.toLocaleString('ja-JP')+' G！　帰還時に受取'}
       }
     }
     const reward=receiveReward(story,sampleChest(story,profile,depth,roll,site),d,d?Eldora.tier(d.opened+1)[2]:1);
@@ -484,7 +484,7 @@ window.FieldLoot = (() => {
         const [lo,hi]=Fragments.qualityBand(profile,site.upper);
         const type=pick(Fragments.NORMAL,draw),rank=Fragments.rewardRank(profile);
         const piece=Fragments.gain(story,type.id,Math.min(8,rank),1,{band:[Math.ceil((lo+hi)/2),hi],origin:['eldora',seed,site.id]});
-        if(piece)extras.push({kind:'fragment',id:type.id,rank:piece.rank,amount:1,points:piece.points,name:type.name+'の断片',text:type.name+'の断片 '+FragmentPoints.display(piece.points)+' pt'})
+        if(piece)extras.push({kind:'fragment',id:type.id,rank:piece.rank,amount:1,points:piece.points,name:Fragments.pieceName(type.id),text:Fragments.pieceName(type.id)+' '+FragmentPoints.display(piece.points)+' pt'})
       }
     }
     const manual=RecipeDiscovery.chest(story,profile,!!site.upper);

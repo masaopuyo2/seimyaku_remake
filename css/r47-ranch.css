@@ -1,0 +1,143 @@
+/* Four columns represent occupied slots. A large member remains a single
+   button. In an overfull projection the column count grows with the quote. */
+#modal :is(.rk-home,.rk-swap,.rk-details,.rk-gear,.rk-check){
+  font-variant-numeric:tabular-nums;
+}
+#modal .rk-line{
+  display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;
+  font-size:13px;line-height:1.25;
+}
+#modal .rk-line>span{color:var(--gold);white-space:nowrap}
+#modal .rk-team{
+  display:grid;grid-template-rows:auto minmax(0,1fr);gap:4px;padding:4px 7px 6px;
+  min-height:0;min-width:0;
+}
+#modal .rk-team .rk-expand{
+  font-size:12px;line-height:1;height:28px;min-height:0;padding:0 7px;color:var(--gold);
+}
+#modal .rk-slots{display:grid;grid-template-columns:repeat(var(--rk-count),minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:5px}
+#modal .rk-team :is(.rk-member,.rk-vacant){
+  position:relative;min-width:0;min-height:0;height:100%;display:grid;justify-items:stretch;
+  align-items:stretch;grid-template-rows:minmax(0,1fr) 1.4em;isolation:isolate;
+  border:1px solid var(--ep-border);background:var(--ep-button);
+  border-radius:2px;padding:2px;line-height:1.35;font-size:12px;
+  color:var(--paper);text-align:center;overflow:hidden;
+}
+#modal .rk-team .rk-vacant{
+  grid-template-rows:minmax(0,1fr);place-items:center;
+  border:1px dashed var(--line);background:var(--ep-well);color:var(--muted);
+}
+#modal .rk-team .rk-member:has(.rk-size){
+  border-color:var(--ep-a);
+}
+#modal .rk-team .rk-member[aria-pressed=true]{
+  border-color:var(--gold);color:var(--gold);background:var(--ep-selected);
+  outline:1px solid var(--gold);outline-offset:0;
+}
+#modal .rk-member :is(.rk-caption,.rk-out){
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;align-self:center;
+}
+#modal .rk-member .rk-out,#modal .rk-member[data-ranch-swap][aria-pressed=true] .rk-caption{display:none}
+#modal .rk-member[data-ranch-swap][aria-pressed=true] .rk-out{display:block}
+#modal .rk-member :is(.rk-size,.rk-fallen),
+#modal .rk-member[data-ranch-detail][aria-pressed=true]::before{
+  position:absolute;top:1px;right:2px;z-index:1;font-size:11px;border-radius:2px;
+  background:var(--ep-well);color:var(--gold);padding:0 3px;
+}
+#modal .rk-member[data-ranch-detail][aria-pressed=true]::before{
+  content:'選';left:1px;right:auto;background:var(--gold);color:var(--ep-well);
+}
+#modal .rk-member .rk-fallen{top:auto;bottom:1.65em;background:#392e2d;color:#f0bba7}
+#modal :is(.rk-member,.rk-profile)>img{
+  position:static;display:block;min-width:0;min-height:0;width:100%;height:100%;
+  object-fit:contain;pointer-events:none;image-rendering:pixelated;
+}
+#modal .rk-profile{
+  display:grid;grid-template-columns:24% minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) auto;gap:3px 9px;align-items:center;
+  padding:6px 9px;min-height:0;min-width:0;
+}
+#modal .rk-profile:not(:has(img)){display:flex;justify-content:center}
+#modal .rk-copy{
+  display:grid;gap:3px;line-height:1.35;font-size:13px;overflow-wrap:anywhere;min-width:0;
+}
+#modal .rk-copy strong{font-size:16px;color:var(--paper)}
+#modal .rk-tags{color:var(--muted)}
+#modal .rk-note{grid-column:1/-1;color:var(--gold);font-size:13px;line-height:1.38;overflow-wrap:anywhere}
+#modal .rk-profile .rk-note{text-align:center;border-top:1px solid var(--line);padding-top:4px}
+#modal .rk-editor{
+  grid-row:1/3;min-height:0;min-width:0;padding:6px;display:grid;gap:6px;
+  grid-template-rows:minmax(0,.8fr) 34px repeat(2,minmax(0,1fr));
+  background:var(--ep-well);
+}
+#modal .rk-editor>.rk-profile{background:none;border:0;box-shadow:none;padding-block:1px}
+#modal .rk-sum{display:flex;gap:4px;font-size:13px;align-items:stretch;font-weight:700}
+#modal .rk-sum span{
+  flex:1;display:grid;place-items:center;background:var(--ep-surface);border:1px solid var(--line);border-radius:2px;
+}
+#modal .rk-sum span:last-child{flex:1.35;background:var(--ep-selected);border-color:var(--gold);color:var(--gold)}
+#modal .rk-preview .rk-team{height:100%}
+#modal .rk-result{
+  display:grid;align-content:center;gap:6px;padding:8px 10px;overflow-wrap:anywhere;
+  line-height:1.45;font-size:14px;
+}
+#modal .rk-result b{color:var(--gold)}
+#modal:has(.rk-swap) #modalBtns #ranchExchangeConfirm{flex:2.25}
+#modal :is(.rk-check,.rk-details,.rk-gear){font-size:14px;line-height:1.4}
+#modal .rk-check{justify-content:center}
+#modal .rk-check>.rk-profile{flex:0 1 32%}
+#modal .rk-check>.rk-team{flex:0 1 27%}
+#modal .rk-receipt{
+  display:grid;gap:10px;padding:16px;font-size:15px;line-height:1.55;overflow-wrap:anywhere;
+}
+#modal .rk-receipt b{color:var(--gold)}
+#modal .rk-details>.rk-profile{flex:0 1 28%}
+#modal .rk-details>.ep-tabs{flex:none}
+#modal .rk-details .ep-stats-view{flex:1;min-height:0}
+#modal .rk-management{
+  display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;
+  flex:1;min-height:0;
+}
+#modal .rk-management #ranchGear,#modal .rk-help{grid-column:1/-1}
+#modal .rk-management #ranchRename{grid-column:1/-1}
+#modal .rk-management button{height:44px;white-space:normal}
+#modal .rk-management button[aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:var(--ep-selected)}
+#modal .rk-help{color:var(--muted);font-size:13px;line-height:1.6}
+#modal .rk-art{display:grid;gap:9px;padding:10px}
+#modal .rk-art .ep-tabs button{padding-inline:1px;font-size:13px}
+#modal .rk-art b{font-size:13px}
+#modal .rk-search{display:grid;grid-template-columns:minmax(0,1fr) 60px;gap:6px}
+#modal .rk-search input{font-size:16px;min-height:38px;height:100%;width:100%;margin:0;padding:4px}
+#modal .rk-found{display:grid;grid-template-rows:repeat(4,minmax(0,1fr));flex:0 1 38%;gap:4px}
+#modal .rk-found button{display:flex;justify-content:space-between;align-items:center;padding:0 6px;font-size:13px}
+#modal .rk-found .town-product-icon{width:26px;height:26px}
+#modal .rk-gear>.ep-tabs{align-items:center;justify-content:space-between}
+#modal :is(.rk-weapon,.rk-gear-check .rk-receipt){
+  padding:9px;display:grid;align-content:center;gap:6px;line-height:1.4;
+  font-size:13px;overflow-wrap:anywhere;
+}
+#modal .rk-weapon{flex:1}
+#modal .rk-weapon b{color:var(--gold)}
+#modal .rk-donor{display:flex;align-items:center;gap:5px;justify-content:space-between}
+#modal .rk-donor button{min-width:32px}
+@media(max-width:365px),(max-height:670px){
+  #modal .rk-copy,#modal .rk-note,#modal .rk-help,#modal .rk-sum,
+  #modal .rk-flags,#modal .rk-team .rk-line{font-size:12px}
+  #modal .rk-copy strong{font-size:14px}
+  #modal .rk-copy{gap:1px}
+  #modal .rk-profile{padding:4px 7px;gap:2px 6px}
+  #modal .rk-editor{padding:4px;gap:4px;grid-template-rows:minmax(0,1fr) 30px repeat(2,minmax(0,1.17fr))}
+  #modal .rk-result{font-size:13px;line-height:1.35;padding:5px 7px;gap:3px}
+  #modal .rk-team{gap:3px;padding:3px 5px 4px}
+  #modal .rk-team :is(.rk-member,.rk-vacant){font-size:11px}
+  #modal .rk-team .rk-expand{height:25px;padding:0 4px}
+  #modal .rk-management{gap:5px}
+  #modal .rk-management button{font-size:13px;height:39px}
+  #modal .rk-art{gap:5px;padding:6px}
+  #modal :is(.rk-weapon,.rk-gear-check .rk-receipt){font-size:12px;gap:4px;padding:6px}
+}
+#modal .rk-home .rk-note{white-space:pre-line}
+#modal .rk-found button[aria-pressed=true]{
+  background:var(--ep-selected);border-color:var(--gold);color:var(--gold);
+}
+#modal .rk-gear>.ep-tabs button{height:100%}

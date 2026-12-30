@@ -92,6 +92,8 @@ window.ChartStar=(()=>{
    try{
      if(!window.GameSound?.enabled)return;
      const bus=window.GameSound.channel();if(!bus)return;
+     const edited=window.R47Foley?.play(bus,crack?'fragment':'shard');
+     if(edited)return edited;
      const {context:c,output}=bus;
      const at=c.currentTime,master=c.createGain();master.connect(output);
      const notes=crack?[1750,3060,950]:[659,988,1318];

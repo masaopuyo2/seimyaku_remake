@@ -217,6 +217,7 @@ window.FrontStory = (() => {
     (event.requires === undefined || cleared(story,event.requires)) &&
     (event.until === undefined || !cleared(story,event.until)));
   const unread = (story,event) => available(story,event) &&
+    !(story.r47 && WhistleStory.replaced.has(event.id)) &&
     !(Array.isArray(story.frontStoryRead) && story.frontStoryRead.includes(event.id));
   const get = id => byId.get(id) ?? null;
 

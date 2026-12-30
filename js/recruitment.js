@@ -4,13 +4,14 @@
   // Seimyaku_Remaster_777: scoutChance, Game.scoutRate and Game.scoutTarget.
   const baseRates = [.05, .045, .04, .035, .01, .005, .001, .001, .001, 0];
   const nestBases = {C: .03, B: .025, A: .02};
-  const rankMultiplier = [1, .9, .8, .7, .6, .5, .4, .1, .05, 0];
+  // Meat only, by enemy rank (G through ★). Body size is independent.
+  const rankMultiplier = [2, 1.3, .8, .7, .6, .5, .4, .1, .05, 0];
   const sizeMultiplier = [0, 1, .75, .5];
   const fullnessRate = [0, .25, .15, .10];
   const fullReason = '満腹のため、これ以上肉を与えられません。';
   const habitats = {323: {dungeon: 13, floor: 4}, 357: {dungeon: 12, floor: 10}};
   // An old encounter has no snapshot. Its original cap and throws remain unchanged.
-  const maxRate = battle => SkillBooks.shop.odds(battle.hunt).cap;
+  const maxRate = (battle,story) => window.WhistleStory?.lesson(story,battle)?1:SkillBooks.shop.odds(battle.hunt).cap;
   function validHunt(battle, story) {
     if (battle.hunt === undefined) return true;
     if (!battle.hunt || battle.kind!=='wild' || Array.isArray(battle.hunt)) return false;
@@ -81,11 +82,12 @@
     if (reason) return reason;
     if (enemy.hp <= 0 || enemy.fled) return 'すでに戦場を離れた魔物には肉を渡せません。';
     if (battle.fullBelly?.[enemy.key] === true) return fullReason;
-    if (battle.feedRates?.[enemy.key] >= maxRate(battle)) return '勧誘率は上限の'+formatRate(maxRate(battle))+'です。';
+    if (battle.feedRates?.[enemy.key] >= maxRate(battle,story)) return '勧誘率は上限の'+formatRate(maxRate(battle,story))+'です。';
     return '';
   }
 
   function scoutRate(story, battle, enemy, feed) {
+    if(feed>0&&window.WhistleStory?.lesson(story,battle))return 1;
     const def = SPECIES[enemy.species];
     if(def.rank===star)return scoutKind(battle)==='elite' && allowedSpecies(battle,def.id,story)
       ? Math.min(maxRate(battle),feed/ITEMS.royalMeat.value*Retune.config.royalRate*Retune.config.meatSize[def.size]):0;
@@ -102,10 +104,11 @@
     return Math.min(maxRate(battle), base / 2 ** duplicates + bonus);
   }
 
-  // Suppress floating-point noise (e.g. 22.000000000000004%) without the
-  // original three-decimal display limit on heavily duplicated species.
+  // Check the raw probability first. Round only the label, in hundredths of a percent.
   function formatRate(rate) {
-    return String(Number((rate * 100).toPrecision(15))) + '%';
+    if (rate > 0 && rate < .0001) return '0.01%未満';
+    const hundredths = Number((rate * 10000).toPrecision(15));
+    return Math.round(hundredths) / 100 + '%';
   }
 
   function prepare(story, battle, enemy, id) {
@@ -161,7 +164,7 @@
     for (const enemy of battle.enemies) {
       const key = enemy.key, feed = battle.feed?.[key], rate = battle.feedRates?.[key];
       if ((!battle.dungeonEvent || allowedSpecies(battle,enemy.species,story)) &&
-          Number.isFinite(feed) && feed > 0 && Number.isFinite(rate) && rate > 0 && rate <= maxRate(battle)) {
+          Number.isFinite(feed) && feed > 0 && Number.isFinite(rate) && rate > 0 && rate <= maxRate(battle,story)) {
         food[key] = feed;
         rates[key] = SPECIES[enemy.species]?.rank===star?scoutRate(story,battle,enemy,feed):rate;
         if (!battle.outcome && battle.fullBelly?.[key] === true &&
@@ -217,6 +220,7 @@
       if (level > baseCap) mon.caughtLevel = level;
       mon.origin = 'scout';
       story.roster.push(mon);
+      window.WhistleStory?.recordScout(story,mon);
       window.Companions.observe(story, mon.species, true);
       story.nextUid++;
       battle.caught = mon.species;

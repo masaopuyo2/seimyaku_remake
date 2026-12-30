@@ -1266,7 +1266,7 @@ window.ClassicMusic = (() => {
       clip.disposeTimer = setTimeout(() => dispose(clip), 270);
     }
 
-    function tick() {
+    function tick(offset = 0) {
       timer = null;
       const clip = active;
       if (!clip || clip.context.state !== 'running') return;
@@ -1276,20 +1276,25 @@ window.ClassicMusic = (() => {
       if (clip.next < now - .12) clip.next = now + .035;
       while (clip.next < now + .23) {
         const {events} = scoreBar(clip.id, clip.bar);
-        for (const event of events) clip.synth.play(event, clip.next + event.step * stepTime, stepTime);
+        // On a montage seek, skip notes already past in this first bar.
+        for (const event of events) {
+          const delay = event.step * stepTime - offset;
+          if (!offset || delay >= -.005) clip.synth.play(event, clip.next + delay, stepTime);
+        }
         clip.precedingBar = clip.lastBar;
         clip.lastBar = clip.bar;
-        clip.lastStarted = clip.next;
+        clip.lastStarted = clip.next - offset;
         clip.bar = (clip.bar + 1) % track.bars;
-        clip.next += track.beats * stepTime;
+        clip.next = clip.lastStarted + track.beats * stepTime;
+        offset = 0;
       }
       timer = setTimeout(tick, 85);
     }
 
-    function play(id, channel, {restart = false} = {}) {
+    function play(id, channel, {restart = false, startAt} = {}) {
       if (!Object.hasOwn(MUSIC, id) || !channel?.output || channel.context?.state !== 'running') return false;
       const {context, output} = channel;
-      if (!restart && active?.id === id && active.context === context && active.output === output) {
+      if (!restart && startAt == null && active?.id === id && active.context === context && active.output === output) {
         if (!timer) tick();
         return true;
       }
@@ -1306,11 +1311,12 @@ window.ClassicMusic = (() => {
       gain.gain.linearRampToValueAtTime(level, started + .34);
       gain.connect(compressor).connect(output);
       try {
-        const bar = restart ? 0 : positions.get(id) ?? 0;
+        const duration = tracks[id].seconds / tracks[id].bars;
+        const bar = startAt == null ? (restart ? 0 : positions.get(id) ?? 0) : Math.floor(startAt / duration) % tracks[id].bars;
         const synth = new MusicSynth(context, gain, MUSIC[id]);
         active = {id, context, output, gain, compressor, synth, started, bar, lastBar: bar,
           precedingBar: bar, lastStarted: started, next: started + .055};
-        tick();
+        tick(startAt == null ? 0 : startAt % duration);
         return true;
       } catch {
         if (active?.gain === gain) stop(true);

@@ -128,7 +128,7 @@ window.BattleUI = (() => {
       const match=/^(.+?)\s*×([\d,]+)(（.*）)?(?:を手に入れた！)?$/.exec(text);
       const label=match?match[1]:text.replace(/（受取待ち）$/,'');
       const item=entries.find(t=>t.name===label);
-      const piece=window.Fragments?.TYPES.find(t=>label===t.name+'の断片'||label.startsWith(t.name+'の断片（'));
+      const piece=window.Fragments?.TYPES.find(t=>label===Fragments.pieceName(t.id)||label.startsWith(Fragments.pieceName(t.id)+'（'));
       const weapon=gear.find(t=>t.name===label);
       const egg=eggs.find(t=>t.name===label.replace(/^巣窟産・/,''));
       if(!match&&!piece&&!item&&!weapon&&!egg){
@@ -382,6 +382,7 @@ window.BattleUI = (() => {
     logBtn.setAttribute('aria-expanded','false');
     head.append(icon('location'),title,turn,logBtn);
     if(battle.streak)box.classList.add('bf-endurance');
+    if(options.guide)box.classList.add('bf-mira');
     const formation=mountField(box,{battle,story,portrait:options.portrait,background:options.background});
     const {field,views}=formation;
     const banner=node('div','bf-banner');banner.setAttribute('aria-live','off');banner.hidden=true;
@@ -579,7 +580,11 @@ window.BattleUI = (() => {
           if(l.turn!=null){p.dataset.turn=l.turn;p.append(node('small','','第'+l.turn+'ターン'));}
           const line=node('span'),move=l.actionCount>1?l.opportunity+'/'+l.actionIndex:'';
           if(move&&move!==previousMove)line.append(node('b','bf-log-combo','連続行動　'+l.actionIndex+' / '+l.actionCount));
-          line.append(document.createTextNode(l.text||String(l)));p.append(line);trayBody.append(p);previousMove=move;
+          // Older battles recorded a single unrounded percent in plain text.
+          // Render that value without altering the saved receipt or reapplying meat.
+          const text=String(l.text||l).replace(/(を与えた。勧誘率 )(\d+(?:\.\d+)?(?:e[+-]?\d+)?)%。$/,
+            (_,prefix,percent)=>prefix+Recruitment.formatRate(Number(percent)/100)+'。');
+          line.append(document.createTextNode(text));p.append(line);trayBody.append(p);previousMove=move;
         }
         const jumps=RUI.el('div',null,'r-line');
         jumps.append(RUI.button('先頭へ',()=>trayBody.scrollTop=0),RUI.button('最新へ',()=>trayBody.scrollTop=trayBody.scrollHeight));
@@ -606,7 +611,7 @@ window.BattleUI = (() => {
       if(back)h.append(button('back','戻る','back','bf-top-btn'));h.append(banner);panel.append(h);return h;
     }
     function noticeLine(){if(notice){const n=node('p','bf-notice',notice);n.setAttribute('role','status');panel.append(n);}}
-    let itemTab='tools',toolCategory='all';
+    let itemTab=options.guide&&window.WhistleStory?.lesson(story,battle)&&story.bag.meat?'meat':'tools',toolCategory='all';
     const buffSummary={might:'与ダメージ＋30%',shield:'被ダメージ−32%',haste:'素早さ＋50%'};
     function renderItemList(list, groups, category, meat){
       list.replaceChildren();
@@ -657,7 +662,7 @@ window.BattleUI = (() => {
         let fullCount=0;
         for(const enemy of battle.enemies){
           if(enemy.fled || enemy.hp<=0)continue;
-          const full=battle.fullBelly?.[enemy.key], capped=battle.feedRates[enemy.key]>=Recruitment.maxRate(battle);
+          const full=battle.fullBelly?.[enemy.key], capped=battle.feedRates[enemy.key]>=Recruitment.maxRate(battle,story);
           if(!full && !capped)continue;
           if(full)fullCount++;
           const row=node('div','');
@@ -677,7 +682,7 @@ window.BattleUI = (() => {
       const filters=node('div','bf-item-filters');
       tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','持ち物の種類');
       list.id=(host.id||'bf')+'-item-list';list.setAttribute('role','tabpanel');
-      const meatLabel=battle.kind==='wild' ? '肉（上限'+Recruitment.formatRate(Recruitment.maxRate(battle))+'）' : '肉';
+      const meatLabel=battle.kind==='wild' ? '肉（上限'+Recruitment.formatRate(Recruitment.maxRate(battle,story))+'）' : '肉';
       for(const [value,label] of [['tools','道具'],['meat',meatLabel]]){
         const tab=node('button','bf-btn bf-item-tab',label);
         tab.type='button';tab.dataset.bfItemTab=value;tab.id=list.id+'-'+value;
@@ -757,7 +762,7 @@ window.BattleUI = (() => {
     function showItemTargets(){
       const keys=targetKeys();setTargets(keys);
       const heading=choice.name+'の対象';
-      deckHead(heading,choice.kind==='meat'?'勧誘上限 '+Recruitment.formatRate(Recruitment.maxRate(battle)):'予約する相手を選ぶ',true);
+      deckHead(heading,choice.kind==='meat'?'勧誘上限 '+Recruitment.formatRate(Recruitment.maxRate(battle,story)):'予約する相手を選ぶ',true);
       const list=window.MenuCards.group(heading);
       list.classList.add('bf-options','bf-item-targets');
       list.addEventListener('keydown',window.MenuCards.navigate);
@@ -1171,16 +1176,16 @@ window.BattleUI = (() => {
     function showMeatChance(event){
       const badge=node('div','bf-meat-chance');
       badge.dataset.bfMeatTarget=event.target;
-      badge.classList.toggle('bf-long-rate',event.chanceLabel.length>10);
       const prior=event.previousChanceLabel;
-      const caption=node('small','','勧誘率'+(prior.length<=7?'　'+prior+' →':'　↑'));
-      if(event.fullBelly)caption.textContent='勧誘率 ・ 満腹';
+      const caption=node('small','','勧誘率　'+prior+' →');
       const value=node('b','bf-meat-rate',event.chanceLabel);
       const gauge=node('i','bf-meat-gauge');gauge.setAttribute('aria-hidden','true');
       gauge.style.setProperty('--bf-before',clamp(event.previousChance/100,0,1));
       gauge.style.setProperty('--bf-after',clamp(event.chance/100,0,1));
-      badge.append(caption,value,gauge);badge.setAttribute('role','status');
-      badge.setAttribute('aria-label',formationName(battle,unit(event.target))+'の勧誘率 '+event.chanceLabel+(event.fullBelly?'　満腹':''));
+      badge.append(caption,value,gauge);
+      if(event.fullBelly)badge.append(node('small','','満腹'));
+      badge.setAttribute('role','status');
+      badge.setAttribute('aria-label',formationName(battle,unit(event.target))+'の勧誘率 '+prior+'から'+event.chanceLabel+(event.fullBelly?'　満腹':''));
       field.append(badge);formation.layout();return badge;
     }
     async function feedMeat(locked,preview){
@@ -1419,7 +1424,7 @@ window.BattleUI = (() => {
           const carry=auto && !document.hidden && chainAllowed();
           autoStop();chained=Boolean(carry);
           options.onOutcome?.(battle.outcome);
-          if(battle.outcome==='win')sound('reward');
+          if(battle.outcome==='win'&&!(options.story?.r47&&['end-astnok','surface-astria'].includes(battle.campaignPhase)))sound(response.earnedGold?'gold':'reward');
           else if(battle.outcome==='lose')sound('defeat');
           note('');
           const played=await playCue(battle.outcome);

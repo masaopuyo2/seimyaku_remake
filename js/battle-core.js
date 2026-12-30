@@ -203,10 +203,12 @@
         if (move && Object.hasOwn(ACTIONS,move) && !unit.perks.includes(move)) unit.perks.push(move);
       }
       if (entry.statusRateScale != null) unit.statusRateScale = entry.statusRateScale;
+      if (story.r47 && phase?.phaseId==='end-5' && unit.species===801)unit.name='白翼の影';
       if (entry.fleeRate) unit.fleeRate = entry.fleeRate;
       return unit;
     });
     const battle = {version:1, starRules:24, kind, ...(dungeonId === undefined ? {} : {dungeonId}),
+      ...(encounter.r47Guide===1&&window.WhistleStory?.lesson(story,encounter)?{r47Guide:1}:{}),
       ...(training ? {training:{...training},observationHidden:true} : {}),
       ...(dungeonEvent ? {dungeonEvent,observationHidden:true} : {}),
       ...(encounter.varyAttackChoices===true && kind==='wild' && !dungeonEvent && fragmentForBattle(story,dungeonId)
@@ -347,7 +349,7 @@
         const reason = itemUseError(story, battle, id) ||
           (targets.length ? '' : targetError(team.find(unit => unit.hp > 0) || team[0]));
         const description=id==='divineMeat' && battle.kind==='wild'
-          ? '星皇肉の10倍の効果。今回の勧誘上限は'+Recruitment.formatRate(Recruitment.maxRate(battle))+'。'
+          ? '星皇肉の10倍の効果。今回の勧誘上限は'+Recruitment.formatRate(Recruitment.maxRate(battle,story))+'。'
           : item.desc;
         return {id,name:item.name,description,count,kind:item.kind,targetSide:hostile?'enemy':'ally',all:allItemTargets(item),
           usable:!reason,reason,targets};
@@ -1792,7 +1794,7 @@
     const odds = {chance:100 * feed.rate, previousChance:100 * feed.previousRate,
       chanceLabel:feed.rateLabel, previousChanceLabel:feed.previousLabel};
     const event = Object.freeze({type:'item', kind:'meat', skill:preview.id, target:target.key, ...odds,
-      text:target.name+'に'+ITEMS[preview.id].name+'を与えた。勧誘率 '+odds.chanceLabel+'。'});
+      text:target.name+'に'+ITEMS[preview.id].name+'を与えた。勧誘率 '+odds.previousChanceLabel+' → '+odds.chanceLabel+'。'});
     const prepared = {...preview, ...odds, events:[event]};
     preparedThrows.set(prepared, {story, battle, turn:battle.turn, draft, target:target.key, feed, event});
     return prepared;

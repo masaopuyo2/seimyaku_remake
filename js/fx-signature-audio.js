@@ -116,10 +116,23 @@
       for(const source of sources){try{source.stop();}catch{} source.disconnect();}
       for(const branch of branches)branch.disconnect();
     }
-    return {tone,air,stroke,stop};
+    // Keep the continuous pitch traces and add the physical attack at the same hit frame.
+    function contact(name,from,rate,level){
+      const clip=window.R47Foley?.material(ctx,name);
+      if(!clip)return;
+      const at=origin+width(from),until=Math.min(stopAt,at+(clip.buffer.duration-clip.offset)/rate);
+      if(until-at<.005)return;
+      const s=ctx.createBufferSource(),g=ctx.createGain();
+      s.buffer=clip.buffer;s.playbackRate.value=rate;
+      g.gain.setValueAtTime(level,at);g.gain.setValueAtTime(level,until-Math.min(.05,(until-at)*.4));
+      g.gain.linearRampToValueAtTime(0,until);s.connect(g);g.connect(bus);
+      branches.push(g);sources.push(s);s.start(at,clip.offset);s.stop(until);
+    }
+    return {tone,air,stroke,contact,stop};
   }
 
-  function steelContact({tone,air,stroke},h,short) {
+  function steelContact({tone,air,stroke,contact},h,short) {
+    contact('metal',h,.86,.34);contact('blunt',h,.89,.16);
     if(short) {
       stroke([[h,5300,0,-.35],[h+.002,4620,1,-.10],[h+.019,2500,.76,.28],
         [h+.044,1230,.27,.54],[h+.069,910,0,.64]],.30,.82);
@@ -134,7 +147,8 @@
     tone(h+.011,h+.060,373,214,.026,strike);
   }
 
-  function silkContact({tone,air,stroke},h,short) {
+  function silkContact({tone,air,stroke,contact},h,short) {
+    contact('ice',h,1.2,.32);contact('wind',h,1.36,.16);
     if(short) {
       stroke([[h,3220,0,.34],[h+.002,2860,1,.16],[h+.019,1390,.67,-.24],
         [h+.046,815,.24,-.48],[h+.069,627,0,-.62]],.088,0,'sine');

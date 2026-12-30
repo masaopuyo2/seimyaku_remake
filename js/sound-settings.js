@@ -13,6 +13,14 @@
     return speed;
   }
   try{const saved=localStorage.getItem(key);if(Object.hasOwn(modes,saved))mode=saved;}catch{}
+  const birthKey='seimyaku2.workshop-effects.v1';
+  const birthModes={all:'通常',short:'簡易',off:'演出OFF'};
+  let birthMode;
+  try{
+    const saved=localStorage.getItem(birthKey);
+    if(Object.hasOwn(birthModes,saved))birthMode=saved;
+  }catch{}
+  function birthEffect(){return birthMode??(mode==='off'?'off':'all')}
   function selector(){
     const field=document.createElement('fieldset');field.className='jr-fx-options';field.id='battleFxMode';
     const legend=document.createElement('legend');legend.textContent='戦闘演出';field.append(legend);
@@ -37,9 +45,18 @@
       };
       rate.append(b);return b;
     });
-    const group=document.createDocumentFragment();group.append(field,rate);return group;
+    const birth=document.createElement('fieldset');birth.id='workshopFxMode';birth.className='jr-fx-options';
+    const caption=document.createElement('legend');caption.textContent='工房の誕生演出';birth.append(caption);
+    function mark(){for(const b of birth.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.mode===birthEffect()))}
+    for(const [id,label] of Object.entries(birthModes)){
+      const b=document.createElement('button');b.type='button';b.className='jr-fx-option';b.dataset.mode=id;b.textContent=label;
+      b.onclick=()=>{birthMode=id;try{localStorage.setItem(birthKey,id)}catch{}mark()};
+      birth.append(b);
+    }
+    mark();field.addEventListener('click',mark);
+    const group=document.createDocumentFragment();group.append(field,rate,birth);return group;
   }
-  window.BattleSettings=Object.freeze({get mode(){return mode;},get speed(){return speed;},setSpeed,selector});
+  window.BattleSettings=Object.freeze({get mode(){return mode;},get birth(){return birthEffect();},get speed(){return speed;},setSpeed,selector});
 })();
 
 /* Audio controls shared by the title and exploration menus. */
@@ -90,6 +107,37 @@ window.SoundSettings = (() => {
     });
     edition.append(editionTitle,editions);
     page.append(edition);
+    const fx=element('section','','r6-sound-mix');
+    const fxTitle=element('h3','効果音モード','r6-sound-section');
+    fxTitle.id='soundEffectsTitle'+unique;fx.setAttribute('aria-labelledby',fxTitle.id);
+    const switches=element('div','','r6-sound-actions');
+    let quiet;
+    const effectButtons=[['classic','クラシック'],['remaster','リマスター']].map(([key,label])=>{
+      const choice=button(label,()=>{quiet?.();GameSound.set({effectsMode:key});});
+      choice.dataset.soundEffectsMode=key;switches.append(choice);
+      return {key,choice};
+    });
+    fx.append(fxTitle,switches);
+    const samples=element('details','','r47-listen');
+    const list=element('div','','r6-sound-actions');
+    const note=element('p','','r47-listen-hint');
+    note.setAttribute('role','status');
+    for(const [key,label,gameCue] of [
+      ['gold','お金を拾う','gold'],['pickup','道具を拾う','select'],
+      ['select','選択音','select'],['start','冒険の書','start'],
+      ['whistle','二度の口笛'],['roar','赤い竜'],['belly','ミラの腹の音'],['wave','波止場'],
+      ['pop','結晶・左'],['ring','結晶・右'],['chime','結晶・中央'],['reply','灯の返事'],
+      ['earth','地鳴り'],['metal','角と石板'],['drop','水面'],['day','夜明け']]){
+      const hear=button(label,()=>{
+        quiet?.();
+        GameSound.unlock(true);
+        quiet=gameCue?GameSound.play(gameCue):window.WhistlePlayer?.audition(key);
+      });
+      hear.dataset.audition=key;list.append(hear);
+    }
+    samples.append(element('summary','効果音を試す'),note,list);
+    samples.addEventListener('toggle',()=>{if(!samples.open)quiet?.();});
+    fx.append(samples);page.append(fx);
     const part = element('section', '', 'r6-sound-mix');
     const heading = element('h3', '再生音量', 'r6-sound-section');
     heading.id = 'soundMixerTitle' + unique;
@@ -136,6 +184,10 @@ window.SoundSettings = (() => {
     function sync() {
       const settings = GameSound.settings;
       for (const {key,choice} of modeButtons)choice.setAttribute('aria-pressed',String(settings.musicMode===key));
+      for (const {key,choice} of effectButtons)choice.setAttribute('aria-pressed',String(settings.effectsMode===key));
+      note.textContent=settings.muted?'下のボタンでミュートを解除できます。':
+        !settings.master||!settings.se?'マスター音量とSE音量を上げてください。':'';
+      note.hidden=!note.textContent;
       for (const {key, range, display} of meters) {
         const amount = String(settings[key]);
         const formatted = amount + '%';
@@ -150,7 +202,7 @@ window.SoundSettings = (() => {
 
     // Keep settings synchronized with the header shortcut and other open tabs.
     window.addEventListener('seimyaku-audio-settings',sync);
-    dispose = () => window.removeEventListener('seimyaku-audio-settings',sync);
+    dispose = () => {quiet?.();window.removeEventListener('seimyaku-audio-settings',sync);};
     sync();
     return page;
   }

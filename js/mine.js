@@ -165,6 +165,8 @@
     const data=BattleData.mine,floor=contentFloor(g.floorNumber,g.lootLayout ?? LEGACY_LAYOUT);
     const ordinary=id=>BattleData.SPECIES[id].rank<=BattleData.RANKS.indexOf('A');
     const pool=(run.fights===0?(floor<3?data.firstShallow:data.firstDeep):(floor<3?data.shallow:data.deep)).filter(ordinary);
+    const guide=window.WhistleStory?.matchups(story);
+    if(guide&&!run.fights)return new Map([[guide,1]]);
     if(run.fights===0)return new Map(pool.map(id=>[id,1/pool.length]));
     const p=Companions.activeParty(story).filter(m=>m.hp>0).length>1?Math.min(1,.26+floor*.07):0;
     const draw=count=>EnemyFormation.draws(pool,{count,slots:Companions.CAPACITY,element:data.element});
@@ -204,8 +206,12 @@
         freeSlots-=Companions.speciesSlots(species);
       }
     }
+    // One invitation at the start of the trip. Let the ordinary habitat
+    // resume if the player chooses to pass it by.
+    const guide=window.WhistleStory?.matchups(story);
+    if(guide&&!run.fights)enemies.splice(0,enemies.length,{species:guide,lv:base,scale:.58});
     if(run.fights<Number.MAX_SAFE_INTEGER)run.fights++;
-    return {kind:'wild',name:'野生の魔物',floorNumber:g.floorNumber,enemies,seed:Math.floor(random(run)*4294967296)};
+    return {kind:'wild',name:'野生の魔物',...(guide&&first?{r47Guide:1}:{}),floorNumber:g.floorNumber,enemies,seed:Math.floor(random(run)*4294967296)};
   }
   function boss(run,g,story) {
     if(!run || !atGuardian(g))return null;

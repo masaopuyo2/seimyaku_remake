@@ -139,6 +139,8 @@ window.HealingSound = (() => {
     if(!channel) return noop;
     const {context,output} = channel;
     stop();
+    const take=window.R47Foley?.play(channel,kind);
+    if(take){currentStop=take;return take;}
     try{
       const voice=context.createBufferSource();
       const gain=context.createGain();

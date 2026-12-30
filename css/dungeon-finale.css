@@ -127,6 +127,19 @@
 }
 #dungeonFinale .df-actions button:hover { filter: brightness(1.12); }
 #dungeonFinale .df-actions button:focus-visible { outline-offset: 2px; }
+#dungeonFinale[data-acknowledge] { cursor:pointer;touch-action:manipulation; }
+#dungeonFinale[data-acknowledge] .df-actions button {
+  color:var(--df-highlight);background:#263f40;min-width:108px;
+}
+#dungeonFinale .df-completion {
+  color:var(--df-highlight);font-weight:700;line-height:1.6;
+  border-top:1px solid #455956;padding-top:10px;margin-top:14px;overflow-wrap:anywhere;
+}
+#dungeonFinale[data-phase="clear"] { width:min(408px,calc(100vw - 32px)); }
+#dungeonFinale[data-phase="clear"]::backdrop { background:#0613188c; }
+#dungeonFinale[data-phase="clear"] .df-title {
+  font-size:clamp(19px,5vw,24px);line-height:1.55;margin-top:8px;letter-spacing:.02em;
+}
 @media (max-height:440px) and (orientation:landscape) {
   #dungeonFinale .df-stage { min-height: 65px; }
   #dungeonFinale[data-phase="challenge"] .df-stage { height: 29dvh; min-height: 76px; }

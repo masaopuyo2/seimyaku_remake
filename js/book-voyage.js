@@ -307,7 +307,7 @@ window.GrandMarket=(()=>{
  function title(row){
    if(row.kind==='supply')return row.id==='seeds'?'能力の種 6種 各5個':BattleData.ITEMS[row.id].name+' ×'+row.num;
    if(row.kind==='egg')return Eggs.types[row.id].name+(row.plus?' ＋'+row.plus+'保証':'');
-   if(row.kind==='piece')return Fragments.TYPES.find(x=>x.id===row.id).name+'の断片 '+row.pt+' pt'
+   if(row.kind==='piece')return Fragments.pieceName(row.id)+' '+row.pt+' pt'
  }
  function detail(r){
    if(r.kind==='egg')return '卵 1個。歩くと孵化します。'+(r.plus?'生まれたときの＋は'+r.plus+'です。':'');
