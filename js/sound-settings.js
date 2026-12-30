@@ -124,6 +124,9 @@ window.SoundSettings = (() => {
     note.setAttribute('role','status');
     for(const [key,label,gameCue] of [
       ['gold','お金を拾う','gold'],['pickup','道具を拾う','select'],
+      ['floor','階段を降りる','floor'],['chest','宝箱を開ける','chest'],
+      ['victory','討伐','victory'],['hatch','卵の孵化','hatch'],
+      ['hp','HP回復'],['mp','MP回復'],
       ['select','選択音','select'],['start','冒険の書','start'],
       ['whistle','二度の口笛'],['roar','赤い竜'],['belly','ミラの腹の音'],['wave','波止場'],
       ['pop','結晶・左'],['ring','結晶・右'],['chime','結晶・中央'],['reply','灯の返事'],
@@ -131,7 +134,9 @@ window.SoundSettings = (() => {
       const hear=button(label,()=>{
         quiet?.();
         GameSound.unlock(true);
-        quiet=gameCue?GameSound.play(gameCue):window.WhistlePlayer?.audition(key);
+        if(gameCue)quiet=GameSound.play(gameCue);
+        else if(key==='hp'||key==='mp')quiet=window.HealingSound?.play(key);
+        else quiet=window.WhistlePlayer?.audition(key);
       });
       hear.dataset.audition=key;list.append(hear);
     }

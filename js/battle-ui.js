@@ -527,7 +527,7 @@ window.BattleUI = (() => {
       }
       if(event.priestess)floatText(event.priestess.key,event.revived?'復活':'HP 全回復',event.revived?'revive':'heal');
       if(event.fox)floatText(event.fox.key,'MP 全回復','mp');
-      window.HealingSound?.play(event.revived?'revive':'regen');
+      if(!roundSkip)window.HealingSound?.play(event.revived?'revive':event.fox?'mp':'regen');
     }
     function presentAccord(event) {
       if(!battle.amaterasuSpeechPending || dead)return Promise.resolve();
@@ -1228,7 +1228,7 @@ window.BattleUI = (() => {
     }
     async function animate(events,turn){
       const flash=fxAllowed(),reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      let index=0, regenPlayed=false;
+      let index=0, regenPlayed=false, mpPlayed=false;
       // Publish all recovered HUD values together. Give the player a moment to
       // read them before a move uses MP or the first enemy hit lands.
       const itemEvents=[];
@@ -1261,7 +1261,12 @@ window.BattleUI = (() => {
         }
         if(e.type!=='action'){
           applyEvent(e);
-          if(!roundSkip && !regenPlayed && e.type==='heal' && e.amount>0 && ['vigor','star830'].includes(e.skill)){
+          // Passive recovery can affect several allies at the end of one turn.
+          if(!roundSkip && !mpPlayed && e.type==='mp' && e.amount>0){
+            mpPlayed=true;
+            window.HealingSound?.play('mp');
+          }
+          if(!roundSkip && !mpPlayed && !regenPlayed && e.type==='heal' && e.amount>0 && ['vigor','star830'].includes(e.skill)){
             regenPlayed=true;
             window.HealingSound?.play('regen');
           }
@@ -1309,11 +1314,15 @@ window.BattleUI = (() => {
         const pursuit=outcomes.find(event=>event.type==='pursuit');
         if(!roundSkip&&pursuit)note(pursuit.text);
       }
-      // Equipment recovery has no dedicated R5 event. Its actual HP gain shows
-      // at the final HUD sync, after all explicit healing events were applied.
-      if(!dead && !roundSkip && !regenPlayed &&
-        units().some(u=>u.recovery && u.hp>(visible.get(u.key)?.hp ?? u.hp))){
-        window.HealingSound?.play('regen');
+      // Renew and equipment can restore points without a separate event.
+      // Compare with the last displayed values, which already include MP costs.
+      if(!dead && !roundSkip && !mpPlayed && !regenPlayed){
+        const restored=units();
+        if(restored.some(u=>(u.recovery||u.traits?.includes('renew')) && u.mp>(visible.get(u.key)?.mp ?? u.mp))){
+          window.HealingSound?.play('mp');
+        }else if(restored.some(u=>u.recovery && u.hp>(visible.get(u.key)?.hp ?? u.hp))){
+          window.HealingSound?.play('regen');
+        }
       }
     }
     function armFinish(delay=300){
@@ -1424,7 +1433,7 @@ window.BattleUI = (() => {
           const carry=auto && !document.hidden && chainAllowed();
           autoStop();chained=Boolean(carry);
           options.onOutcome?.(battle.outcome);
-          if(battle.outcome==='win'&&!(options.story?.r47&&['end-astnok','surface-astria'].includes(battle.campaignPhase)))sound(response.earnedGold?'gold':'reward');
+          if(battle.outcome==='win'&&!(options.story?.r47&&['end-astnok','surface-astria'].includes(battle.campaignPhase)))sound('victory');
           else if(battle.outcome==='lose')sound('defeat');
           note('');
           const played=await playCue(battle.outcome);

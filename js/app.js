@@ -310,10 +310,10 @@
   window.addEventListener('seimyaku-audio-settings',labelSound);
   labelSound();
   const say = kind => GameSound.play(kind);
-  function lootSound(receipt) {
-    // A mixed chest plays one cue. A capped prize left on the ground plays none.
-    if(receipt.kind==='gold' && receipt.amount>0)say('gold');
-    else if(receipt.amount>0 || receipt.extras?.some(extra=>extra.amount>0))say('select');
+  function lootSound(receipt,delay=0) {
+    // Play only one pickup for mixed loot, and none if nothing was received.
+    if(receipt.kind==='gold' && receipt.amount>0)GameSound.play('gold',delay);
+    else if(receipt.amount>0 || receipt.extras?.some(extra=>extra.amount>0))GameSound.play('select',delay);
   }
   function textNode(tag,txt,cls) {const n=document.createElement(tag);if(cls)n.className=cls;n.textContent=txt;return n;}
   function starterImage(id,uid) { return MonsterArt.image(id,uid); }
@@ -875,9 +875,11 @@ function libraryMove(key,x=9,y=11,dir='up'){
           if(reward?.confirm){
             sheet('goldChest',reward.trap?'呪われた宝箱':'宝箱を開ける前に','黄金郷エルドラ',
               [textNode('p',reward.text,'r-note')],[{label:'立ち去る'},{label:'開ける',primary:true,run:()=>chest(reward.site.id)}]);
-          }else if(reward?.battle){battle=reward.battle;mountCombat()}
-          else if(reward){mapSignature='';hud();persist();lootSound(reward);showToast(reward.text)}
-          else if(FieldLoot.opened(mine,FieldLoot.chestAt(g)))showToast('この宝箱は開けたあとだ');
+          }else if(reward){
+            say('chest');
+            if(reward.battle){battle=reward.battle;mountCombat();return;}
+            mapSignature='';hud();persist();lootSound(reward,.19);showToast(reward.text);
+          }else if(FieldLoot.opened(mine,FieldLoot.chestAt(g)))showToast('この宝箱は開けたあとだ');
         }
         chest();
         return true;
@@ -1703,6 +1705,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         loading=true;let ok;
         try{ok=ObservationRoutes.chooseDoor(run,game,story,i)}finally{loading=false}
         if(!ok)return;
+        say('floor');
         const notice=DungeonEvents.label(eventSite()?.kind);
         returnToField(g.name+'から地下2階へ'+(notice?'　'+notice+'を見つけた！':''));
       };
@@ -1738,6 +1741,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
           let chosen;
           try{chosen=ObservationRoutes.chooseDoor(run,game,story,gate);}finally{loading=false;}
           if(!chosen)return;
+          say('floor');
           const notice=DungeonEvents.label(eventSite()?.kind);
           returnToField(door.name+'の扉から地下2階へ'+(notice?'　'+notice+'を見つけた！':''));
         });
@@ -1891,6 +1895,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(!story || !isPlaying() || cinematic || battle || current())return;
     const owner=story;
     EggPresentation.open(owner,{
+      sound:say,
       show:(id,title,body,buttons,goBack)=>sheet(id,title,'星脈の卵',[body],buttons,goBack),
       save:persist,back,image:starterImage,canCommit:()=>owner===story && !staleDisk(campaignKey)
     });
@@ -1898,8 +1903,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
   function maybeShowHatch() {
     if(!story || locked() || loading || battle || game.motion || !Eggs.notifications(story).length || staleDisk(campaignKey))return;
     const owner=story;
-    say('reward');
     EggPresentation.hatch(owner,{
+      sound:say,
       show:(id,title,body,buttons,goBack)=>sheet(id,title,'星脈の卵',[body],buttons,goBack),
       save:persist,image:starterImage,canCommit:()=>owner===story && !staleDisk(campaignKey)
     });
@@ -2040,6 +2045,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       {...phase,victory:'イリュゼの杖から月影が離れ、光と影がそれぞれの溝を下っていく。波止場へ向かっていた逆流は、ここで途切れた。'} :
       phase,owner.floorNumber);
     if(next.kind==='floor'){
+      say('floor');
       if(story.r47&&!route.starCave){
         const ids=tale.victory(story,defeated,owner.floorNumber);
         if(route.sourceId===20&&[18,32].includes(game.floorNumber))ids.push(game.floorNumber===18?'upstream':'drain');
@@ -2203,11 +2209,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
           return streakWrite(()=>BattleCore.step(story,owner,command),result=>result?.ok).then(
             result=>result||{ok:false,reason:'勝ち抜きの記録を確認してください。'});
         }
-        // Eldora credits a temporary purse. Announce it here, not a second time on return.
-        const ledger=mine?.eldora, before=ledger?.pending ?? story.gold;
-        const result=BattleCore.step(story,battle,command,ledger);
+        const result=BattleCore.step(story,battle,command,mine?.eldora);
         if(result.ok){
-          if((ledger?.pending ?? story.gold)>before)result.earnedGold=true;
           if(result.advanced)guide?.turn();
           grantDungeonBattlePrize(owner);
           if(owner.outcome==='win' && !owner.royal){
@@ -2355,7 +2358,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       return null;
     },
     onArtReady:()=>{redraw=true;schedule();},
-    onRoom:g=>{if(inFrame)stage=5;showHeld(g.held);},onStairs:dungeonStairs,
+    onRoom:g=>{if(inFrame)stage=5;showHeld(g.held);},onStairs:g=>{say('floor');dungeonStairs(g);},
     dungeonNpc:(g,room)=>{
       const actor=DungeonEvents.masterActor(room,mine,g.floorNumber,patrolTick(),g.player);
       return actor && {...actor,frame:patrolTick()%3};
@@ -3572,8 +3575,9 @@ function libraryMove(key,x=9,y=11,dir='up'){
       if(!used?.ok)return fail(used?.message || 'いまは使えません。');
     }
     hud();persist();
-    const recovery={heal:'hp',mp:'regen',mix:'hp',revive:'revive'}[kind];
-    if(recovery)HealingSound.play(BattleData.ITEMS[id].all?'group':recovery);else say('select');
+    const recovery={heal:'hp',mp:'mp',mix:used.mpOnly?'mp':'hp',revive:'revive'}[kind];
+    if(recovery)HealingSound.play(recovery==='hp'&&BattleData.ITEMS[id].all?'group':recovery);
+    else say('select');
     return used;
   }
   // A map style switch changes only the painted layers of this floor.
@@ -4117,7 +4121,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R47.sav');
+        exportFile(blob,'Seimyaku2_Save_R47-1.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

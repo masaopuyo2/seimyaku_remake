@@ -310,6 +310,7 @@ window.TownEconomy = (() => {
     if (!check.ok) return check;
     const item=ITEMS[id];
     if (item.kind==='seed' || item.kind==='levelMax') return useGrowth(story,id,uid,1,Math.random,area);
+    let mpOnly=item.kind==='mix';
     for (const key of check.targets) {
       const mon=story.roster.find(row=>row.uid===key);
       if (item.kind==='revive') {
@@ -317,11 +318,12 @@ window.TownEconomy = (() => {
         continue;
       }
       const max=Companions.battleStats(mon);
+      if (mon.hp<max.hp)mpOnly=false;
       if (item.kind!=='mp') mon.hp=Math.min(max.hp,mon.hp+Math.ceil(max.hp*item.value)+(item.kind==='heal'?item.bonus ?? 8:0));
       if (item.kind!=='heal') mon.mp=Math.min(max.mp,mon.mp+Math.ceil(max.mp*item.value)+(item.kind==='mp'?4:0));
     }
     story.bag[id]--;
-    return accept(item.name+'を使った。');
+    return accept(item.name+'を使った。',mpOnly?{mpOnly:true}:undefined);
   }
   function growthTargets(story,id,area='town') {
     return (story?.roster ?? []).filter(mon=>fieldUseStatus(story,id,mon.uid,area).ok);

@@ -164,7 +164,7 @@ window.EggPresentation = (() => {
     const amount=notices.length;
     if(!Eggs.acknowledge(story,amount))return false;
     save?.();
-    if(fresh)sound?.('reward');
+    if(fresh)sound?.('hatch');
     const footer=back?{id:'egg-hatch-done',label:'卵の記録へ',stay:true,run:back}:
       {id:'egg-hatch-done',label:'冒険を続ける',primary:true};
     show('egg-hatch',fresh?'卵が孵った！':'孵った仲間を迎えた',body,[footer],back);

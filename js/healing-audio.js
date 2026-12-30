@@ -13,6 +13,12 @@ window.HealingSound = (() => {
         [.135,86,.22,.03,.118]
       ], warmth:[0,50,.31,0,.150]
     },
+    mp: {
+      length:.57, peak:.40, notes:[
+        [0,76,.62,-.12,.084], [.062,79,.73,-.04,.102],
+        [.139,83,.85,.10,.136], [.222,88,.76,.06,.196]
+      ], warmth:[.013,64,.40,0,.185]
+    },
     group: {
       length:.44, peak:.49, notes:[
         [0,69,.65,-.48,.119], [.031,74,.83,-.30,.115], [.083,78,.78,.31,.129],
@@ -39,7 +45,7 @@ window.HealingSound = (() => {
     }
   };
 
-  const labels = Object.freeze({hp:'HP回復',group:'全体回復',revive:'蘇生',regen:'継続回復',cleanse:'状態異常回復'});
+  const labels = Object.freeze({hp:'HP回復',mp:'MP回復',group:'全体回復',revive:'蘇生',regen:'継続回復',cleanse:'状態異常回復'});
   const samples = new WeakMap();
   const noop = () => {};
   let currentStop;
@@ -181,19 +187,21 @@ window.HealingSound = (() => {
 
   function kind(desc={},outcomes=[],options={}){
     const move=desc.action||desc;
-    if(typeof desc.kind==='string' && desc.kind==='regen')return outcomes.some(o=>o.amount>0 && o.type==='heal')?'regen':null;
+    const gainedMP=outcomes.some(o=>o.type==='mp' && o.amount>0);
+    if(desc.kind==='regen')return gainedMP?'mp':outcomes.some(o=>o.amount>0 && o.type==='heal')?'regen':null;
     if(desc.type==='item'||outcomes.some(o=>o.type==='item')){
       const successful=outcomes.filter(o=>o.type==='item');
       if(successful.some(o=>o.kind==='revive'&&o.amount>0))return 'revive';
       if(successful.some(o=>o.kind==='cure'&&o.cleared?.length))return 'cleanse';
       const affected=successful.filter(o=>(o.kind==='heal'||o.kind==='mix')&&o.amount>0);
       if(affected.length)return move.all||desc.all||affected.length>1?'group':'hp';
-      return successful.some(o=>(o.kind==='mp'||o.kind==='mix')&&o.mpDelta>0)?'regen':null;
+      return successful.some(o=>(o.kind==='mp'||o.kind==='mix')&&o.mpDelta>0)?'mp':null;
     }
     const heals=outcomes.filter(o=>o.type==='heal'&&o.amount>0);
     if(move.kind==='revive'&&heals.some(o=>o.revived))return 'revive';
     if(move.cleanse && (desc.legacyCleanse||options.legacyCleanse||outcomes.some(o=>o.type==='state'&&o.cleared&&!o.blocked)))return 'cleanse';
     if(move.kind==='heal'&&heals.length)return move.all||desc.all||heals.length>1?'group':'hp';
+    if(gainedMP && (move.restoreMp || move.restoreMpOnCleanse || move.send || move.kind==='mp'))return 'mp';
     if(heals.some(o=>o.skill==='vigor'||o.skill==='star830'))return 'regen';
     return null;
   }

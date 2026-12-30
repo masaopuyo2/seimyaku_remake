@@ -8,7 +8,8 @@ window.R47Foley=(()=>{
     let pool=cache.get(c);
     if(!pool){pool=new Map();cache.set(c,pool);}
     if(pool.has(key))return pool.get(key);
-    const raw=atob(bank[key]),buffer=c.createBuffer(1,raw.length/2,24000),data=buffer.getChannelData(0);
+    const rate=key==='coinDrop'?48000:24000;
+    const raw=atob(bank[key]),buffer=c.createBuffer(1,raw.length/2,rate),data=buffer.getChannelData(0);
     for(let i=0;i<data.length;i++){
       const word=raw.charCodeAt(i*2)|(raw.charCodeAt(i*2+1)<<8);
       data[i]=(word<<16>>16)/32768;
@@ -27,7 +28,8 @@ window.R47Foley=(()=>{
     magic:[['cure',0,.133,1.22,.52],['wings',0,.098,1.21]],
     heal:[['cure',0,.122,1.06,.86]],
     defeat:[['shadow',0,.12,1.33,.86],...tones([1,.79,.66],.116,.072,.38,'pluck')],
-    gold:[['coins',0,.30,.84,.33],['glass',.012,.038,1.13,.11],['glass',.078,.059,1.5,.31]],
+    gold:[['coinDrop',0,.265]],
+    chest:[['chest',0,.238]],
     reward:[['harp',0,.13,1.07,1.35]],
     'level-up':[['harp',0,.14,1.32,1.09],['glass',.19,.074,1.42,.62]],
     whistle:[['whistle',0,.103]],
@@ -59,11 +61,14 @@ window.R47Foley=(()=>{
     fragment:[['ice',0,.25,1.25,.55],['glass',.16,.081,1.34,.59]],
     shard:tones([.93,1.24,1.5],.08,.074,.5),
     hp:[['cure',0,.21,1.19,.58]],
+    mp:[['mana',0,.15,1.18]],
     group:[['harp',0,.14,1.3,.67],['cure',.06,.15,1.17,.67]],
     revive:[['harp',0,.18,1.1,1.23],['cure',.15,.153,1.28,.97]],
     regen:[['water',0,.125,1.24,.26],['glass',.02,.05,1.18,.29]],
     cleanse:[['splash',0,.114,1.6,.38],['cure',.027,.17,1.35,.61]]
   };
+  // The fourth note lands when the hatchling appears.
+  scores.hatch=scores.four;
   const special={'road.attack':'bush','box.push':'crate','box.alone':'crate','frost.wing':'wing',
     'fall.rise':'splash','gates.shatter':'shatter','forge.flare':'furnace'};
   function score(key,signal,art){
@@ -101,7 +106,7 @@ window.R47Foley=(()=>{
     const parts=Array.isArray(key)?key:score(key,signal,art);
     if(!Array.isArray(parts))return null;
     const {context:c,output}=bus;
-    const nodes=[],start=c.currentTime+.006;
+    const nodes=[],start=c.currentTime+.006+(bus.delay||0);
     let stopped=false,remaining=0;
     function stop(){
       if(stopped)return;

@@ -5,8 +5,12 @@
   const referenceLevel = Object.freeze({bgm:.80, se:1.10});
   const levels = ['master','bgm','se'];
   const startCue = { notes: [392, 494, 659], interval: .075, decay: .23, gain: .047 };
+  const floorCue = { notes: [392, 494, 587, 784], interval: .075, decay: .23, gain: .044 };
   const cues = {
     enter: startCue, start: startCue,
+    hatch:  { notes: [293, 349, 392, 523], interval: .21, decay: .34, gain: .047 },
+    floor: floorCue, victory: floorCue,
+    chest:  { notes: [220, 330], ends:[115,150], interval: .085, decay: .10, gain: .061, wave:'triangle' },
     select: { notes: [494], interval: 0, decay: .12, gain: .050 },
     toggle: { notes: [659], interval: 0, decay: .19, gain: .04 },
     gold:   { notes: [1174.66, 1567.98], interval: .066, decay: .23, gain: .044 },
@@ -125,15 +129,17 @@
   }
   function reset(){ return set(defaults); }
 
-  function play(kind) {
+  function play(kind,delay=0) {
+    // Delay the contents of a chest on the audio clock, even if drawing stalls.
+    if(!Number.isFinite(delay)||delay<0)delay=0;
     const cue = cues[kind];
     const bus=cue&&channel();
     if (!bus) return;
-    const stop=window.R47Foley?.play(bus,kind);
+    const stop=window.R47Foley?.play({...bus,delay},kind);
     if (stop) return stop;
     const {context,output}=bus;
     try {
-      const start = context.currentTime + .008, voices=[];
+      const start = context.currentTime + .008 + delay, voices=[];
       cue.notes.forEach((frequency, index) => {
         const at = start + index * cue.interval;
         const voice = context.createOscillator();
