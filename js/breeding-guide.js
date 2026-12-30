@@ -117,7 +117,31 @@ window.BreedingGuide = (() => {
   const displayName=id=>id===null?unknown:SPECIES[id].name;
   const searchKey=value=>value.normalize('NFKC').toLocaleLowerCase('ja').trim()
     .replace(/[ぁ-ゖ]/g,kana=>String.fromCharCode(kana.charCodeAt(0)+0x60));
-  const pageSize=4;
+  // Size the page from the space left under the current filters. Keep the
+  // first visible recipe on screen across a resize or a trip to its detail.
+  function fitPages(panel,resize){
+    let previous=0;
+    const fit=()=>{
+      if(!panel.isConnected){observer.disconnect();return}
+      const modal=panel.closest('dialog');
+      const room=Math.max(0,parseFloat(getComputedStyle(modal).maxHeight)-modal.offsetHeight);
+      const height=panel.clientHeight+room;
+      if(!panel.clientHeight)return;
+      const small=innerHeight<=630;
+      const reserve=(small?30:36)+5;
+      const row=panel.classList.contains('br-guide-picker-list')?(small?46:54):
+        (small?57:panel.clientWidth<330?66:62);
+      const size=Math.max(1,Math.floor((height-reserve+5)/(row+5)));
+      if(previous!==size){
+        panel.style.setProperty('--guide-size',size);
+        previous=size;
+        resize(size);
+      }
+    };
+    const observer=new ResizeObserver(fit);
+    observer.observe(panel);
+    fit();
+  }
 
   function catalogueImage(id) { return MonsterArt.image(id); }
 
@@ -127,8 +151,8 @@ window.BreedingGuide = (() => {
     let selectedTab='all';
     let focusedRecipe=null;
     let selectedMaterial=null;
-    let recipePage=0, recipeScroll=0, clueQuery='';
-    const pickerState={query:'',rank:'',page:0};
+    let recipePage=0, recipeScroll=0, clueQuery='', pageSize=4;
+    const pickerState={query:'',rank:'',page:0,size:4};
 
     function portrait(id, visible=true) {
       const frame=element('span','br-guide-portrait');
@@ -236,9 +260,10 @@ window.BreedingGuide = (() => {
 
     function renderRank(panel,recipes,body) {
       const groups=entries(recipes);
-      panel.replaceChildren();
+      panel.replaceChildren();panel.scrollTop=0;
       const pages=Math.max(1,Math.ceil(groups.length/pageSize));
       recipePage=Math.min(pages-1,recipePage);
+      body.classList.toggle('br-compact',groups.length<pageSize);
       if(pages>1)panel.append(pager(recipePage,pages,direction=>{
         recipePage+=direction;
         focusedRecipe=null;
@@ -258,7 +283,7 @@ window.BreedingGuide = (() => {
           const item=element('li');
           const card=element('button','br-guide-card');
           card.type='button';
-          card.dataset.guideRecipe=index;
+          card.dataset.guideRecipe=start+index;
           if(entry.rank!==null)card.dataset.guideChild=entry.child;
           const text=element('span','br-guide-card-copy');
           text.append(element('strong','',cardName(entry)));
@@ -272,7 +297,7 @@ window.BreedingGuide = (() => {
           chevron.setAttribute('aria-hidden','true');
           card.append(portrait(cardPortrait(entry)),text,chevron);
           card.onclick=()=>{
-            focusedRecipe=index;
+            focusedRecipe=start+index;
             recipeScroll=body.parentElement?.scrollTop ?? 0;
             renderDetail(entry);
           };
@@ -323,10 +348,12 @@ window.BreedingGuide = (() => {
         const terms=searchKey(pickerState.query).split(/\s+/u).filter(Boolean);
         const hits=held.filter(([id])=> (pickerState.rank==='' || SPECIES[id].rank===Number(pickerState.rank)) &&
           terms.every(term=>searchKey(displayName(id)).includes(term)));
+        const pageSize=pickerState.size;
         const pages=Math.max(1,Math.ceil(hits.length/pageSize));
         const page=Math.min(pickerState.page,pages-1);
         pickerState.page=page;
-        list.replaceChildren();
+        body.classList.toggle('br-compact',hits.length<pageSize);
+        list.replaceChildren();list.scrollTop=0;
         if(!hits.length){
           list.append(element('p','br-guide-empty','条件に合う所持素材がありません'));
           return;
@@ -364,7 +391,11 @@ window.BreedingGuide = (() => {
       }
       search.addEventListener('input',event=>{if(!event.isComposing)applyQuery();});
       search.addEventListener('compositionend',applyQuery);
-      update();
+      fitPages(list,size=>{
+        pickerState.page=Math.floor(pickerState.page*pickerState.size/size);
+        pickerState.size=size;
+        update();
+      });
     }
 
     function resetRecipeView(){
@@ -404,11 +435,16 @@ window.BreedingGuide = (() => {
       const ranks=new Set(recipes.map(recipe=>recipe.rank));
       const groups=[{name:'すべて',rank:'all'},...RANKS.flatMap((name,rank)=>ranks.has(rank)?[{name,rank}]:[])];
       if(ranks.has(null)||selectedTab==='clues')groups.push({name:'手がかり',rank:null});
-      if(groups.length>1)renderTabs(body,recipes,groups);
-      else body.append(element('p','br-guide-empty',selectedMaterial===null?
+      let fit;
+      if(groups.length>1)fit=renderTabs(body,recipes,groups);
+      else {
+        body.classList.add('br-compact');
+        body.append(element('p','br-guide-empty',selectedMaterial===null?
         '仲間にした種が増えると、配合の手がかりが見つかります。':'この魔物を素材とする記録はありません。'));
+      }
       const footer=back?{id:'guide-back',label:'戻る',stay:true,run:back}:{label:'閉じる'};
       show('breed-guide',title,body,[footer],back);
+      fit?.();
       if(restorePosition)body.parentElement?.scrollTo(0,recipeScroll);
       if(restorePosition && focusedRecipe!==null){
         body.querySelector('[data-guide-recipe="'+focusedRecipe+'"]')?.focus({preventScroll:true});
@@ -423,6 +459,7 @@ window.BreedingGuide = (() => {
       panel.id='br-guide-results';
       panel.setAttribute('role','tabpanel');
       panel.tabIndex=0;
+      let active=0;
       const tabs=groups.map(({name,rank},index)=>{
         const tab=element('button','br-guide-tab',name);
         tab.type='button';
@@ -457,6 +494,7 @@ window.BreedingGuide = (() => {
       search.addEventListener('compositionend',update);
       clear.onclick=()=>{search.value='';update();search.focus({preventScroll:true});};
       function selectTab(index,changed=false){
+        active=index;
         const {rank}=groups[index];
         selectedTab=rank===null ? 'clues' : rank;
         if(changed){
@@ -485,10 +523,21 @@ window.BreedingGuide = (() => {
         selectTab(next,true);
         tabs[next].focus({preventScroll:true});
       };
+      // Give the long labels two cells. Avoid a third line for a full catalogue.
+      const cells=tabs.length+1+Number(groups.some(g=>g.rank===null));
+      bar.style.setProperty('--guide-cols',cells<=7?cells:Math.ceil(cells/2));
       bar.append(...tabs);
       body.append(bar,tools,panel);
       const selected=groups.findIndex(({rank})=>selectedTab===(rank===null?'clues':rank));
       selectTab(Math.max(0,selected));
+      return ()=>fitPages(panel,size=>{
+        if(size===pageSize)return;
+        const first=focusedRecipe??recipePage*pageSize;
+        pageSize=size;
+        recipePage=Math.floor(first/size);
+        selectTab(active);
+        if(focusedRecipe!==null)panel.querySelector('[data-guide-recipe="'+focusedRecipe+'"]')?.focus({preventScroll:true});
+      });
     }
 
     renderList();

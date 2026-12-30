@@ -45,3 +45,24 @@
 .bf-drawer .bk-note,.bf-drawer .bk-desc{margin:0;color:#c8dcd5;line-height:1.55;font-size:13px;white-space:normal;letter-spacing:0}
 .bf-drawer .bk-desc{padding:6px 10px 9px;background:#11262c}
 .bf-drawer .bk-warning{margin:0;color:#ffdf79;background:#342f22;border-left:3px solid #e5b959;padding:6px 9px;line-height:1.5}
+
+/* A paid set is one action. Keep all five offers and the exit in reach. */
+#modal[data-panel="voyage"]:has(.bv-travel) #voyageLeave{
+  background:#243e3e;border:1px solid #5f7771;border-radius:3px;color:#f0e9d3;
+}
+.bv-travel .bv-label small{font-size:12px;line-height:1.25}
+.bv-travel .bv-glyph:not(img){font-size:22px}
+.bv-travel .bv-item b{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-height:710px),(max-width:355px){
+  #modal[data-panel="voyage"][open]:has(.bv-travel){max-height:calc(100dvh - 10px);padding:8px 10px}
+  #modal[data-panel="voyage"]:has(.bv-travel) .eyebrow{display:none}
+  #modal[data-panel="voyage"]:has(.bv-travel) #dialogTitle{margin:0 40px 4px 0;font-size:19px}
+  #modal[data-panel="voyage"]:has(.bv-travel) .modal-head{position:absolute;right:10px;top:5px}
+  #modal[data-panel="voyage"]:has(.bv-travel) #modalBtns{margin-top:6px}
+  .bv-travel{gap:4px}
+  .bv-travel .bv-item{min-height:52px;font-size:13px;padding:5px;grid-template-columns:28px minmax(0,1fr) auto}
+  .bv-travel .bv-glyph{height:27px;width:27px}
+  .bv-travel .bv-label small{font-size:11px}
+}
+.bv-travel .ep-egg{width:30px;height:36px;justify-self:center}
+.bv-quote .ep-egg{display:inline-block;width:25px;height:30px;vertical-align:middle;margin-right:6px}

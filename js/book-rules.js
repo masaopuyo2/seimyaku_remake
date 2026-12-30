@@ -18,21 +18,76 @@ function prefer(pool,found,r){
  return one(unseen.length&&draw(r)<.75?unseen:pool,r);
 }
 function gradeCheck(g){if(!Number.isInteger(g)||g<0||g>9)throw RangeError('bad grade')}
-function offers(g,found,r,gearCap=g){
- gradeCheck(g);
- const first=prefer(normal,found,r),u=draw(r);
- let pool=normal;
- if(g>=5&&u<.15)pool=deep;
- else if(u<(g>=5?.40:.20))pool=roads;
- else if(u<(g>=5?.80:g>=2?.58:.35))pool=upper;
- const next=prefer(pool.filter(k=>k!==first),found,r);
- const tiers=[0,2,5,7].filter(t=>t<=Math.min(g,gearCap));
- const candidates=Object.keys(data.WEAPONS).filter(k=>{
-  const w=data.WEAPONS[k];return !w.rewardOnly&&!w.trainingOnly&&Number.isSafeInteger(w.cost)&&w.cost>0&&tiers.includes(w.tier);
+// The ordinary merchant has a separate draw from battle drops. Keep the
+// order of each pool stable: it is part of stockRev 2's replay format.
+const shelves=[normal,upper,roads,deep];
+const merchantBooks=Object.freeze(shelves.flat());
+const supplies=[
+ [['salve',5,200],['tonic',2,320],['return',1,240]],
+ [['greatSalve',5,840],['elixir',2,960],['panacea',3,1000]],
+ [['groupElixir',3,1800],['elixir',5,2400],['revivalStone',1,1600]],
+ [['mightElixir',1,4000],['shieldElixir',1,4000],['revivalStone',3,4800]],
+ [['mightElixir',2,8000],['shieldElixir',2,8000],['grandRevivalStone',1,8000]]
+];
+const meat=[['meat',3,240],['steak',5,1200],['prime',5,4000],['royalMeat',2,9000],['royalMeat',3,13500]];
+const band=c=>c.surface?4:Math.floor((c.wins-1)/2);
+function equipment(wins){
+ const tier=wins>=8?7:wins>=6?5:wins>=3?2:0;
+ return Object.keys(data.WEAPONS).filter(id=>{
+  const w=data.WEAPONS[id];
+  return w.tier===tier && Number.isSafeInteger(w.cost) && w.cost>0 &&
+    !w.perk && !w.rewardOnly && !w.trainingOnly && !w.grand && !w.medal;
  });
- const top=tiers.at(-1), best=candidates.filter(k=>data.WEAPONS[k].tier===top);
- const weapon=one(best.length&&draw(r)<.70?best:candidates,r);
- return [first,next].map(k=>({kind:'book',id:k,gold:cost(k),sold:false})).concat({kind:'weapon',id:weapon,gold:data.WEAPONS[weapon].cost*2,sold:false});
+}
+function bookWeights({wins,surface}){
+ return surface?[10,25,25,40]:wins>=7?[15,35,25,25]:wins===6?[20,40,25,15]:
+   wins===5?[30,40,30,0]:wins>=3?[45,30,25,0]:[65,15,20,0];
+}
+function bookOffer(c,r){
+ const unseen=shelves.map(pool=>pool.filter(id=>!c.found.includes(id)));
+ const restrict=c.surface&&unseen.some(pool=>pool.length);
+ const weights=bookWeights(c).map((w,i)=>restrict&&!unseen[i].length?0:w);
+ const total=weights.reduce((a,b)=>a+b,0);
+ const ticket=draw(r);
+ let end=0;
+ const i=weights.findIndex(w=>ticket<(end+=w)/total);
+ const id=one(unseen[i].length?unseen[i]:shelves[i],r);
+ return {kind:'book',id,gold:cost(id)};
+}
+const supply=([id,num,gold])=>({kind:'supply',id,num,gold});
+function bargains(c){
+ const egg=(id,gold)=>({kind:'egg',id,gold});
+ const piece=(min,max,gold)=>({kind:'piece',min,max,gold});
+ const rows=[supply(['seed',1,1000]),supply(['prime',3,1500]),supply(['recipeClueLow',1,3000]),egg('monster',2000)];
+ if(c.wins>=3)rows.push(piece(10,20,2000),egg('giant',5000),supply(['seed',3,3000]));
+ if(c.wins>=5)rows.push(piece(10,30,2000),supply(['mirror',1,15000]));
+ if(c.wins>=7)rows.push(supply(['fragmentTuning3',1,5000]),egg('calamity',10000),piece(25,40,7000));
+ if(c.surface)rows.push(supply(['fragmentTuning4',1,15000]),egg('mystic',30000),piece(35,50,15000));
+ if(c.cave){
+  rows.push(egg('chaos',50000));
+  if(c.lantern)rows.push(supply(['lantern',1,99999]));
+ }
+ return rows.filter(row=>row.kind!=='piece'||c.pieces);
+}
+function bargain(c,r){
+ const row=one(bargains(c),r);
+ if(row.kind==='piece'){
+  const id=one(Fragments.NORMAL,r).id;
+  const pt=row.min+Math.floor(draw(r)*(row.max-row.min+1));
+  return {kind:'piece',id,pt,gold:row.gold};
+ }
+ if(row.kind==='egg')row.result=Eggs.roll(row.id,r);
+ if(row.id==='seed')row.id='statSeed'+Math.floor(draw(r)*6);
+ return row;
+}
+function offers(c,r){
+ const i=band(c);
+ const pool=supplies[i].filter(([id])=>!c.iron||data.ITEMS[id].kind!=='revive');
+ const goods=supply(one(pool,r));
+ const weapons=equipment(c.wins),missing=weapons.filter(id=>!c.owned.includes(id));
+ const id=one(missing.length?missing:weapons,r);
+ const gear={kind:'weapon',id,gold:Math.ceil(data.WEAPONS[id].cost*4/5)};
+ return [goods,supply(meat[i]),gear,bookOffer(c,r),bargain(c,r)].map(row=>({...row,sold:false}));
 }
 function drop({source,grade:g,stage,masterRoll},found,r){
  gradeCheck(g);
@@ -78,5 +133,5 @@ function dual(r,resistance,immune=false,veil=false){
  if(immune||veil)return [];
  return ['paralysis','poison'].filter(key=>draw(r)<.30*resistance(key));
 }
-return {all,offers,drop,rewards,huntRules,dual};
+return {all,offers,merchantBooks,equipment,bookOffer,bargains,bargain,drop,rewards,huntRules,dual};
 });

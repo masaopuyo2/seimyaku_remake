@@ -233,7 +233,7 @@
    separate page for each alternate pair of materials. */
 #modal .ep-view.br-guide-page{gap:6px;line-height:1.32}
 #modal .br-guide-page .br-guide-tabs{
-  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));position:static;gap:3px;background:none;padding:0;
+  display:grid;grid-template-columns:repeat(var(--guide-cols,7),minmax(0,1fr));position:static;gap:3px;background:none;padding:0;
 }
 #modal .br-guide-page [data-guide-all]{grid-column:span 2}
 #modal .ep-view.br-guide-page :is(.br-guide-tab,.br-guide-page-turn,.br-guide-search,.br-select){
@@ -246,7 +246,7 @@
   display:grid;grid-template-columns:minmax(0,1fr);gap:5px;
 }
 #modal .br-guide-page .br-guide-card{
-  padding:4px 6px;min-height:clamp(48px,9.6dvh,81px);text-align:left;
+  padding:4px 6px;min-height:44px;height:100%;line-height:1.2;text-align:left;
 }
 #modal .br-guide-card .br-guide-portrait{height:42px;width:42px}
 #modal .br-guide-page .br-guide-card-copy strong{font-size:13px}
@@ -257,3 +257,36 @@
   #modal .br-guide-page .br-guide-card-copy strong{font-size:12px}
   #modal .ep-view.br-guide-page :is(.br-guide-tab,.br-guide-page-turn,.br-guide-search,.br-select){min-height:30px}
 }
+
+/* Share the two rank rows with the clue tab. The pager stays outside the
+   cards; let the last partial page keep the same row pitch as its siblings. */
+#modal .br-guide-page .br-guide-material-filter>button:only-child{grid-column:1/-1}
+#modal .br-guide-page .br-guide-tabs [data-guide-clues]{grid-column:span 2}
+#modal .br-guide-page>:is(.br-guide-material-filter,.br-guide-tabs,.br-clue-tools,.br-guide-picker-tools){flex:none}
+#modal .br-guide-page :is(.br-guide-results,.br-guide-picker-list){
+  display:flex;flex-direction:column;gap:5px;flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;
+}
+#modal .br-guide-page .br-guide-pager{flex:none}
+#modal .br-guide-page :is(.br-guide-list,.br-guide-picker-grid){
+  flex:1 0 auto;grid-template-rows:repeat(var(--guide-size),minmax(min-content,1fr));align-items:stretch;
+}
+#modal .br-guide-page .br-guide-card .br-guide-card-copy{gap:2px}
+#modal .br-guide-page .br-guide-card-copy strong{line-height:1.22}
+#modal .br-guide-page .br-guide-card-meta{line-height:1.25}
+#modal .br-guide-page .br-guide-card-meta .br-guide-state{line-height:1.15}
+@media(max-height:630px){
+  #modal .br-guide-page .br-guide-card-meta :is(.br-guide-state,.br-guide-label){font-size:10px}
+}
+@media(max-height:440px){
+  #modal .ep-view.br-guide-page{overflow:auto}
+  #modal .br-guide-page :is(.br-guide-results,.br-guide-picker-list){min-height:105px}
+}
+
+/* Short searches and single-recipe details only need their content height. */
+#modal[open]:is([data-panel=breed-guide-detail],:has(#dialogBody>.br-compact)){height:fit-content}
+#modal[open]:is([data-panel=breed-guide-detail],:has(#dialogBody>.br-compact)) #dialogBody{
+  height:auto;overflow-y:auto;
+}
+#modal .br-guide-page:is(.br-compact,:has(.br-guide-completed)){height:auto}
+#modal .br-compact :is(.br-guide-results,.br-guide-picker-list){flex:auto}
+#modal .br-compact :is(.br-guide-list,.br-guide-picker-grid){grid-template-rows:none;grid-auto-rows:minmax(58px,auto)}

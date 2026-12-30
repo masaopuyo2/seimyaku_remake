@@ -915,6 +915,8 @@ window.CampaignStory = (() => {
       ...(dungeonClears?.length ? {dungeonClears:[...dungeonClears]} : {}),
       ...(cap>50 ? {cap} : {}),
       dialogue: dlg && !isFrontScene(dlg.scene) && !isCampaignScene(dlg.scene) ? { scene: dlg.scene, page: dlg.page } : null };
+    if(raw.merchantLantern!==undefined&&typeof raw.merchantLantern!=='boolean')return null;
+    if(raw.merchantLantern)restored.merchantLantern=true;
     restored.skillBooks=SkillBooks.restore(raw.skillBooks,owned.roster);
     if(!restored.skillBooks)return null;
     restored.library=RoyalLibrary.state(raw.library);

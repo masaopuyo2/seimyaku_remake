@@ -50,9 +50,50 @@ window.BookVoyage=(()=>{
   }
   const grade=route=>route?.definition?.deep && !route.fragment?8:Fragments.rewardRank(route);
   const cap=(story,route)=>Math.max(0,Math.min(grade(route),story.arenaWins-1));
+  // A sale belongs to one expedition floor. Only sold flags can change.
+  // Capture the draw inputs before the player sees the goods: later finds,
+  // purchases and the other merchants on this trip must not redraw them.
+  const surface=s=>DungeonRoutes.get('star-vein-finale').cleared(s);
+  const cave=(s,route)=>!!route?.starCave && s.reverseCleared===true;
+  const canBuyLantern=s=>!s.bag.lantern&&!s.merchantLantern;
+  function snapshot(s,route){
+    const wins=s.arenaWins,rules=SkillBooks.rules,found=SkillBooks.found(s);
+    const inCave=cave(s,route);
+    return {wins,surface:surface(s),iron:s.difficultyId==='iron',pieces:Fragments.unlocked(s),
+      cave:inCave,lantern:inCave&&canBuyLantern(s),
+      found:rules.merchantBooks.filter(id=>found.has(id)),
+      owned:rules.equipment(wins).filter(id=>s.weapons[id]>0||s.roster.some(m=>m.weapon===id))};
+  }
+  const subset=(list,pool)=>Array.isArray(list)&&list.length<=pool.length&&
+    new Set(list).size===list.length&&list.every(id=>pool.includes(id));
+  function validOffers(s,route,run,n,stock){
+    const c=stock.draw,rules=SkillBooks.rules;
+    if(!run||!Number.isInteger(n)||stock.stockRev!==2||stock.rows.length!==5||
+       !c||!Number.isInteger(c.wins)||c.wins<1||c.wins>8||c.wins>s.arenaWins||
+       !['iron','surface','pieces','cave','lantern'].every(k=>typeof c[k]==='boolean')||
+       c.iron!==(s.difficultyId==='iron')||(c.surface&&!surface(s))||
+       (c.pieces&&(c.wins<3||!Fragments.unlocked(s)))||c.cave!==cave(s,route)||
+       (c.lantern&&!c.cave)||!subset(c.owned,rules.equipment(c.wins))||
+       !subset(c.found,rules.merchantBooks))return false;
+    const found=SkillBooks.found(s);
+    if(c.found.some(id=>!found.has(id)))return false;
+    const expected=rules.offers(c,stream(run,n,'offers'));
+    return expected.every((item,i)=>{
+      const row=stock.rows[i];
+      if(typeof row?.sold!=='boolean'||Object.keys(row).length!==Object.keys(item).length)return false;
+      if(row.sold&&((item.kind==='book'&&!found.has(item.id))||
+         (item.id==='lantern'&&!s.merchantLantern)))return false;
+      return Object.keys(item).every(k=>k==='sold'||(k==='result'?
+        row.result&&Object.keys(row.result).length===Object.keys(item.result).length&&
+          Object.keys(item.result).every(field=>row.result[field]===item.result[field]):
+        row[k]===item[k]));
+    });
+  }
   function validStock(stock,story,route,run,n){
     if(stock?.v===2)return GrandMarket.valid(story,run,n,stock);
-    if(!stock || stock.v!==1 || Object.hasOwn(stock,'eggRev') || !Array.isArray(stock.rows) || stock.rows.length!==3 ||
+    if(!stock || stock.v!==1 || Object.hasOwn(stock,'eggRev') || !Array.isArray(stock.rows))return false;
+    if(Object.hasOwn(stock,'stockRev'))return validOffers(story,route,run,n,stock);
+    if(stock.rows.length!==3 ||
        stock.grade!==grade(route) || stock.cap!==cap(story,route) || !(story.arenaWins>=1))return false;
     const seen=new Set();
     for(const [slot,row] of stock.rows.entries()){
@@ -76,10 +117,11 @@ window.BookVoyage=(()=>{
     if(DungeonEvents.marketKind(run,route,floor)===2){
       state.stall=GrandMarket.make(story,run,floor,GrandMarket.found(story));return true
     }
-    const g=grade(route),gear=cap(story,route);
-    const rows=SkillBooks.rules.offers(g,SkillBooks.found(story),stream(run,floor,'offers'),gear);
-    const sale={v:1,grade:g,cap:gear,rows};
-    if(!validStock(sale,story,route))return false;
+    if(DungeonEvents.marketKind(run,route,floor)!==1)return false;
+    const draw=snapshot(story,route);
+    const rows=SkillBooks.rules.offers(draw,stream(run,floor,'offers'));
+    const sale={v:1,stockRev:2,draw,rows};
+    if(!validStock(sale,story,route,run,floor))return false;
     state.stall=sale;
     return true;
   }
@@ -87,6 +129,8 @@ window.BookVoyage=(()=>{
   const limit=row=>row.kind==='book'?SkillBooks.limit:TownEconomy.MAX_ITEMS;
   function reason(s,row){
     if(row.sold)return '売約済み';
+    if(row.id==='lantern'&&!canBuyLantern(s))return s.merchantLantern?'購入済みです。':'すでに所持しています。';
+    if(row.kind==='piece'&&!Fragments.unlocked(s))return '断片を受け取れません。';
     const why=GrandMarket.reason(s,row);if(why)return why;
     const held=GrandMarket.held(s,row)==null?count(s,row):0;
     if(!Number.isSafeInteger(s.gold) || !Number.isSafeInteger(held) || held<0)return '所持品を確認してください。';
@@ -94,17 +138,24 @@ window.BookVoyage=(()=>{
     if(s.gold<row.gold)return '所持金が足りません。';
     return '';
   }
+  function quotation(s,sale,slot){
+    const row=sale.rows[slot];
+    return {id:row.id,price:row.gold,wallet:s.gold,held:count(s,row),slot,
+      item:JSON.stringify(row)};
+  }
   function buy(s,run,route,floor,slot,quote){
     const offer=DungeonEvents.get(run,floor)?.stall;
     if(run?.bookVoyage!==1 || !validStock(offer,s,route,run,floor) || !Number.isInteger(slot)||!offer.rows[slot]||offer.v!==DungeonEvents.marketKind(run,route,floor))return false;
     const row=offer.rows[slot];
     if(reason(s,row) || !quote || quote.id!==row.id || quote.price!==row.gold ||
        quote.held!==count(s,row) || quote.wallet!==s.gold)return false;
+    if(offer.stockRev===2&&(quote.slot!==slot||quote.item!==JSON.stringify(row)))return false;
     if(row.kind==='book'){
       const got=SkillBooks.grant(s,row.id);
       if(!got||got.pending)return false;
     }else if(row.kind==='weapon')s.weapons[row.id]=quote.held+1;
     else if(!GrandMarket.grant(s,row))return false;
+    if(row.id==='lantern')s.merchantLantern=true;
     s.gold-=row.gold;
     row.sold=true;
     return true;
@@ -171,12 +222,19 @@ window.BookVoyage=(()=>{
         show([stamp('品物を確認できませんでした。もう一度話しかけてください。','bv-fail')],[exit]);return;
       }
       const goods=el('section',null,'bv-goods');
+      if(sale.stockRev===2)goods.classList.add('bv-travel');
       sale.rows.forEach((row,slot)=>{
         const b=button('',()=>{if(!busy&&open()&&b.isConnected)details(slot);},'bv-item');
         const name=el('span',null,'bv-label');
-        name.append(el('small',GrandMarket.kind(row)),el('strong',label(row)));
-        b.append(figure(row),name,el('b',row.sold?'売約済み':money(row.gold)));
+        const modern=sale.stockRev===2;
+        let caption=modern?['補給','肉','武器','スキルの書','掘り出し物'][slot]:GrandMarket.kind(row);
+        if(modern&&row.kind==='book')caption+='　'+(SkillBooks.found(story).has(row.id)?'発見済み':'初入手候補');
+        if(modern&&row.kind!=='supply'&&row.kind!=='book')caption+='　×1';
+        name.append(el('small',caption),el('strong',label(row)+(modern&&row.kind==='book'?' ×1':'')));
+        const art=modern&&row.kind==='egg'?EggPresentation.icon(row.id):figure(row);
+        b.append(art,name,el('b',row.sold?'売約済み':money(row.gold)));
         if(row.sold)b.classList.add('bv-sold');
+        if(modern&&row.kind==='supply')art.textContent=BattleData.ITEMS[row.id].icon;
         goods.append(b);
       });
       show([wallet(),stamp(message||(grand?'「金は持っておるか？　次もここで会えるとは限らんぞ」':'「道中で集めた品だよ。一つずつしかないからね」')),goods],[exit]);
@@ -184,13 +242,17 @@ window.BookVoyage=(()=>{
     }
     function details(slot,error=''){
       if(!open() || busy)return;
+      if(!validStock(state()?.stall,story,route,run,floor))return list();
       const row=state().stall.rows[slot],held=count(story,row),qty=({book:'冊',weapon:'本',egg:'個',piece:'枚',supply:'個'})[row.kind];
-      const quote={id:row.id,price:row.gold,wallet:story.gold,held};
+      const quote=quotation(story,state().stall,slot);
       const panel=el('section',null,'bv-quote');
       const left=story.gold-row.gold;
       panel.append(el('strong',label(row)),el('span','所持 '+held+qty),
         el('span',row.sold?'売約済み':'価格 '+money(row.gold)),
         el('span',row.sold?'':left>=0?'購入後 '+money(left):'不足 '+money(-left)));
+      if(state().stall.stockRev===2&&row.kind==='egg'){
+        panel.firstChild.prepend(EggPresentation.icon(row.id));
+      }
       const body=[wallet(),panel];
       const warning=reason(story,row);
       if(warning || error)body.push(stamp(error||warning,'bv-fail'));
@@ -204,7 +266,12 @@ window.BookVoyage=(()=>{
         const ok=await commit((draft,trip)=>current()&&buy(draft,trip,route,floor,slot,quote));
         busy=false;
         if(!open())return;
-        if(!ok){details(slot,'購入を保存できませんでした。取引はしていません。');return;}
+        if(!ok){
+          const currentRow=state()?.stall?.rows?.[slot];
+          if(!currentRow)return list();
+          details(slot,reason(story,currentRow)||'取引できませんでした。品物と所持金をご確認ください。');
+          return;
+        }
         say('reward');
         const note=[wallet(),stamp('「'+label(row)+'」を購入した。')];
         if(row.kind==='book'){
@@ -230,7 +297,7 @@ window.BookVoyage=(()=>{
     }
     list();
   }
-  return Object.freeze({validReceipt,summary,receipt,drop,validStock,stock,buy,visit});
+  return Object.freeze({validReceipt,summary,receipt,drop,validStock,stock,quotation,buy,visit});
 })();
 
 window.GrandMarket=(()=>{
@@ -289,18 +356,18 @@ window.GrandMarket=(()=>{
  function held(s,row){
    if(row.kind==='supply')return supplyKeys(row).map(k=>s.bag[k]||0).join('／');
    if(row.kind==='egg')return (s.eggs?.walking?.length||0)+(s.eggs?.waiting?.length||0);
-   if(row.kind==='piece')return s.fragments.pieces.filter(x=>x.type===row.id).length;
+   if(row.kind==='piece')return Fragments.stock(s).filter(x=>x.type===row.id).length;
  }
  function reason(s,row){
    if(row.kind==='supply'&&supplyKeys(row).some(k=>(s.bag[k]||0)>TownEconomy.MAX_ITEMS-row.num))return 'まとめて受け取れる空きがありません。';
    if(row.kind==='egg'&&s.roster.length+held(s,row)>=TownEconomy.capacity(s))return '孵化する仲間の空きがありません。';
-   if(row.kind==='piece'&&(!Fragments.available(s,row.id)||!Number.isSafeInteger(s.fragments.nextPieceId+1)))return '断片を受け取れません。';
+   if(row.kind==='piece'&&(!Fragments.available(s,row.id)||!Number.isSafeInteger((s.fragments?.nextPieceId??1)+1)))return '断片を受け取れません。';
    return ''
  }
  function grant(s,row){
    if(row.kind==='supply'){for(const k of supplyKeys(row))s.bag[k]=(s.bag[k]||0)+row.num;return true}
    if(row.kind==='egg')return !!Eggs.add(s,row.result);
-   if(row.kind==='piece')return !!Fragments.gain(s,row.id,Math.min(8,FragmentPoints.rank(row.pt*1000)),1,{band:[row.pt,row.pt],origin:['merchant',s.fragments.nextPieceId,row.id]});
+   if(row.kind==='piece')return !!Fragments.gain(s,row.id,Math.min(8,FragmentPoints.rank(row.pt*1000)),1,{band:[row.pt,row.pt],origin:['merchant',s.fragments?.nextPieceId??1,row.id]});
    return false
  }
  const kind=row=>({book:'スキルの書',weapon:'武器',supply:'道具',egg:'卵',piece:'断片'})[row.kind];
