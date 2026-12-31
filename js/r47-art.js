@@ -262,6 +262,9 @@ window.WhistleArt=(()=>{
     for(let i=start;i<rows.length&&batch.size<3;i++){
       const spec=select(rows[i].art,{...d,role:rows[i].speaker,line:(d.line??start)+i-start});
       if(spec)batch.add(spec[0]);
+      // Old books can remember a scout outside the three illustrated pairs.
+      // It need not be in the party. Decode it before the still's final paint.
+      if(rows[i].art==='mine.pair'&&spec?.[0]==='cavern')getImage(d.friend,d.mode||'remaster');
       if(rows[i].art==='road.rescue')getImage(5,'remaster');
     }
     for(const key of batch)getImage(key);
@@ -367,7 +370,7 @@ window.WhistleArt=(()=>{
     const sx=img.naturalWidth===TILE?0:index%2*TILE,sy=img.naturalHeight===TALL?0:floor(index/2)*TALL;
     // Alternate shot sizes are fixed cuts, with no scaling during playback.
     const crop={
-      'road.teeth':[112,0,176,99],'road.embers':[48,0,240,135],'road.city':[43,27,224,126],
+      'road.teeth':[98,35,176,99],'road.embers':[48,0,240,135],'road.city':[43,27,224,126],
       'box.peek':[78,56,224,126],'box.meal':[0,48,224,126],'box.moss':[14,26,240,135],
       'court.raised':[59,12,208,117],'mine.look':[13,0,224,126],
       'mine.kneel':[12,0,256,144],'mine.crack':[49,63,208,117],
@@ -580,8 +583,9 @@ window.WhistleArt=(()=>{
       rect(98+off,137,w,3,'#b7d7bd');
     }
   }
-  function effects(key,d){
-    if(/^desk\.(mark|altar|line)/.test(key))return atlas(key,d);
+  function effects(key,d,spec){
+    // The same cue can cut from a close-up of the chart to Toa's portrait.
+    if(/^desk\.(mark|altar|line)/.test(key)&&spec?.[0]==='library'&&spec[1]===1)return atlas(key,d);
     if(/^fault\.(three|one|right|left|blink|hold)/.test(key))return fault(key);
     if(key.startsWith('pond.')&&key!=='pond.sky')return water(key);
     switch(key){
@@ -612,7 +616,7 @@ window.WhistleArt=(()=>{
       case 'road.embers':sparkle(9,'#ee8a55',17);break;
       case 'road.after':sparkle(3,'#ee8a55',8);break;
       case 'box.peek':blend(.43,()=>rect(0,0,W,H,night));break;
-      case 'mine.pair':if(![0,5,9,14].includes(d.friend)||[0,5,9,14][d.starter]!==d.friend)
+      case 'mine.pair':if(spec[0]==='cavern')
         animal({species:d.friend,mode:d.mode},153,154,100);break;
       case 'work.touch':shine(91,90,4,'#c9ef99');break;
       case 'work.ring':shine(235,90,4,blue);break;
@@ -624,7 +628,8 @@ window.WhistleArt=(()=>{
           if(!quiet&&t<.16+i*.21){oval(x,y,5-i,5-i,'#d4884e');rect(x-1,y-3,3,6,white);}
         }break;
       case 'port.moon':{
-        const x=164-42*step(.02,1.48);oval(x,112,13,13,'#ebcf94');rect(x-3,97,7,2,'#eccb96');break;
+        // Keep the entire moving disc in the water, clear of the bow and rope.
+        const x=202-42*step(.02,1.48);oval(x,112,13,13,'#ebcf94');rect(x-3,97,7,2,'#eccb96');break;
       }
       case 'box.signal':send(199,43,d,[[0,.27]]);break;
       case 'box.answer':send(208,86,d,[[0,.27]]);break;
@@ -659,7 +664,9 @@ window.WhistleArt=(()=>{
       case 'eye.heal':party(d,171,70);if(d.cue)send(159,141,d);break;
       case 'eye.answer':send(159,141,d,[[0,.27]]);break;
       case 'eye.raise':spark(160,77,5);break;
-      case 'eye.blink':case 'eye.last':if(d.cue)send(key==='eye.last'?160:155,76,d,[[0,.11]]);break;
+      // The half-closed eye is off-centre in its close-up.
+      case 'eye.blink':if(d.cue)send(204,108,d,[[0,.11]]);break;
+      case 'eye.last':if(d.cue)send(160,76,d,[[0,.11]]);break;
       case 'lights.out':lamps();break;
       case 'lights.dark':case 'card.more':blend(.68,()=>rect(0,0,W,H,night));break;
       case 'card.home':blend(.58,()=>rect(0,0,W,H,night));break;
@@ -718,7 +725,7 @@ window.WhistleArt=(()=>{
     const img=spec&&getImage(spec[0]);
     if(img?.naturalWidth)stillFrame(img,spec[1],key);
     else rect(0,0,W,H,night);
-    if(!spec||img?.naturalWidth)effects(key,data);
+    if(!spec||img?.naturalWidth)effects(key,data,spec);
     c.restore();c=null;
     return !spec||!!img?.naturalWidth;
   }
