@@ -42,6 +42,7 @@
   }
 
   function allowedSpecies(battle, species, story) {
+    if (battle.wildNebula) return false;
     if ([848,849,850].includes(species)) return false;
     const def = SPECIES[species];
     const eventKind = battle.dungeonEvent?.kind;
@@ -121,6 +122,7 @@
   }
 
   function commitFeed(battle, key, prepared, random = () => window.BattleCore.randomDraw(battle)) {
+    if (battle.wildNebula) return false;
     const enemy = battle.enemies.find(unit => unit.key === key);
     const baseChance = fullnessRate[SPECIES[enemy?.species]?.size];
     const prior = battle.feed?.[key] ?? 0;
@@ -141,7 +143,7 @@
   // These receipts describe individuals already in the roster. Reading or
   // acknowledging them never grants a monster or advances the battle RNG.
   function pendingJoins(story, battle) {
-    if (battle.outcome !== 'win' || !Array.isArray(battle.pendingRecruitUids)) return [];
+    if (battle.wildNebula || battle.outcome !== 'win' || !Array.isArray(battle.pendingRecruitUids)) return [];
     const results = [];
     for (const uid of new Set(battle.pendingRecruitUids)) {
       const mon = story.roster.find(member => member.uid === uid && member.origin === 'scout');
@@ -201,6 +203,7 @@
   function settle(story, battle, random) {
     if (battle.outcome !== 'win' || battle.scoutSettled) return;
     battle.scoutSettled = true;
+    if (battle.wildNebula) return;
     // In special encounters only fed SS may join. Keep ordinary wild rolls unchanged.
     const special = Retune.special(battle.dungeonEvent?.kind);
     const candidates = battle.enemies.filter(enemy =>

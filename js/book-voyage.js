@@ -6,6 +6,40 @@ window.BookVoyage=(()=>{
     'voyage-1',run.dungeonId??0,run.seed,run.expeditionSeed,run.observationGate,n,label,...args
   ]);
   const summary=prize=>BattleData.SKILLS[prize.id].name+'の書 ×1'+(prize.pending?'（受取待ち）':'');
+  const eliteText=prize=>Fragments.rewardName(prize)+' ×1'+(prize.pending?'（受取待ち）':'');
+  function eliteVisit(run,battle,power){
+    const site=DungeonEvents.get(run,battle.floorNumber);
+    return run.rewardRule===1 && battle.rewardRule===1 && battle.kind==='wild' && !battle.shadowChart &&
+      site?.status==='active' && site.kind==='elite' && site.seed===battle.dungeonEvent?.seed &&
+      Number.isSafeInteger(power) && power===run.fragmentPower && Retune.high(power) && power<=Retune.config.cap &&
+      Number.isInteger(run.expeditionSeed) && Array.isArray(battle.reward);
+  }
+  // A saved result is read as a receipt. Never redraw an egg or its quality.
+  function validElitePrize(story,power,battle){
+    const p=battle.elitePrize;
+    if(!p||typeof p.pending!=='boolean')return false;
+    const stock=story.fragments?.pending??[];
+    if(p.kind==='egg'){
+      const a=p.result;
+      if(p.elite!==true || !Eggs.validElite(a))return false;
+      const [min,max]=Retune.config.eggPlusRanges[Retune.tier(power)];
+      if(a.elitePlus!==undefined && (a.elitePlus<min || a.elitePlus>max))return false;
+      const same=egg=>egg?.type===a.type && egg.species===a.species && egg.skill===a.skill &&
+        egg.elitePlus===a.elitePlus && egg.denPlus===undefined;
+      if(p.pending?!stock.some(r=>r.kind==='egg'&&r.elite&&same(r.result)):!story.eggs?.walking?.some(same))return false;
+    }else if(p.kind==='item'){
+      if(!['royalMeat','salve'].includes(p.id) || p.count!==1 || (p.pending?
+          !stock.some(r=>r.kind==='item' && r.id===p.id && r.count===1):!(story.bag[p.id]>0)))return false;
+    }else if(p.kind==='fragment'){
+      const regular=Fragments.NORMAL.some(t=>t.id===p.type), [a,b]=Retune.config.eliteBreak[Retune.tier(power)];
+      const same=row=>row.type===p.type && row.rank===p.rank && row.points===p.points;
+      if(p.count!==1 || p.rank!==8 || !Number.isSafeInteger(p.points) ||
+         !(regular || Fragments.SPECIAL.some(t=>t.id===p.type&&Fragments.available(story,t.id))) ||
+         !(p.points>=44000&&p.points<=52000 || regular&&p.points%1000===0&&p.points>=a*1000&&p.points<=b*1000) ||
+         (p.pending?!stock.some(r=>r.kind==='fragment'&&same(r)):!Fragments.stock(story).some(same)))return false;
+    }else return false;
+    return battle.reward.includes(eliteText(p));
+  }
   function validReceipt(story,run,battle){
     if(run?.bookVoyage!==1 || battle.outcome!=='win' || battle.bookChecked!==true)return false;
     const ev=battle.dungeonEvent;
@@ -14,24 +48,47 @@ window.BookVoyage=(()=>{
          !battle.enemies?.some(e=>e.hp===0&&!e.fled))return false;
     }else if(!['master','elite'].includes(ev?.kind) && !(ev?.kind==='ancient' && ev.wave===3))return false;
     const prize=battle.bookPrize;
+    if(ev?.kind==='elite' && run.rewardRule===1){
+      if(!eliteVisit(run,battle,run.fragmentPower))return false;
+      if(prize===undefined)return validElitePrize(story,run.fragmentPower,battle);
+      if(!SkillBooks.rules.eliteBooks.includes(prize?.id) || !SkillBooks.acquired(story).has(prize.id) ||
+         !(prize.pending?story.skillBooks.pending[prize.id]>0:SkillBooks.count(story,prize.id)>0))return false;
+    }
+    if(battle.elitePrize!==undefined)return false;
     return prize===undefined || Boolean(prize && SkillBooks.rules.all.includes(prize.id) &&
       typeof prize.first==='boolean' && typeof prize.pending==='boolean' &&
       SkillBooks.found(story).has(prize.id) &&
       Array.isArray(battle.reward) && battle.reward.includes(summary(prize)));
   }
   function drop(story,run,battle,args){
-    if(run?.bookVoyage!==1 || battle.outcome!=='win' || battle.bookChecked)return null;
+    if(run?.bookVoyage!==1 || battle?.outcome!=='win' || battle.bookChecked || battle.bookPrize!==undefined ||
+       battle.elitePrize!==undefined || !args?.source)return null;
     const evt=battle.dungeonEvent;
     if(args.source==='shadow'){
       if(!battle.shadowChart || run.dungeonId!==battle.shadowChart || !battle.recipeSettled ||
          !battle.enemies.some(e=>e.hp===0 && !e.fled))return null;
     }else if(evt?.kind!==args.source || (args.source==='ancient' && (evt?.wave!==3 || args.stage!==evt.set)))return null;
+    const elite=args.source==='elite' && (run.rewardRule===1 || battle.rewardRule===1);
+    if(elite && (!eliteVisit(run,battle,args.power) || !Fragments.unlocked(story) || !story.skillBooks ||
+       args.stage!==undefined || !Number.isInteger(args.grade) || args.grade<0 || args.grade>9))return null;
     const random=stream(run,battle.floorNumber,'prize',evt?.seed,args.source,args.stage??0);
     const id=SkillBooks.rules.drop(args,SkillBooks.found(story),random);
-    battle.bookChecked=true;
-    if(!id)return null;
+    if(!id){
+      if(!elite){battle.bookChecked=true;return null;}
+      // Keep the pre-existing 30% book draw and its undiscovered-book bias.
+      // Only a genuine miss gets the other 70 tickets, never a failed grant.
+      const r=stream(run,battle.floorNumber,'elite-reward-v1',evt.seed);
+      const reward=Retune.eliteFallback(story,args.power,r);
+      if(!reward)return null;
+      const pending=story.fragments?.pending?.length??0;
+      Fragments.deliver(story,reward);
+      battle.elitePrize={...reward,pending:(story.fragments?.pending?.length??0)>pending};
+      battle.bookChecked=true;
+      return {kind:reward.kind,text:eliteText(battle.elitePrize)};
+    }
     const prize=SkillBooks.grant(story,id);
     if(!prize)return null;
+    battle.bookChecked=true;
     battle.bookPrize={id,first:!!prize.first,pending:!!prize.pending};
     return {kind:'book',id,text:summary(battle.bookPrize)};
   }
@@ -423,8 +480,15 @@ window.Eldora=(()=>{
    const d=m.eldora,now=tier(d.opened),next=tier(d.opened+1);
    return (chest(m,site)?'箱の奥から、不穏な気配がする……。\n':'')+info(s,d)+(now!==next?'\nこの箱を開けると、敵 ×'+next[1]+'　獲得G ×'+next[2]+' に上昇。':'')
  }
- function curse(b,d,r){
-   if(!d.earned||b.kind!=='wild'||b.dungeonEvent||b.shadowChart||b.eldora?.trap||r()>=config.curse)return;
+ // Recreate the existing, encounter-specific rolls before replacing the
+ // roster, so the curse always has priority without advancing the run.
+ function wildRoll(m,enc){
+   const r=DungeonEvents.rng(['eldora-wild',m.expeditionSeed,m.fights,enc.seed]);
+   const first=r()<config.first, cursed=!!m.eldora.earned && r()<config.curse;
+   return {first,cursed,r};
+ }
+ function curse(b,d,r,decided){
+   if(!d.earned||b.kind!=='wild'||b.dungeonEvent||b.shadowChart||b.eldora?.trap||b.wildNebula||!(decided??(r()<config.curse)))return;
    const live=b.enemies.filter(e=>e.hp>0&&!e.fled);if(!live.length)return;
    const u=live[Math.floor(r()*live.length)];
    u.golden=true;u.stats.hp=u.hp=d.earned;u.stats.mp=u.mp=u.stats.mp*config.mp;u.tactic='assault';
@@ -434,6 +498,11 @@ window.Eldora=(()=>{
    if(!m?.eldora||!b||b.eldora||b.shadowChart)return b;
    const d=m.eldora,[,power,rate]=tier(d.opened),trap=enc.eldoraTrap;
    b.eldora={rate,opened:d.opened,...(trap?{trap}: {})};
+   // The replacement has already applied the local tier, then DEF ×3.
+   if(b.wildNebula){
+     if(wildRoll(m,enc).first)b.eldora.first=true;
+     return b;
+   }
    for(const [i,u] of b.enemies.entries()){
      const row=enc.enemies[i];
      for(const k of ['atk','def','spd','wis','hp','mp']){
@@ -443,9 +512,9 @@ window.Eldora=(()=>{
      u.hp=u.stats.hp;u.mp=u.stats.mp
    }
    if(b.kind==='wild'&&!b.dungeonEvent&&!trap){
-     const r=DungeonEvents.rng(['eldora-wild',m.expeditionSeed,m.fights,enc.seed]);
-     if(r()<config.first)b.eldora.first=true;
-     const u=curse(b,d,r);
+     const {first,cursed,r}=wildRoll(m,enc);
+     if(first)b.eldora.first=true;
+     const u=curse(b,d,r,cursed);
      if(u){
        b.eldora.curse=d.earned;
        b.log.push({turn:1,text:'黄金の呪いが発動した！　呪われた魔物を倒すまで逃げられない。',tone:'danger'})
@@ -464,6 +533,6 @@ window.Eldora=(()=>{
     (b.outcome?f.curse<=d.earned:f.curse===d.earned)&&u.stats.mp%config.mp===0
  }
  const box=new Image();box.src=GrandMarket.art[14];
- return Object.freeze({config,fresh,tier,valid,room,add,settle,locked,info,chest,ambush,chestText,box,prepare,curse,validFight})
+ return Object.freeze({config,fresh,tier,valid,room,add,settle,locked,info,chest,ambush,chestText,box,prepare,wildRoll,curse,validFight})
 })();
 

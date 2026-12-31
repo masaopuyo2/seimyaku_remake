@@ -7,6 +7,7 @@ const b=n=>'db46_'+String(n).padStart(2,'0'),id=n=>'r7n'+String(n).padStart(2,'0
 const normal=Array.from({length:50},(_,i)=>id(i+1)),upper=Array.from({length:10},(_,i)=>id(i+51));
 const roads=[1,2,3].map(b), deep=[4,5,6,7].map(b), rare=[8,9,10,11].map(b);
 const hunt=b(12);
+const eliteBooks=Object.freeze([...rare,hunt]);
 const all=[...normal,...upper,...roads,...deep,...rare,hunt];
 const cost=k=>normal.includes(k)?3500:upper.includes(k)?6500:roads.includes(k)?8000:deep.includes(k)?12000:null;
 function draw(r){
@@ -110,7 +111,7 @@ function drop({source,grade:g,stage,masterRoll},found,r){
   break;
  case 'elite':
   if(draw(r)>=.30)return null;
-  pool=[...rare,hunt];break;
+  pool=eliteBooks;break;
  case 'shadow':
   if(draw(r)>=.25)return null;
   pool=[b(7),b(8),b(10),b(11),hunt];break;
@@ -133,5 +134,5 @@ function dual(r,resistance,immune=false,veil=false){
  if(immune||veil)return [];
  return ['paralysis','poison'].filter(key=>draw(r)<.30*resistance(key));
 }
-return {all,offers,merchantBooks,equipment,bookOffer,bargains,bargain,drop,rewards,huntRules,dual};
+return {all,offers,merchantBooks,eliteBooks,equipment,bookOffer,bargains,bargain,drop,rewards,huntRules,dual};
 });

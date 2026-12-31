@@ -55,6 +55,12 @@ window.RecipeDiscovery=(()=>{
   // Protect every new campaign write, including manual saves and JSON exports.
   function saveFormat(save){
     if(!save?.story)return 1;
+    // Readers through R47-10 would drop the wild marker or the egg's +.
+    // Keep ordinary, untouched saves readable with their prior revision.
+    const nursery=save.story.eggs;
+    if(save.mine?.rewardRule===1 || save.battle?.rewardRule===1 ||
+       save.story.fragments?.pending?.some(p=>p.elite===true) ||
+       [nursery?.walking,nursery?.waiting,nursery?.notices].some(rows=>rows?.some(e=>e.elitePlus!==undefined)))return 29;
     if(save.story.r47)return 28; // R46 drops the episode checkpoint and replay party.
     // R46-23 cannot resume a new ruleset or validate new orb pairings involving 825.
     if(save.battle?.starRules===24 || save.story.roster?.some(m=>m.awakened &&
@@ -210,7 +216,9 @@ window.RecipeDiscovery=(()=>{
   function validCheckpoint(save,s){
     const b=save.battle;
     if(!b)return true;
-    if((b.bookChecked!==undefined || b.bookPrize!==undefined) && !BookVoyage.validReceipt(s,save.mine,b))return false;
+    const eliteWin=save.mine?.rewardRule===1&&b.dungeonEvent?.kind==='elite'&&b.outcome==='win';
+    if((eliteWin || b.elitePrize!==undefined || b.bookChecked!==undefined || b.bookPrize!==undefined) &&
+       !BookVoyage.validReceipt(s,save.mine,b))return false;
     if(b.recipeSettled!==undefined&&(b.recipeSettled!==true||b.outcome!=='win'))return false;
     if(b.shadowChart!==undefined){
       // Only legacy R39-2 checkpoints have no dungeon ID and start in town.

@@ -231,7 +231,7 @@ window.Fragments = (() => {
     }
     const k=Retune.tier(p);
     if(k<0)return 0;
-    const [a,b]=(kind==='den'?[[5,10],[8,15],[10,20],[15,25],[20,30],[25,40]]:[[3,8],[5,10],[8,15],[10,20],[15,25],[20,30]])[k];
+    const [a,b]=(kind==='den'?[[5,10],[8,15],[10,20],[15,25],[20,30],[25,40]]:Retune.config.eggPlusRanges)[k];
     return a+Math.floor(random()*(b-a+1));
   }
 
@@ -417,7 +417,7 @@ window.Fragments = (() => {
     const record=landscape([
       {type:'spark',rank:2},{type:'forest',rank:2}
     ],TUTORIAL_ID,2,null,0x2257e022,true);
-    if(!record.rewards.every(validReward))return null;
+    if(!record.rewards.every(r=>validReward(r)))return null;
     state(story).routes.push(record);
     return record;
   }
@@ -454,13 +454,18 @@ window.Fragments = (() => {
     if(!record.claimed)return '未受取';
     // Legacy pending rewards do not carry their source chart's ID.
     const key=reward=>JSON.stringify([reward.kind,reward.id,reward.count,reward.type,reward.rank,reward.points,
-      reward.result?.type,reward.result?.species,reward.result?.skill]);
+      reward.result?.type,reward.result?.species,reward.result?.skill,reward.elite,reward.result?.elitePlus]);
     const expected=new Set(record.rewards.map(key));
     return story.fragments?.pending.some(reward=>expected.has(key(reward))) ? '付与処理済' : '受取済';
   }
 
   function receive(story,reward) {
-    if(reward.kind==='egg')return Boolean(Eggs.add(story,reward.result));
+    if(reward.kind==='egg'){
+      // An elite egg can wait at the altar, with its hatch already fixed.
+      // Older sources may still hatch into the existing unclaimed queue.
+      if(reward.elite && story.roster.length+(story.eggs?.walking?.length??0)+(story.eggs?.waiting?.length??0)>=TownEconomy.capacity(story))return false;
+      return Boolean(Eggs.add(story,reward.result));
+    }
     if(reward.kind==='fragment'){
       if(reward.points!==undefined){
         const data=state(story);
@@ -513,8 +518,11 @@ window.Fragments = (() => {
     const mon=range(id,1) && SPECIES[id];
     return eligibleSpecies(mon) && mon.rank>=min && mon.rank<=max;
   }
-  function validReward(reward) {
+  function validReward(reward,waiting=false) {
     if(!reward || typeof reward!=='object' || Array.isArray(reward))return false;
+    if(reward.elite!==undefined || reward.result?.elitePlus!==undefined){
+      return waiting && reward.elite===true && reward.kind==='egg' && Eggs.validElite(reward.result);
+    }
     if(reward.kind==='egg')return Eggs.validResult(reward.result);
     if(!range(reward.count,1,STOCK_LIMIT))return false;
     if(reward.kind==='fragment')return byType.has(reward.type) && rankOk(reward.rank) &&
@@ -551,7 +559,7 @@ window.Fragments = (() => {
       (tuning!==null && !byTuning.has(tuning)) ||
       !range(seed,0,UINT-1) || !range(floors,2,freshChart?68:24) || !range(level,1,99) ||
       !types.some(id=>{const type=byType.get(id);return theme===type.theme && element===type.element && (artId===type.artId||!freshChart&&id==='tide'&&artId===8);}) ||
-      typeof claimed!=='boolean' || !Array.isArray(rewards) || rewards.length!==2 || !rewards.every(validReward) ||
+      typeof claimed!=='boolean' || !Array.isArray(rewards) || rewards.length!==2 || !rewards.every(r=>validReward(r)) ||
       !Array.isArray(pool) || !range(pool.length,1,modern?36:12) || new Set(pool).size!==pool.length || pool.includes(boss))return false;
     if(modern){
       const pieces=record.materials;
@@ -581,7 +589,7 @@ window.Fragments = (() => {
     const data=rawStory.fragments;
     if(!data || ![1,2].includes(data.version) || !range(data.nextId,1) ||
       !Array.isArray(data.routes) ||
-      !Array.isArray(data.pending) || !data.pending.every(validReward))return null;
+      !Array.isArray(data.pending) || !data.pending.every(r=>validReward(r,true)))return null;
     const routes=data.routes.map(normalizeChart);
     if(!routes.every(record=>validRecord(record,data.nextId)) ||
       new Set(routes.map(record=>record.id)).size!==routes.length)return null;

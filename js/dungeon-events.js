@@ -150,6 +150,7 @@ window.DungeonEvents = (() => {
   function valid(run,world,route,story) {
     if(run?.grandMarket!==undefined&&(run.grandMarket!==1||!route.fragment||run.bookVoyage!==1))return false;
     if(run?.bookVoyage!==undefined && run.bookVoyage!==1)return false;
+    if(run?.rewardRule!==undefined && (run.rewardRule!==1 || run.bookVoyage!==1))return false;
     const records=run?.floorEvents;
     const extended=route.campaign || route.observation;
     if(extended){

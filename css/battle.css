@@ -478,6 +478,8 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-loot+.bf-loot{border-top:1px solid #aecdda1c}
 .bf-loot .fr-gem,.bf-loot .item-pixel{width:26px;height:26px;margin:0}
 .bf-loot-mark{text-align:center;color:#a4d2d2}
+.bf-loot .ep-egg{display:block;width:23px;height:26px;object-fit:contain;image-rendering:pixelated;justify-self:center}
+.bf-drawer-body .bf-shell{border-top:1px solid #bda77755;padding-top:8px;color:#ecd49f;font-size:14px;line-height:1.55}
 .bf-loot-name small{color:#ffca99}
 .bf-loot-name .bf-piece-quality{display:block;color:var(--bf-muted)}
 .bf-loot b{text-align:right}

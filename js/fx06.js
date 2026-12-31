@@ -4470,5 +4470,15 @@ window.LiveSkillFX=(()=>{
       Promise.resolve(prepare(e.skill)).then(ready=>{if(!done){clearTimeout(timer);begin(ready);}}).catch(finish);
     });
   }
-  return Object.freeze({has,play});
+  // Allow alternate renderers to reuse the real FX06 cue order and sound mix.
+  function cueSheet(field,event,c,pts){
+    const cards=Array.from(field.querySelectorAll('[data-battle-unit]'));
+    const side=cards.find(el=>el.dataset.battleUnit===event.actor)?.dataset.bfSide;
+    const foes=new Set(cards.filter(el=>el.dataset.bfSide!==side).map(el=>el.dataset.battleUnit));
+    const outcomes=event.outcomes.map(o=>result(o,foes,!!c.a.hits));
+    const points=pts.map(p=>({...p,outcomes:outcomes.filter(o=>o.target===p.key)}));
+    const shot={c,pts:points,resources:{outcomes},opts:{foe:side==='enemy'}};
+    return {cues:timeline(shot),start:speed=>sound(shot,speed)};
+  }
+  return Object.freeze({has,play,cueSheet});
 })();

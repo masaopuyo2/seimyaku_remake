@@ -139,6 +139,59 @@
     };
   }
 
+  // The same species also visits the two training halls. Only a tagged
+  // replacement of an ordinary encounter has the wild shell and fixed HP.
+  function nebulaFight(b) {
+    return b.wildNebula===true && b.rewardRule===1 && b.kind==='wild' &&
+      b.enemies.length===1 && Object.hasOwn(BattleRewards.nebula,b.enemies[0].species) &&
+      b.dungeonEvent===undefined && b.campaignPhase===undefined && b.shadowChart===undefined &&
+      b.r47Guide===undefined && b.eldoraTrap===undefined && b.training===undefined &&
+      b.eldora?.trap===undefined && b.eldora?.curse===undefined;
+  }
+
+  function nebulaUnit(species,lv,scale,power) {
+    const unit=unitFrom(enemyMonster(species,lv),'e0',scale);
+    for(const k of ['atk','def','spd','wis','mp'])
+      unit.stats[k]=Math.max(1,Math.floor(unit.stats[k]*power));
+    unit.stats.def*=BattleRewards.defense;
+    unit.stats.hp=unit.hp=BattleRewards.nebula[species].hp;
+    unit.mp=unit.stats.mp;
+    unit.wildNebula=true;
+    unit.nebulaScale=scale;
+    unit.fleeRate=BattleRewards.flee;
+    return unit;
+  }
+
+  // The first R47-11 build has no encounter revision. Keep its exact
+  // maximum and remaining HP until that fight ends, including on reload.
+  const oldNebulaHP=Object.freeze({841:74,842:105,852:500});
+  function validNebulaSave(b) {
+    const marked=u=>u.wildNebula!==undefined || u.nebulaScale!==undefined;
+    if(b.allies.some(marked))return false;
+    if(b.wildNebula===undefined)return b.nebulaRevision===undefined && !b.enemies.some(marked);
+    if(b.nebulaRevision!==undefined && b.nebulaRevision!==2)return false;
+    if(!nebulaFight(b) || b.observationHidden!==true || b.hunt!==undefined ||
+       b.pendingRecruitUids!==undefined || b.caught!==undefined || b.feed!==undefined ||
+       b.feedRates!==undefined || b.fullBelly!==undefined || b.preferred!==undefined ||
+       ITEMS[b.pendingItem?.id]?.kind==='meat')return false;
+    const u=b.enemies[0];
+    if(u.wildNebula!==true || u.key!=='e0' || u.lv>99 ||
+       !validNebulaScale(u.nebulaScale) || u.golden!==undefined ||
+       u.actionRange!==undefined || u.statusRateScale!==undefined ||
+       (b.outcome==='enemy-fled' ? u.fled!==true || u.hp!==0 || b.reward.length!==0 : u.fled!==undefined))return false;
+    if(b.eldora!==undefined && !(Number.isSafeInteger(b.eldora?.opened)&&b.eldora.opened>=0))return false;
+    const power=b.eldora?Eldora.tier(b.eldora.opened)[1]:1;
+    // Compare an independent, fresh stat line. Never multiply the saved
+    // unit a second time or refill its current HP, MP or active effects.
+    const model=nebulaUnit(u.species,u.lv,u.nebulaScale,power);
+    if(b.nebulaRevision===undefined)model.stats.hp=oldNebulaHP[u.species];
+    return u.fleeRate===model.fleeRate && u.tactic===model.tactic &&
+      statNames.every(k=>u.stats[k]===model.stats[k]) &&
+      ['traits','perks'].every(k=>u[k].length===model[k].length && u[k].every((v,i)=>v===model[k][i]));
+  }
+
+  const validNebulaScale=n=>Number.isFinite(n) && n>0 && n<=2;
+
   function create(story, encounter, seed = encounter?.seed ?? 1, previousArenaTeam) {
     if (!story || !encounter || !Array.isArray(encounter.enemies) || !encounter.enemies.length) return null;
     const dungeonEvent = encounter.dungeonEvent === undefined ? null : window.DungeonEventCombat?.readMeta(encounter.dungeonEvent);
@@ -149,6 +202,15 @@
     if (!encounter.enemies.every(entry => entry && speciesSlots(entry.species) !== null && !SPECIES[entry.species]?.finalBook &&
         Number.isSafeInteger(entry.lv) && entry.lv >= 1 && entry.lv <= 99) ||
         (fitFormation(encounter.enemies).length !== encounter.enemies.length && !window.CampaignDungeons?.extraSlot(phase))) return null;
+    if(encounter.rewardRule!==undefined && encounter.rewardRule!==1)return null;
+    const nebula=encounter.wildNebula===true;
+    if(encounter.wildNebula!==undefined) {
+      const entry=encounter.enemies[0];
+      if(!nebulaFight(encounter) || !validNebulaScale(entry.scale ?? 1) ||
+         Object.keys(entry.statMultipliers || {}).some(k=>k!=='hp') ||
+         (encounter.nebulaPower!==undefined && encounter.nebulaPower!==1 &&
+          !window.Eldora?.config.tiers.some(t=>t[1]===encounter.nebulaPower)))return null;
+    }
     const training=kind==='training' ? encounter.training : null;
     if(kind==='training' && !window.TrainingGround?.valid(training,story,encounter.enemies))return null;
     const { dungeonId, campaignPhase } = encounter;
@@ -182,6 +244,7 @@
       });
     if (!alive(allies).length || allies.some(unit=>!Companions.safeStats(unit.stats))) return null;
     const enemies = encounter.enemies.map((entry,i) => {
+      if(nebula)return nebulaUnit(entry.species,entry.lv,entry.scale??1,encounter.nebulaPower??1);
       const unit = unitFrom(enemyMonster(entry.species,entry.lv),'e'+i,entry.scale ?? 1);
       if (kind === 'boss' || training) unit.stats.hp = entry.hp ?? unit.stats.hp;
       for (const [stat, factor] of Object.entries(entry.statMultipliers || {})) {
@@ -208,6 +271,8 @@
       return unit;
     });
     const battle = {version:1, starRules:24, kind, ...(dungeonId === undefined ? {} : {dungeonId}),
+      ...(encounter.rewardRule===1 ? {rewardRule:1} : {}),
+      ...(nebula ? {wildNebula:true,nebulaRevision:2,observationHidden:true} : {}),
       ...(encounter.r47Guide===1&&window.WhistleStory?.lesson(story,encounter)?{r47Guide:1}:{}),
       ...(training ? {training:{...training},observationHidden:true} : {}),
       ...(dungeonEvent ? {dungeonEvent,observationHidden:true} : {}),
@@ -221,7 +286,7 @@
       name:encounter.name || (kind === 'boss'?'坑道の主':'野生の魔物'),
       floorNumber:encounter.floorNumber ?? 1, firstClear:encounter.firstClear !== false, rng:seed>>>0,
       turn:1, itemTurn:0, allies, enemies, log:[], reward:[], outcome:null};
-    if (kind==='wild') {
+    if (kind==='wild' && !nebula) {
       const hunt=SkillBooks.shop.snapshot(deployed);
       if (hunt.lowerSP || hunt.upperSP) battle.hunt=hunt;
     }
@@ -348,7 +413,7 @@
         const targets = team.filter(unit => !targetError(unit)).map(unit => unit.key);
         const reason = itemUseError(story, battle, id) ||
           (targets.length ? '' : targetError(team.find(unit => unit.hp > 0) || team[0]));
-        const description=id==='divineMeat' && battle.kind==='wild'
+        const description=meat && battle.wildNebula ? reason : id==='divineMeat' && battle.kind==='wild'
           ? '星皇肉の10倍の効果。今回の勧誘上限は'+Recruitment.formatRate(Recruitment.maxRate(battle,story))+'。'
           : item.desc;
         return {id,name:item.name,description,count,kind:item.kind,targetSide:hostile?'enemy':'ally',all:allItemTargets(item),
@@ -415,7 +480,15 @@
     if (has(target, 'anchor')) factor *= .5;
     if (xLevel(target)===3) factor *= .5;
     if (has(target, 'r6_res_'+effect)) factor *= .65;
-    return factor;
+    return target.wildNebula ? factor*BattleRewards.status : factor;
+  }
+
+  // 星晶の外殻 applies only to the noncritical branch of direct physical
+  // and magical hits. Both forecasts and actual hits start from uncut damage.
+  const shellApplies=(target,action)=>target.wildNebula && (action.kind==='physical' || action.kind==='magic');
+  function normalHit(amount,shell) {
+    const hit=Math.max(1,Math.round(amount));
+    return shell ? Math.max(1,Math.round(hit*BattleRewards.shell)) : hit;
   }
 
   function starAttackFactor(unit, target, action) {
@@ -502,11 +575,13 @@
     }
   }
 
-  function damageEstimate(unit, target, action, power, turn = 0, protection=false, heat=false) {
+  function damageEstimate(unit, target, action, power, turn = 0, protection=false, heat=false, critical=false) {
     power ??= powerFor(unit,target,action,turn);
     const physical = action.kind === 'physical';
     const attack = physical ? unit.stats.atk : unit.stats.wis;
-    const defense = target.stats.def * (target.effects.weak ? .62 : 1) * (1 - (action.pierce ?? 0));
+    // Only wild Nebula critical hits bypass DEF. Resistances, guard and
+    // other modifiers still apply and no defense stat is mutated.
+    const defense = critical && target.wildNebula ? 0 : target.stats.def * (target.effects.weak ? .62 : 1) * (1 - (action.pierce ?? 0));
     let incoming = Math.max(attack * .24, attack * power - defense * (physical ? .49 : .38));
     incoming *= elementFactor(action, target);
     if(action.el && WEAPONS[unit.grandWeapon]?.attribute===action.el)incoming*=1.15;
@@ -623,14 +698,19 @@
         let score = affected.reduce((sum, enemy) => {
           const attacker = has(unit,'r6_star1100') ? {...unit,mp:unit.mp-action.mp} : unit;
           const estimateAction=strikeAction(action,spread && target!==enemy);
-          const potential = damageEstimate(attacker, enemy, estimateAction, bonus?powerFor(attacker,enemy,action,turn)*bonus(action):undefined, turn, warded(enemies), heated?.(action));
+          const power=bonus?powerFor(attacker,enemy,action,turn)*bonus(action):undefined;
+          const protection=warded(enemies),heat=heated?.(action);
+          const potential=damageEstimate(attacker,enemy,estimateAction,power,turn,protection,heat);
           const sure = !!action.sure || action === ACTIONS.hit && has(unit,'r6_aim');
-          if(spread && enemy===target)primaryDamage=Math.min(enemy.hp,potential*(action.hits||1));
+          const shell=shellApplies(enemy,estimateAction);
+          if(spread && enemy===target)primaryDamage=Math.min(enemy.hp,(shell?normalHit(potential,true):potential)*(action.hits||1));
           const knockoutValue = 7 + enemy.stats.hp * .16;
-          if (sure || action.hits >= 2 || (compareLethalHits && potential * 1.7 >= enemy.hp)) {
-            const baseScore=attackOpportunity(unit,enemy,potential,action.hits || 1,knockoutValue,sure);
+          if (enemy.wildNebula || sure || action.hits >= 2 || (compareLethalHits && potential * 1.7 >= enemy.hp)) {
+            const critBase=enemy.wildNebula && !sure ?
+              damageEstimate(attacker,enemy,estimateAction,power,turn,protection,heat,true) : potential;
+            const baseScore=attackOpportunity(unit,enemy,potential,action.hits || 1,knockoutValue,sure,shell,critBase);
             if(!action.thirdHitChance)return sum+baseScore;
-            const extraScore=attackOpportunity(unit,enemy,potential,3,knockoutValue,sure);
+            const extraScore=attackOpportunity(unit,enemy,potential,3,knockoutValue,sure,shell,critBase);
             return sum + baseScore*(1-action.thirdHitChance) + extraScore*action.thirdHitChance;
           }
           return sum + Math.min(potential, enemy.hp) + (potential >= enemy.hp ? knockoutValue : 0);
@@ -647,7 +727,7 @@
             const value = { poison: ally.stats.hp * .19, stun: ally.stats.atk * .36,
               paralysis: ally.stats.atk * .52, freeze: ally.stats.atk * .7, weak: ally.stats.def * .42 }[effect];
             const resistance = (effect==='weak' && active(ally,'r6_star1096')) || (ally.effects.veil && !action.purge) ? 0 :
-              action.expanded || has(ally,'r6_res_'+effect) || xLevel(ally)===3 ?
+              ally.wildNebula || action.expanded || has(ally,'r6_res_'+effect) || xLevel(ally)===3 ?
                 (ally.perks.includes('statusImmune') ? 0 : statusResistance(ally,effect)) : 1;
             score += value * (action.book46Dual ? .30 : action.rate) * resistance * (tactic === 'trick' ? 2.4 : .85);
           }
@@ -766,9 +846,9 @@
 
   // Compare single and double attacks against the same hit/miss/critical
   // outcomes. Limit the damage to actual HP and pay the KO premium only once.
-  function attackOpportunity(unit, target, base, hits, knockoutValue, sure = false) {
+  function attackOpportunity(unit, target, base, hits, knockoutValue, sure = false, shell = false, critBase = base) {
     const miss = sure ? 0 : evasionOf(target), crit = sure ? 0 : .045 + (has(unit,'keen') ? .1 : 0);
-    const normal = Math.max(1, Math.round(base)), critical = Math.max(1, Math.round(base * 1.52));
+    const normal = normalHit(base,shell), critical = Math.max(1, Math.round(critBase * 1.52));
     const outcomes = [[0,miss],[normal,(1-miss)*(1-crit)],[critical,(1-miss)*crit]];
     let score = 0;
     const value = damage => Math.min(damage,target.hp) + (damage >= target.hp ? knockoutValue : 0);
@@ -1267,8 +1347,8 @@
           const half=protectedBy.get(enemy)===strike ? .5 : 1;
           // Lock only the guardian multiplier. Other HP thresholds stay live.
           const strikeMove=three?{...direct,high}:direct;
-          let rolled = Math.max(1,Math.round(half*damageEstimate(unit,enemy,strikeMove,power,battle.turn,protection,heat) *
-            (.9 + random() * .2) * (critical ? 1.52 : 1)));
+          let rolled = normalHit(half*damageEstimate(unit,enemy,strikeMove,power,battle.turn,protection,heat,critical) *
+            (.9 + random() * .2) * (critical ? 1.52 : 1), !critical && shellApplies(enemy,strikeMove));
           if(enemy.fruit){
             const amount=Math.min(rolled,enemy.fruit.hp);
             rolled-=amount;
@@ -1584,15 +1664,46 @@
   }
 
   const fragmentBonus=(s,b,id)=>b.shadowChart?0:Fragments.effects(fragmentForBattle(s,b.dungeonId))[id]||0;
+  // Percentages. Turning off eventXP leaves size scaling and the original boss rate intact.
+  const rewardTuning={
+    eventXP:true,
+    slots:{1:100,2:130,3:160,4:200},
+    events:{nest:120,master:120,den:150,elite:200,ancient:120},
+    boss:215,goldSpread:10
+  };
+  const revisedRewards=b=>b.rewardRule===1 && (b.kind==='wild'||b.kind==='boss') && !b.shadowChart;
+  function combatExperience(story,battle){
+    const boss=battle.kind==='boss', ember=fragmentBonus(story,battle,'ember');
+    if(revisedRewards(battle)){
+      const {eventXP,events,slots}=rewardTuning;
+      const kind=battle.dungeonEvent?.kind;
+      const factor=boss?rewardTuning.boss:(eventXP?events[kind]??100:100);
+      // Preserve the original all-S expression (including floating point order).
+      // For a multiplier change use tenths of an EXP and integer percentages
+      // until the final floor, so exact boundaries cannot lose a point.
+      if(factor!==(boss?215:100) || battle.enemies.some(e=>Companions.battleSlots(e)!==1)){
+        const sum=battle.enemies.reduce((n,e)=>n+
+          (110+28*e.lv+40*SPECIES[e.species].rank)*slots[Companions.battleSlots(e)],0);
+        return Math.floor(sum*factor*(100+20*ember)/(10*100*100*100));
+      }
+    }
+    return Math.floor(battle.enemies.reduce((sum,enemy)=>
+      sum+11+enemy.lv*2.8+SPECIES[enemy.species].rank*4,0)*(boss?2.15:1)*(1+.20*ember));
+  }
+  function varyGold(base){
+    const d=Math.floor(base*rewardTuning.goldSpread/100);
+    // A separate draw on settlement never advances combat, drop or recruitment RNG.
+    return d ? base+Math.floor(BattleRewards.draw()*(2*d+1))-d : base;
+  }
   // Presentation only. Keep the actual per-unit awards out of the save and reward log.
   const xpReceipts=new WeakMap();
   function applyExperience(story, battle, shadowXP=null) {
     const enemyLevel = Math.max(...battle.enemies.map(unit => unit.lv));
     const training=battle.kind==='training';
-    const baseXP = shadowXP ?? (training ? TrainingGround.experience(battle.enemies,battle.training) : Math.floor(battle.enemies.reduce((sum,enemy) =>
-      sum+11+enemy.lv*2.8+SPECIES[enemy.species].rank*4,0) * (battle.kind==='boss'?2.15:1)*(1+.20*fragmentBonus(story,battle,'ember'))));
-    const xp = shadowXP ?? SkillBooks.rules.rewards(battle,baseXP,0).xp;
-    const adjust = (amount,lv) => training ? amount : Math.floor(amount*Math.max(.60,1-Math.max(0,enemyLevel-lv-8)*.016));
+    const fixed=shadowXP ?? (battle.wildNebula ? BattleRewards.nebula[battle.enemies[0].species].exp : null);
+    const xp=fixed ?? SkillBooks.rules.rewards(battle,training ?
+      TrainingGround.experience(battle.enemies,battle.training) : combatExperience(story,battle),0).xp;
+    const adjust = (amount,lv) => training || battle.wildNebula ? amount : Math.floor(amount*Math.max(.60,1-Math.max(0,enemyLevel-lv-8)*.016));
     const survivors = alive(battle.allies);
     const slots = survivors.reduce((sum,unit)=>sum+Companions.battleSlots(unit),0);
     const share = Math.floor(xp/Math.max(1,slots));
@@ -1601,7 +1712,9 @@
     if(low!==high || (slots<=1 && shares.length && low!==xp)){
       xpReceipts.set(battle,{total:xp,rows:survivors.map((unit,i)=>({name:unit.name,amount:shares[i]}))});
     }
-    battle.reward.push(slots<=1 && shadowXP===null ? (shares[0] ?? xp)+' EXP' :
+    // The live tooltip is ephemeral; keep both totals in the receipt after reload.
+    const simple=slots<=1 && shadowXP===null && (!revisedRewards(battle) || low===xp);
+    battle.reward.push(simple ? (shares[0] ?? xp)+' EXP' :
       '計'+xp+' EXP・'+(low===high?'各'+high:'配分'+low+'〜'+high)+' EXP');
     for (const [i,unit] of survivors.entries()) {
       const mon=story.roster.find(member => member.uid===unit.uid);
@@ -1686,12 +1799,13 @@
         return;
       }
       if (battle.kind === 'arena') { Arena.win(story,battle,random); return; }
+      if (battle.wildNebula && (battle.enemies[0].hp || battle.enemies[0].fled)) return;
       applyExperience(story,battle);
       if (battle.kind === 'training') return;
       const baseGold=Math.floor(battle.enemies.reduce((sum,enemy)=>sum+13+enemy.lv*2.8,0)*
         (battle.kind==='boss'?3.9:.5)*(1+.25*fragmentBonus(story,battle,'rock')));
       const gold=battle.eldora?.trap?Eldora.config.bounty:Math.floor(SkillBooks.rules.rewards(battle,0,baseGold).gold*(battle.eldora?.rate||1));
-      awardGold(story,battle,ledger,gold);
+      awardGold(story,battle,ledger,revisedRewards(battle)&&!battle.eldora?.trap?varyGold(gold):gold);
       if (battle.kind==='boss') {
         const guardian=window.OriginalRoutesData?.guardians?.[battle.dungeonId];
         if (guardian && battle.dungeonId>0) {
@@ -1709,7 +1823,7 @@
         const drops=['meat','salve','tonic'];
         payItem(story,battle,drops[Math.floor(random()*drops.length)],1);
       }
-      if (battle.kind === 'wild') window.Recruitment.settle(story, battle, random);
+      if (battle.kind === 'wild' && !battle.wildNebula) window.Recruitment.settle(story, battle, random);
     } else if (battle.kind==='training' && battle.outcome==='enemy-fled') battle.reward.push('獲得EXPなし');
   }
 
@@ -1957,6 +2071,7 @@
         !Array.isArray(raw.log) || !raw.log.every(row=>row && typeof row.text==='string' && typeof row.tone==='string' && Number.isInteger(row.turn)) ||
         !Array.isArray(raw.reward) || !raw.reward.every(text=>typeof text==='string') ||
         ![null,'win','lose','escape','enemy-fled'].includes(raw.outcome)) return null;
+    if((raw.rewardRule!==undefined && raw.rewardRule!==1) || !validNebulaSave(raw))return null;
     if((raw.starRules!==undefined && raw.starRules!==24) ||
        raw.enemies.some(u=>u.starRules!==undefined || u.bladeSpent!==undefined) ||
        raw.allies.some(u=>u.starRules!==raw.starRules || (u.bladeSpent!==undefined &&

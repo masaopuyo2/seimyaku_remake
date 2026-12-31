@@ -1158,7 +1158,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         state.status!==(nextWave?'active':'ready') || staleDisk(campaignKey)) return false;
     const encounter=DungeonEventCombat.encounter(story,activeDungeon(),game.floorNumber,state,game.lootLayout);
     // Keep the event roster and receipts deterministic, not the turns.
-    const opening=encounter && BattleCore.create(story,encounter,SessionRandom.fresh());
+    const opening=encounter && BattleCore.create(story,BattleRewards.mark(mine,encounter),SessionRandom.fresh());
     if (!opening) {
       if (!nextWave) showToast('戦える仲間がいない。出撃隊を確認しよう。');
       return false;
@@ -1204,7 +1204,8 @@ function libraryMove(key,x=9,y=11,dir='up'){
     const orb=StarOrb.extra(story,owner,state);if(orb)owner.reward.push(orb);
     const drawBook=mine?.bookVoyage===1 ? args=>BookVoyage.drop(story,mine,owner,args) : null;
     if(event.kind==='elite' && drawBook){
-      const prize=drawBook({source:'elite',grade:Fragments.rewardRank(activeDungeon())});
+      const route=activeDungeon();
+      const prize=drawBook({source:'elite',grade:Fragments.rewardRank(route),power:route.power});
       if(prize)owner.reward.push(prize.text);
       return;
     }
@@ -2052,7 +2053,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(!next){returnToField();return;}
 
     if(next.kind==='stage'){
-      const prepared=BattleCore.create(story,next.encounter,next.encounter?.seed);
+      const prepared=BattleCore.create(story,BattleRewards.mark(mine,next.encounter),next.encounter?.seed);
       if(!prepared){returnToField('次の決戦を始めるには、もう一度祭壇を調べよう');return;}
       battle=prepared;
       prepared.campaignInterlude=true;
@@ -2168,7 +2169,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
 
   function startEncounter(encounter) {
     if(!encounter || battle || !mine)return;
-    battle=Eldora.prepare(BattleCore.create(story,encounter,encounter.seed),mine,encounter);
+    battle=Eldora.prepare(BattleCore.create(story,BattleRewards.mark(mine,encounter),encounter.seed),mine,encounter);
     if(!battle)return;
     mountCombat();
   }
@@ -2201,18 +2202,18 @@ function libraryMove(key,x=9,y=11,dir='up'){
     setScreen('battleScreen');
     const owner=battle,route=activeDungeon();
     let discoveryNotice=""; 
-    const guide=Mira.combat(story,owner,route);
+    const guide=owner.wildNebula ? null : Mira.combat(story,owner,route);
     const chapterBoss=route?.campaign ? CampaignDungeons.phaseForBattle(owner) : null;
     // R39-2 already returned to town before saving this battle. Recover its scenery only.
     const painted=owner.shadowChart && !route ? FragmentDungeon.forRecord(Fragments.find(story,owner.shadowChart)) :
       route?.campaign ? CampaignDungeons.presentation(route,chapterBoss,game.floorNumber) : route;
-    if(route && !owner.shadowChart){
+    if(route && !owner.shadowChart && !owner.wildNebula){
       Observation.recordHabitat(story,battle,route.id);
       if(MasterNotes.resolve(story,route,game.floorNumber,battle))showToast('生息地のメモを解明した！');
     }
     persist();
     combatView=BattleUI.mount(el('battleHost'),{
-      story,battle,resumed,continueAuto,guide,shadowLedger:owner.shadowChart?mine?.eldora:null,legacyFinalClear:mine?.legacyFinalClear===true,
+      story,battle,resumed,continueAuto,guide,shadowLedger:mine?.eldora,legacyFinalClear:mine?.legacyFinalClear===true,
       onStreak:owner.streak?(action,auto,active)=>streakDecision(owner,action,auto,active):null,
       autoReady:async()=>{
         await flushSave();
@@ -2417,7 +2418,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       }
       if(lastPurifiedStep && !mine.purifySteps)stepNotices.push('浄化の粉の効果が切れた。');
       if(trap){startDungeonBattle(eventState());return;}
-      startEncounter(encounter);
+      startEncounter(BattleRewards.onEncounter(story,mine,encounter));
     },
     drawLoot:(g,ctx,layer)=>{
       if(g.area==='mine')window.DungeonRemaster?.atmosphere(ctx,layer.room,layer.x,layer.y);
@@ -4051,7 +4052,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R47-10.sav');
+        exportFile(blob,'Seimyaku2_Save_R47-11.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

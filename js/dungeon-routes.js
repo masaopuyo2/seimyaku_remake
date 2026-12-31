@@ -428,6 +428,7 @@ window.CampaignDungeons = (() => {
         (run.campaignWins.length!==runSequence(route,run).length || route.cleared(story)));
     }
     if(battle.kind!=='wild' || battle.campaignPhase!==undefined || stageAt(route,world.floorNumber).length)return false;
+    if(battle.wildNebula)return BattleRewards.validWild(story,run,world,route,battle);
     const pool=route.engine.wildPool(world.floorNumber);
     const slots=battle.enemies.map(unit=>Companions.speciesSlots(unit.species));
     return slots.every(cost=>cost!==null) && slots.reduce((sum,cost)=>sum+cost,0)<=Companions.CAPACITY &&
@@ -761,7 +762,7 @@ window.DungeonRoutes = (() => {
     const route = get(id,story);
     if(!route || !status(route,story).canEnter)return null;
     // Adopt the new optional layer once at the gateway. Existing runs never opt in on resume.
-    const fresh=run=>{if(run)run.bookVoyage=1;return run;};
+    const fresh=run=>{if(run){run.bookVoyage=1;run.rewardRule=1;}return run;};
     if(route.observation)return ObservationRoutes.atEntrance(game) ? fresh(route.engine.enter(game,story,seed)) : null;
     if(route.fragment)return atFragmentGate(game) ? fresh(route.engine.enter(game,story,seed)) : null;
     if((typeof seed!=='string' && !Number.isFinite(seed)) || !atGate(game))return null;
@@ -807,6 +808,12 @@ window.DungeonRoutes = (() => {
   function validBattle(run,world,battle,story) {
     const route=forRun(run,story);
     if(!route || !battle || battle.kind==='arena'||!Eldora.validFight(run,battle))return false;
+    // Chest ambushes and the detached giant keep their own reward contract.
+    const expected=battle.shadowChart!==undefined || battle.eldora?.trap ? undefined : run.rewardRule;
+    if(battle.rewardRule!==expected)return false;
+    if(expected===1 && battle.kind==="wild" && !battle.dungeonEvent && !battle.wildNebula &&
+       (!Array.isArray(battle.enemies) || battle.enemies.some(u=>BattleData.SPECIES[u?.species]?.trainingOnly)))return false;
+    if(battle.wildNebula!==undefined && !BattleRewards.validWild(story,run,world,route,battle))return false;
     if((route.campaign || route.observation) && battle.dungeonEvent){
       const event=battle.dungeonEvent,state=window.DungeonEvents?.get(run,world.floorNumber);
       if(!state || state.status!=='active' || state.kind!==event.kind || state.seed!==event.seed ||
@@ -834,7 +841,7 @@ window.DungeonRoutes = (() => {
         return finalFloor && battle.shadowChart===route.id && RecipeDiscovery.validShadow(story,battle);
       return battle.kind==='boss' ? finalFloor && validGuardianTeam(route,battle.enemies,story) :
         battle.kind==='wild' && (!finalFloor||!!battle.eldora?.trap) &&
-        (event&&event.kind!=="nest"||battle.enemies.every(unit=>FragmentDungeon.isWildSpecies(route.record,unit?.species)));
+        (battle.wildNebula || event&&event.kind!=="nest" || battle.enemies.every(unit=>FragmentDungeon.isWildSpecies(route.record,unit?.species)));
     }
     if (event) {
       const state=window.DungeonEvents?.get(run,world.floorNumber);

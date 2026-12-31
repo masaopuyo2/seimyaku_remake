@@ -254,6 +254,7 @@ window.ObservationRoutes = (() => {
         world.floorNumber<2 || world.floorNumber>route.definition.floors ||
         !Array.isArray(battle.enemies) || !battle.enemies.length || !partyFits(battle.enemies))return false;
     const {wild}=pools(route,route.door.index);
+    if(battle.wildNebula)return !run.observationRewarded && BattleRewards.validWild(story,run,world,route,battle);
     if(!battle.enemies.every(unit=>wild.includes(unit.species)))return false;
     return battle.kind==='boss'
       ? world.floorNumber===route.definition.floors && battle.enemies[0].species===route.definition.boss &&

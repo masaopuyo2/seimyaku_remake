@@ -471,6 +471,9 @@ window.BattleFX = (() => {
     const settle=()=>{impact();followup();third();};
     if(!field?.isConnected||opts.signal?.aborted||document.hidden){settle();return Promise.resolve();}
     const key=event.skill||event.id||'hit',actor=opts.actor||event.actor||{};
+    if(event.type==='action' && !opts.legacyFX && (window.NovaFX?.has(key)||opts.royalCall&&window.NovaFX)){
+      return NovaFX.play(field,event,{...opts,onImpact:impact,onFollowup:followup,onThird:third},{running,settle,describe,targetNode});
+    }
     if(event.type==='action' && window.LiveSkillFX?.has(key)){
       return LiveSkillFX.play(field,event,opts,{running,prepare,atlases,settle});
     }
@@ -607,6 +610,9 @@ window.BattleFX = (() => {
   }
   // Same choreography used by the review contact sheets and replayable previews.
   function drawFrame(canvas,id,progress,opts={}){
+    if(!opts.legacyFX && window.NovaFX?.has(id)){
+      return NovaFX.draw(canvas,id,clamp(0,1,progress)*NovaFX.timing(id).duration,{...opts,pts:opts.points});
+    }
     const desc=describe(id,opts.actor,opts.action||window.BattleData?.ACTIONS?.[id],opts.normalStyle);
     const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
     const points=opts.points||[{x:canvas.width/2,y:canvas.height*.55,scale:Math.min(canvas.width/90,canvas.height/76),outcomes:[]}];

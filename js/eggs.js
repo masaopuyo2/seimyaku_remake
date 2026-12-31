@@ -52,6 +52,7 @@ window.Eggs = (() => {
   const state=story=>story.eggs ??= empty();
   const entries=list=>Array.isArray(list)?list:[];
   const hasType=type=>typeof type==='string' && Object.hasOwn(pools,type);
+  const eliteSpecies=row=>Object.hasOwn(Retune.config.eliteEggs,row.type) && pools[row.type]?.includes(row.species);
   const stepCount=value=>Number.isSafeInteger(value) && value>=0;
 
   function weightedIndex(weights,divisor,random) {
@@ -71,11 +72,17 @@ window.Eggs = (() => {
   function validResult(row) {
     if(!row || !hasType(row.type) || !membership[row.type].has(row.species) || typeof row.skill!=='string')return false;
     if(row.denPlus!==undefined&&(!['chaos','mystic'].includes(row.type)||!Number.isInteger(row.denPlus)||row.denPlus<3||row.denPlus>30))return false;
+    if(row.elitePlus!==undefined&&(row.denPlus!==undefined || !Number.isInteger(row.elitePlus) ||
+       row.elitePlus<3 || row.elitePlus>30 || !eliteSpecies(row)))return false;
     const tier=SKILLS[row.skill]?.eggTier;
     return Number.isSafeInteger(tier) && types[row.type].tiers[tier]>0 &&
       BattleData.EGG_SKILLS?.[tier]?.includes(row.skill)===true;
   }
-  const resultFields=({type,species,skill,denPlus})=>({type,species,skill,...(denPlus?{denPlus}:{})});
+  // Elite rewards are new. A previously legal species from an old egg table
+  // can still hatch from that egg, but cannot arrive in this reward slot.
+  const validElite=row=>validResult(row) && row.denPlus===undefined && eliteSpecies(row);
+  const resultFields=({type,species,skill,denPlus,elitePlus})=>({type,species,skill,
+    ...(denPlus?{denPlus}:{}),...(elitePlus?{elitePlus}:{})});
 
   function draw(table,type,random) {
     if(!hasType(type) || !table[type].length)return null;
@@ -111,7 +118,7 @@ window.Eggs = (() => {
   }
   function admit(story,result) {
     if(!freeSpace(story))return false;
-    const mon=Companions.newMonster(story.nextUid,result.species,1,result.denPlus||0);
+    const mon=Companions.newMonster(story.nextUid,result.species,1,result.elitePlus??result.denPlus??0);
     if(!mon)return false;
     mon.origin='egg';
     // Keep the species' native tree first. A full set moves the last school
@@ -171,7 +178,9 @@ window.Eggs = (() => {
     const data=raw?.eggs;
     if(!data)return {};
     const sealed=row=>row?.type==='mystery';
-    const special=['walking','waiting','notices'].flatMap(key=>entries(data[key]).filter(sealed));
+    const records=['walking','waiting','notices'].flatMap(key=>entries(data[key]));
+    if(records.some(row=>row?.elitePlus!==undefined&&!validResult(row)))return null;
+    const special=records.filter(sealed);
     if(special.length && (!raw.streak?.purchased?.mystery ||
       special.some(row=>row.species!==mystery.species || row.skill!==null) ||
       entries(data.walking).filter(sealed).length+entries(data.waiting).filter(sealed).length>1 ||
@@ -186,5 +195,5 @@ window.Eggs = (() => {
     ).map(row=>({...resultFields(row),phase:row.phase}));
     return walking.length || waiting.length || notices.length ? {eggs:{walking,waiting,notices}} : {};
   }
-  return Object.freeze({types,typeIds,typeWeights,drawType,validResult,roll,replayOldOffer,add,grant,grantMystery,advance,collect,notifications,acknowledge,restore});
+  return Object.freeze({types,typeIds,typeWeights,drawType,validResult,validElite,roll,replayOldOffer,add,grant,grantMystery,advance,collect,notifications,acknowledge,restore});
 })();

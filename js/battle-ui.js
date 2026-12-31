@@ -109,7 +109,7 @@ window.BattleUI = (() => {
     result.append(node('h2','',resultNames.win));
     if(prize)result.append(BookVoyage.receipt(prize));
     const loot=[],messages=[],entries=Object.entries(BattleData.ITEMS);
-    const gear=Object.values(BattleData.WEAPONS),eggs=Object.values(window.Eggs?.types||{});
+    const gear=Object.values(BattleData.WEAPONS),eggs=Object.entries(window.Eggs?.types||{});
     const digits=value=>value.replace(/\B(?=(\d{3})+(?!\d))/g,',');
     for(const row of receipts.children){
       const text=row.textContent;
@@ -131,7 +131,7 @@ window.BattleUI = (() => {
       const [itemId,item]=matches.length===1?matches[0]:[];
       const piece=window.Fragments?.TYPES.find(t=>label===Fragments.pieceName(t.id)||label.startsWith(Fragments.pieceName(t.id)+'（'));
       const weapon=gear.find(t=>t.name===label);
-      const egg=eggs.find(t=>t.name===label.replace(/^巣窟産・/,''));
+      const egg=eggs.find(([,t])=>t.name===label.replace(/^巣窟産・/,''));
       if(!match&&!piece&&!item&&!weapon&&!egg){
         messages.push(row.cloneNode(true));continue;
       }
@@ -147,6 +147,7 @@ window.BattleUI = (() => {
       }
       const gem=row.querySelector('.fr-gem');
       if(gem)line.append(gem.cloneNode());
+      else if(egg && window.EggPresentation)line.append(EggPresentation.icon(egg[0]));
       else {
         const mark=node('span','bf-loot-mark',rare?'✦':weapon?'⚔':item?.icon||'◆');
         line.append(itemId&&!piece&&!weapon&&!egg?ItemArt.icon(itemId,mark):mark);
@@ -383,6 +384,7 @@ window.BattleUI = (() => {
     b.querySelector('span').textContent='×'+n;
     b.setAttribute('aria-label','オート速度 現在'+n+'倍、押すと'+(n%3+1)+'倍');
   }
+  const royalCalls=new WeakSet();
   function mount(host,options){
     const {story,battle}=options,core=window.BattleCore;
     if(!host||!battle||!core)throw new Error('戦闘画面を開くためのデータがありません。');
@@ -396,6 +398,15 @@ window.BattleUI = (() => {
     if(options.guide)box.classList.add('bf-mira');
     const formation=mountField(box,{battle,story,portrait:options.portrait,background:options.background});
     const {field,views}=formation;
+    if(battle.royal){
+      const partner=battle.enemies.find(e=>e.species===1107);
+      // On a restored battle reuse the turn log. Don't add presentation fields to saves.
+      if(battle.turn>1&&partner&&(!battle.log?.some(e=>e.turn===1)||
+         battle.log.some(e=>e.actor===partner.key&&e.tone===''&&e.text?.startsWith(partner.name+'の')))){
+        royalCalls.add(battle);
+      }
+      if(!royalCalls.has(battle))window.NovaFX?.prepareRoyal();
+    }
     const banner=node('div','bf-banner');banner.setAttribute('aria-live','off');banner.hidden=true;
     const panel=node('section','bf-deck');panel.setAttribute('aria-label','戦闘コマンド');
     // Keep the unit card scrollable, but intercept even taps above disabled commands.
@@ -614,7 +625,10 @@ window.BattleUI = (() => {
         for(const [id,name] of Object.entries({hp:'HP',mp:'MP',atk:'攻撃',def:'守備',spd:'素早さ',wis:'賢さ'})){
           grid.append(node('dt','',name),node('dd','',id==='hp'||id==='mp'?shown[id]+' / '+u.stats[id]:u.stats[id]));
         }
-        const state=effectList(shown);trayBody.append(sub,grid,node('p','','状態　'+(u.hp<=0?'戦闘不能':state.join('・')||'正常')));
+        const state=effectList(shown);trayBody.append(sub,grid,node('p','','状態　'+(u.fled?'逃走':u.hp<=0?'戦闘不能':state.join('・')||'正常')));
+        if(u.wildNebula){
+          trayBody.append(node('p','bf-shell','星晶の外殻　物理・魔法に強く、状態異常にもかかりにくい。会心の一撃は守備力と外殻を無視する。'));
+        }
       }
       close.focus({preventScroll:true});renderDeck();
     }
@@ -691,19 +705,19 @@ window.BattleUI = (() => {
       }
     }
     function showItems(){
-      deckHead('使用予約','道具・肉あわせて1ターンに1個',true);
+      deckHead('使用予約',battle.wildNebula?'この魔物は勧誘できません。':'道具・肉あわせて1ターンに1個',true);
       const tabs=node('div','bf-item-tabs'),list=node('div','bf-options bf-item-list');
       const filters=node('div','bf-item-filters');
       tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','持ち物の種類');
       list.id=(host.id||'bf')+'-item-list';list.setAttribute('role','tabpanel');
-      const meatLabel=battle.kind==='wild' ? '肉（上限'+Recruitment.formatRate(Recruitment.maxRate(battle,story))+'）' : '肉';
+      const meatLabel=battle.wildNebula ? '肉（使用不可）' : battle.kind==='wild' ? '肉（上限'+Recruitment.formatRate(Recruitment.maxRate(battle,story))+'）' : '肉';
       for(const [value,label] of [['tools','道具'],['meat',meatLabel]]){
         const tab=node('button','bf-btn bf-item-tab',label);
-        tab.type='button';tab.dataset.bfItemTab=value;tab.id=list.id+'-'+value;
+        tab.type='button';tab.disabled=!!battle.wildNebula && value==='meat';tab.dataset.bfItemTab=value;tab.id=list.id+'-'+value;
         tab.setAttribute('role','tab');tab.setAttribute('aria-controls',list.id);tabs.append(tab);
       }
       tabs.onkeydown=e=>{
-        if(drawer||busy||!e.target.matches('[role=tab]'))return;
+        if(drawer||busy||battle.wildNebula||!e.target.matches('[role=tab]'))return;
         const other=itemTab==='meat'?'tools':'meat';
         const target={ArrowLeft:other,ArrowRight:other,Home:'tools',End:'meat'}[e.key];
         if(!target)return;
@@ -1059,7 +1073,7 @@ window.BattleUI = (() => {
           const escapeButton=button('escape','逃げる','escape');
           autoButton.setAttribute('aria-pressed',String(plan==='auto'||auto));
           escapeButton.setAttribute('aria-pressed',String(plan==='escape'));
-          const itemButton=button('items','道具・肉','items');
+          const itemButton=button('items',battle.wildNebula?'道具':'道具・肉','items');
           const ordersButton=button('orders','命令する','command');
           if(battle.royal){
             escapeButton.disabled=true;
@@ -1317,7 +1331,13 @@ window.BattleUI = (() => {
           anim=new AbortController();
           try{
             formation.layout();
-            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,speed:auto?autoSpeed():1,reduced,onResult,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup,onThird:()=>showBeat(3)});
+            // The arena partner has a different move pool. Only dress the first attack.
+            // Keep the command name, targets, rolls and move list from the resolved turn.
+            const royalCall=battle.royal===true && !!window.NovaFX && !royalCalls.has(battle) &&
+              actor?.species===1107 && battle.enemies.some(enemy=>enemy.key===e.actor) &&
+              (e.skill==='hit'||['physical','magic'].includes(action?.kind)) && (action?.hits||1)===1;
+            if(royalCall)royalCalls.add(battle);
+            await window.BattleFX.play(field,{...e,outcomes},{actor,targets,royalCall,speed:auto?autoSpeed():1,reduced,onResult,legacyCleanse,signal:anim.signal,onImpact:impact,onFollowup:followup,onThird:()=>showBeat(3)});
           }catch(error){if(!anim?.signal.aborted)console.warn('戦闘演出を終了しました。',error);}
           finally{anim=null;}
         }

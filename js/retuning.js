@@ -6,6 +6,11 @@ window.Retune=(()=>{
   levels:[110,120,140,160,180,200],waves:[40,45,50,55,60,70],
   chaos:[.10,.25,.40,.60,.75,.90],fixed:[1,1,2,3,4,5],slots:[2,2,3,3,4,5],
   denRate:.09,eliteRate:.06,drop:1,eliteStar:.25,tuneRate:.03,
+  // After the existing book draw misses, split only the remaining 70 tickets.
+  eliteSlots:{royalMeat:20,egg:10,piece:20,breakthrough:5,special:1,salve:14},
+  eliteEggs:{giant:40,calamity:30,mystic:20,chaos:10},elitePlus:.20,
+  eggPlusRanges:[[3,8],[5,10],[8,15],[10,20],[15,25],[20,30]],
+  eliteBreak:[[56,60],[61,65],[66,70],[71,75],[76,80],[80,80]],
   royalRate:.02,meatSize:[0,1,.75,.5,0],steps:3000,escort:.5,maxLevel:90,baseLevel:58,
   wildSlope:.0022,bossSlope:.0025,hpSlope:.011,minHp:20000,hpAnchor:100000,
   loot:{piece:20,fragmentTuning4:15,mystic:10,chaos:5,royalMeat:15,mirror:10,seed:15,recipeClueHigh:10}
@@ -136,6 +141,27 @@ window.Retune=(()=>{
     prize.result.denPlus=Fragments.nestPlus(p,'egg',r);
     return prize;
  }
+ function eliteFallback(s,p,r){
+   const i=tier(p);
+   if(i<0||!Number.isSafeInteger(p)||p>config.cap)return null;
+   const choose=table=>{
+     let n=Math.floor(r()*Object.values(table).reduce((a,b)=>a+b,0));
+     return Object.keys(table).find(k=>(n-=table[k])<0);
+   };
+   const type=choose(config.eliteSlots);
+   if(type==='egg'){
+     const result=Eggs.roll(choose(config.eliteEggs),r);
+     if(!result)return null;
+     if(r()<config.elitePlus)result.elitePlus=Fragments.nestPlus(p,'egg',r);
+     return {kind:'egg',elite:true,result};
+   }
+   if(type==='salve'||type==='royalMeat')return {kind:'item',id:type,count:1};
+   const special=type==='special'?Fragments.SPECIAL.filter(k=>Fragments.available(s,k.id)):[];
+   const piece=pick(special.length?special:Fragments.NORMAL,r);
+   const [lo,hi]=config.eliteBreak[i];
+   const points=type==='breakthrough'?(lo+Math.floor(r()*(hi-lo+1)))*config.unit:44000+Math.floor(r()*8001);
+   return {kind:'fragment',type:piece.id,points,rank:8,count:1};
+ }
  function prize(random){
    let x=random()*100;
    const k=Object.keys(config.loot).find(k=>(x-=config.loot[k])<0)??'seed';
@@ -156,5 +182,5 @@ window.Retune=(()=>{
    return messages;
  }
  return Object.freeze({config,base,value,format,manage,recent,restore,lock,discard,refund,dismantle,quote,boost,
-    unlocked,canRetune,balance,high,tier,gone,strength,extraKind,encounter,special,extras,denPrize,stars,pool,support});
+    unlocked,canRetune,balance,high,tier,gone,strength,extraKind,encounter,special,extras,denPrize,eliteFallback,stars,pool,support});
 })();
