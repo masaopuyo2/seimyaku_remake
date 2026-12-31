@@ -368,7 +368,8 @@ window.Recommendations = (() => {
       function draw(){
         const total=pages();
         page=Math.min(total-1,Math.max(0,page));
-        nav.hidden=false;count.value=page+1;end.textContent='/ '+total;
+        body.classList.toggle('ep-compact',total===1);
+        nav.hidden=total===1;count.value=page+1;end.textContent='/ '+total;
         first.disabled=prev.disabled=page===0;last.disabled=next.disabled=page+1===total;
         count.disabled=total===1;
         const cards=[];

@@ -74,15 +74,13 @@ window.WhistleEquipment=(()=>{
       function details(){
         const m=current();
         if(!live(body)||!m)return;
-        const panel=el('div',null,'ep-view rk-details eq-detail');
-        const identity=el('div',null,'ep-plate ep-identity');
-        identity.append(image(m.species,m.uid),el('strong',who(m)+'　Lv.'+m.lv));
+        const panel=WhistleRoster.memberView(story,m,picker,{portrait:image(m.species,m.uid)});
         const history=story.breedingHistory?.find(h=>h.child?.uid===m.uid);
         const parents=history?.parents.map(x=>SPECIES[x.species]?.name)||m.parents?.map(n=>'#'+n);
         const def=SPECIES[m.species];
         const resistance=BattleData.ELEMENTS[def.resistance]?.name||'標準';
         const note=el('div','耐性　'+resistance+'　　両親　'+(parents?.join(' × ')||'記録なし'),'eq-lineage');
-        panel.append(identity,WhistleRoster.stats(story,m,picker),note);
+        panel.append(note);
         show('equipment-profile','仲間の詳細',panel,[step('townBack','戻る',roster),
           step('gearPick','武器を選ぶ',()=>{if(live(panel)){uid=m.uid;draw('#gearRoster')}},true)],roster);
       }

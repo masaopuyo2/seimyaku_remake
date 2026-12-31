@@ -228,7 +228,7 @@ window.BreedingWorkshop = (() => {
       const back=()=>home('',memberSelector(m.uid));
       if(parents.includes(m.uid))return showMember(m,back);
       if(!errorOf(m)&&parents.includes(0))return setParent(parents.indexOf(0),m.uid);
-      const panel=view('wk-center');
+      const panel=view('wk-center ep-compact');
       panel.append(portrait(m,story.party.includes(m.uid)?'出撃':'控え',()=>showMember(m,()=>pick(m))));
       if(errorOf(m))panel.append(box('wk-warn',errorOf(m)));
       else{
@@ -331,7 +331,7 @@ window.BreedingWorkshop = (() => {
       home();
     }
     function tools(back){
-      const panel=view('wk-tools');
+      const panel=view('wk-tools ep-compact');
       const rec=btn('おすすめ配合',()=>openRecommendations(),'','breed-recommend');
       rec.disabled=ready()<2;panel.append(rec);
       if(recommendState.fromPair&&recommendState.state?.target!=null&&recommendState.listState)
@@ -458,7 +458,7 @@ window.BreedingWorkshop = (() => {
       if(!selected.orb)priorOrb={id:selected.id,accepted};
       const [kept,giver]=side==='A'?pair:[pair[1],pair[0]];
       const cost=StarOrb.settings.cost;
-      const body=view('wk-orb-view');
+      const body=view('wk-orb-view ep-compact');
       body.append(line('星昇の宝珠　所持 '+(story.bag.starOrb||0)+' 個　／　必要 '+cost+' 個','wk-headline'),
         line('どちらの姿を残しますか？'));
       const row=element('div','wk-pair');
@@ -641,7 +641,7 @@ window.BreedingWorkshop = (() => {
       document.getElementById('breed-review').disabled=!out?.valid;
     }
     function reviewPages(a,b,forecast){
-      const page=view('wk-review');
+      const page=view('wk-review ep-compact');
       const body=element('div','wk-receipt-pages');
       page.append(body);
       const pages=[['確認',()=>{
@@ -827,7 +827,7 @@ window.BreedingWorkshop = (() => {
 
     function showHistory(offset,returnToGuide=null) {
       const count=2;
-      const body=view('wk-history'),records=story.breedingHistory,entries=records.slice(Math.max(0,records.length-offset-count),records.length-offset).reverse();
+      const body=view('wk-history ep-compact'),records=story.breedingHistory,entries=records.slice(Math.max(0,records.length-offset-count),records.length-offset).reverse();
       const recorded=mon=>Observation.hasOwned(story,mon.species) && !BreedingGuide.concealed(story,mon.species);
       const recordName=mon=>recorded(mon)?nameOf(mon):'？？？？';
       const list=element('ol','br-history-list');

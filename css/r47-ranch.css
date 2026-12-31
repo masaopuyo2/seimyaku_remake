@@ -146,19 +146,6 @@
 #modal .rk-home.ep-sheet{
   height:auto;grid-template-rows:minmax(0,auto) clamp(94px,17dvh,132px) auto;
 }
-#modal .rk-home .ep-faces{
-  grid-template-rows:repeat(var(--faces-rows),minmax(0,1fr));
-  height:calc(var(--faces-rows) * min(18.5vw,84px) + 4px);max-height:100%;
-}
-#modal .rk-home .ep-faces:has(.ep-empty){height:96px}
-#modal .rk-home .ep-faces:has(.ep-card):not(:has(:nth-child(5))){
-  display:flex;gap:3%;justify-content:center;align-items:center;
-}
-#modal .rk-home .ep-card{width:min(18cqw,calc(100cqh / var(--faces-rows) - 4px))}
-#modal .rk-home .ep-nav:has(.ep-count:disabled){display:flex;justify-content:center;gap:12px}
-#modal .rk-home .ep-nav .rk-reset{font-size:13px;padding-inline:12px}
-#modal .rk-home .ep-nav:has(.ep-count:disabled) .ep-flip{display:none}
-#modal .rk-home .ep-nav .ep-count:disabled{border:none;background:none;color:var(--muted);font-size:13px}
 #modal .rk-home>.rk-profile{grid-template-rows:auto auto;grid-template-columns:clamp(56px,10dvh,78px) minmax(0,1fr)}
 #modal .rk-home>.rk-profile>img{height:clamp(56px,10dvh,78px)}
 #modal .rk-home>.rk-profile:not(:has(img)){padding-block:12px}
@@ -173,19 +160,17 @@
 }
 
 /* Anchor the detail header so switching tabs doesn't move the controls. */
-#modal[open]:has(#dialogBody>:is(.rk-details,.rk-swap,.rk-gear,.rk-filter,.rk-jump)){
+#modal[open]:has(#dialogBody>:is(.rk-details,.rk-swap,.rk-gear)){
   height:fit-content;
 }
 #modal[open]:has(#dialogBody>.rk-details){
   --rk-top:clamp(5px,40dvh - 248px,max(112px,50dvh - 380px));
   margin-block:var(--rk-top) auto;max-height:calc(100dvh - var(--rk-top) - 6px);
 }
-#modal[open]:has(#dialogBody>:is(.rk-details,.rk-swap,.rk-gear,.rk-filter,.rk-jump)) #dialogBody{
+#modal[open]:has(#dialogBody>:is(.rk-details,.rk-swap,.rk-gear)) #dialogBody{
   height:auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
 }
-#modal :is(.rk-details,.rk-swap,.rk-gear,.rk-filter,.rk-jump).ep-view{height:auto}
-#modal .rk-jump.ep-view{padding:8px 6px}
-#modal .rk-jump .ep-amount:empty{display:none}
+#modal :is(.rk-details,.rk-swap,.rk-gear).ep-view{height:auto}
 #modal .rk-gear .rk-search input{height:40px}
 #modal .rk-gear>.ep-tabs{gap:14px}
 #modal :is(.rk-details,.rk-check,.rk-editor)>.rk-profile{

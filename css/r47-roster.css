@@ -1,5 +1,5 @@
-/* 15 faces per page. The middle and bottom rows stay fixed even on an
-   empty page. Keep the footer outside every editable panel. */
+/* Keep the footer outside every editable panel. Multi-page rosters keep
+   all 15 slots, so flipping pages never moves the parent or child rows. */
 #modal[open]:has(#dialogBody>:is(.ep-sheet,.ep-view)){
   --line:#3e5757;--muted:#b3c6bf;--paper:#f2eedf;--gold:#e8c98b;
   --ep-surface:#172f34;--ep-well:#10252b;--ep-border:#58746c;
@@ -104,21 +104,18 @@
 #modal .ep-empty{grid-area:1/1/-1/-1;display:grid;gap:12px;text-align:center}
 #modal .ep-empty button{min-height:40px}
 #modal .ep-jump,#modal .ep-find{padding:4px;gap:10px}
-#modal .ep-jump{padding-top:12dvh}
+#modal .ep-jump.ep-view{padding:8px 6px}
+#modal .ep-jump .ep-amount:empty{display:none}
 #modal .ep-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
 #modal .ep-view.ep-find :is(select,input,button),#modal .ep-jump input{height:clamp(37px,5.6dvh,48px);margin-top:3px}
 #modal .ep-view.ep-find :is(label,small){font-size:13px;color:var(--muted)}
 #modal .ep-amount{color:var(--gold);font-size:15px;text-align:center}
-#modal .ep-identity{display:flex;gap:12px;align-items:center;flex:none;height:clamp(88px,16dvh,134px);padding:6px 10px;background:linear-gradient(110deg,#25413f,#1a3035 72%)}
-#modal .ep-identity img{width:26%;height:100%}
-#modal .ep-identity strong{color:var(--paper);font:700 17px/1.45 var(--serif)}
 #modal .ep-stats-view{display:flex;flex-direction:column;gap:clamp(5px,1dvh,11px)}
 #modal .ep-stats-view{flex:1;padding:clamp(6px,1.2dvh,12px);font-size:14px}
 #modal .ep-attributes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
 #modal .ep-stat{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:7px;background:var(--ep-well);border-radius:1px}
 #modal .ep-stat strong{color:var(--gold)}
 #modal .ep-card .ep-reference{top:-3px;right:-3px;bottom:auto;background:#214a45}
-#modal .ep-stats-view .ep-pin{flex:.82;border-color:#a49062}
 #modal .ep-stat-diff{display:grid;grid-template-columns:auto 1fr;text-align:right;padding:3px 6px;row-gap:0}
 #modal .ep-stat-diff>:last-child{grid-column:2;font-size:12px}
 #modal .ep-up{color:var(--mint)}
@@ -170,8 +167,6 @@
 @media(max-height:690px),(max-width:345px){
   #modal .ep-view.ep-find{gap:5px}
   #modal .ep-fields{gap:4px 8px}
-  #modal .ep-identity{height:82px;font-size:12px}
-  #modal .ep-identity strong{font-size:13px}
   #modal .ep-stats-view{font-size:13px;gap:5px}
   #modal .ep-board{padding:5px 7px}
   #modal .ep-nav{gap:3px;grid-template-columns:1fr 1fr 3.1fr 1fr 1fr}
@@ -186,6 +181,37 @@
   #modal:has(#dialogBody>:is(.ep-sheet,.ep-view)) #modalX{height:32px}
   #modal .ep-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
   #modal .ep-view.ep-find :is(select,input,button){height:30px}
+}
+/* Only the middle row may scroll when the keyboard or larger text
+   leaves less room. The heading and action buttons stay in reach. */
+#modal[open]:has(#dialogBody>.ep-compact,#dialogBody>.ep-sheet>.ep-brief){
+  height:fit-content;
+}
+#modal[open]:has(#dialogBody>.ep-compact,#dialogBody>.ep-sheet>.ep-brief) #dialogBody{
+  height:auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+#modal .ep-view.ep-compact{height:auto}
+/* A short roster uses only the rows that can be filled. */
+#modal :is(.rk-home,.ep-brief) .ep-faces{
+  grid-template-rows:repeat(var(--faces-rows),minmax(0,1fr));
+  height:calc(var(--faces-rows) * min(18.5vw,84px) + 4px);max-height:100%;
+}
+#modal .rk-home .ep-faces:has(.ep-empty){height:96px}
+#modal :is(.rk-home,.ep-brief) .ep-faces:has(.ep-card):not(:has(:nth-child(5))){
+  display:flex;gap:3%;justify-content:center;align-items:center;
+}
+#modal :is(.rk-home,.ep-brief) .ep-card{width:min(18cqw,calc(100cqh / var(--faces-rows) - 4px))}
+#modal .ep-board .ep-nav:has(.ep-count:disabled){display:flex;justify-content:center;gap:12px}
+#modal .ep-board .ep-nav .rk-reset{font-size:13px;padding-inline:12px}
+#modal .ep-board .ep-nav:has(.ep-count:disabled) .ep-flip{display:none}
+#modal .ep-board .ep-nav .ep-count:disabled{border:none;background:none;color:var(--muted);font-size:13px}
+#modal .ep-sheet:has(>.ep-brief){
+  height:auto;grid-template-rows:auto clamp(94px,17dvh,144px) clamp(107px,20dvh,156px);
+}
+#modal .ep-brief .ep-faces{height:calc(var(--faces-rows) * min(18.5vw,84px,12dvh) + 4px)}
+#modal .ep-brief .ep-faces:has(.ep-empty){height:84px}
+@media(max-height:590px){
+  #modal .ep-brief .ep-faces{height:calc(var(--faces-rows) * 10dvh + 4px)}
 }
 /* Explanations stay inside the workshop, above the controls that opened them. */
 #modal .ep-hint[open]{

@@ -100,8 +100,6 @@
 #modal .eq-roster .ep-board{flex:none}
 #modal .eq-roster .ep-faces{max-height:none}
 #modal .eq-roster .eq-selected{flex:none}
-#modal .eq-detail .ep-identity{height:auto;padding:6px}
-#modal .eq-detail .ep-identity img{width:48px;height:48px}
 #modal .eq-lineage{padding:3px}
 @media(max-width:370px),(max-height:764px){
   #modal[open]:has(#dialogBody>:is(.eq-view,.eq-roster)){

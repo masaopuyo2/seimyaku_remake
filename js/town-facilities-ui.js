@@ -638,7 +638,7 @@ window.TownFacilities = (() => {
         img.alt='';img.draggable=false;
         return img;
       }
-      function profile(m,notice='',extra=false,detail=false){
+      function profile(m,notice='',extra=false){
         const box=panel('rk-profile');
         box.setAttribute('aria-live','polite');
         if(!m){
@@ -650,15 +650,13 @@ window.TownFacilities = (() => {
         const line=element('div',null,'rk-line');
         line.append(name,label('#'+m.uid));
         const traits=def.family+'　'+BattleData.ELEMENTS[def.element].name+'属性';
-        const flags=[active?'出撃中':'控え',detail?traits:'',m.hp<=0?'戦闘不能':detail?'':'HP '+m.hp,
+        const flags=[active?'出撃中':'控え',m.hp<=0?'戦闘不能':'HP '+m.hp,
           m.favorite?'♥':'',m.breedProtected?'保護中':'',m.awakened?'✦覚醒':''];
         const info=element('div',null,'rk-copy');
         info.append(line,label('Lv.'+m.lv+' ＋'+m.plus+'　'+BattleData.RANKS[def.rank]+'ランク　'+
           BattleData.SIZES[def.size]+'・'+cost(m)+'枠','rk-tags'),
           label(flags.filter(Boolean).join('　'),'rk-flags'));
-        if(detail){
-          if(m.nickname)info.append(label(def.name,'rk-species'));
-        }else if(extra)info.append(label(def.name+' ・ '+def.family+' ・ '+BattleData.ELEMENTS[def.element].name+'属性'));
+        if(extra)info.append(label(def.name+' ・ '+traits));
         box.append(portrait(m),info);
         if(notice){
           const note=label(notice,'rk-note');
@@ -867,7 +865,7 @@ window.TownFacilities = (() => {
       function details(uid,ref,manage=false,notice='',target){
         const m=member(uid);
         if(!m)return home(stale);
-        const body=view('rk-details');
+        const body=WhistleRoster.memberView(story,m,state,{portrait:portrait(m),notice,manage,management});
         const oldIndex=state.rows.findIndex(row=>row.uid===uid);
         const leave=()=>{
           if(busy)return;
@@ -875,11 +873,6 @@ window.TownFacilities = (() => {
           delete state.changed;
           home('',ref);
         };
-        const card=profile(m,notice,false,true);
-        const pinHost=element('div',null,'rk-compare');
-        pinHost.append(card.querySelector('.rk-line span'));
-        card.querySelector('.rk-copy').after(pinHost);
-        body.append(card,WhistleRoster.stats(story,m,state,{pinHost,manage,management}));
         function management(root){
           const refresh=(selector,message='')=>{
             state.changed=true;

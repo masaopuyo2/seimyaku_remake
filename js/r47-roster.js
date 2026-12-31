@@ -147,7 +147,8 @@ window.WhistleRoster=(()=>{
     const root=el('section','ep-board ep-plate'),tools=el('div','ep-tools'),faces=el('div','ep-faces'),nav=el('div','ep-nav');
     root.setAttribute('aria-label',parents?'親を選ぶ':'仲間の一覧');
     // Size a short search to its results, but don't shift controls while paging.
-    if(!parents)root.style.setProperty('--faces-rows',Math.max(1,Math.min(3,Math.ceil(rows.length/5))));
+    if(parents&&rows.length<=10)root.classList.add('ep-brief');
+    root.style.setProperty('--faces-rows',Math.max(1,Math.min(3,Math.ceil(rows.length/5))));
     function again(selector){
       redraw();
       focus(document.querySelector('#dialogBody .ep-board '+selector));
@@ -163,7 +164,7 @@ window.WhistleRoster=(()=>{
     function filters(){
       const edit={...q};
       let species=state.species;
-      const view=el('div','ep-view ep-find'+(parents?'':' rk-filter')+(equipment?' eq-filter':''));
+      const view=el('div','ep-view ep-find ep-compact');
       const count=el('strong','ep-amount');
       count.setAttribute('aria-live','polite');
       const update=()=>{count.textContent='該当 '+findRows(s,edit,'acquired',species).length+'体'};
@@ -232,7 +233,7 @@ window.WhistleRoster=(()=>{
       if(!button?.isConnected||button.disabled)focus(jump);
     };
     function jumpTo(){
-      const view=el('div','ep-view ep-jump'+(parents?'':' rk-jump'));
+      const view=el('div','ep-view ep-jump ep-compact');
       const label=el('label','','ページ番号　1 〜 '+total);
       const box=textInput('ページ番号',String(state.page+1),true,accept);
       const msg=el('p','ep-amount');
@@ -254,14 +255,14 @@ window.WhistleRoster=(()=>{
     const jump=action('','ep-count',jumpTo);
     jump.setAttribute('aria-live','polite');
     nav.append(first,prev,jump,next,last);
-    if(!parents&&changed&&total===1&&rows.length)nav.append(action('条件解除','rk-reset',clear));
+    if(changed&&total===1&&rows.length)nav.append(action('条件解除','rk-reset',clear));
     root.append(tools,faces,nav);
     function paint(){
       badge.textContent=state.badge==='rank'?'ランク':'サイズ';
       prev.disabled=first.disabled=state.page===0;
       next.disabled=last.disabled=state.page+1===total;
       const count=(q.party==='reserve'?'控え':q.party?'出撃':'')+rows.length+'体';
-      jump.textContent=!parents&&total===1?count:(state.page+1)+' / '+total+'　'+count;
+      jump.textContent=total===1?count:(state.page+1)+' / '+total+'　'+count;
       jump.setAttribute('aria-label',jump.textContent+(total>1?'　ページを指定':''));
       jump.disabled=total===1;
       const visible=rows.slice(state.page*size,(state.page+1)*size);
@@ -290,7 +291,7 @@ window.WhistleRoster=(()=>{
         if(changed)empty.append(action('条件を解除','',clear));
         else if(!parents&&s.party.length)empty.append(action('全員を見る','',()=>apply({party:''},undefined)));
         faces.append(empty);
-      }else if(parents)while(faces.childElementCount<size)faces.append(el('span','ep-space'));
+      }else if(parents&&total>1)while(faces.childElementCount<size)faces.append(el('span','ep-space'));
     }
     root.flip=delta=>turn(state.page+delta);
     let down=null,timer;
@@ -338,11 +339,26 @@ window.WhistleRoster=(()=>{
       e.preventDefault();e.stopPropagation();panel.flip(e.key==='ArrowLeft'?-1:1);
     }
   },true);
-  function profile(s,m){
-    const def=SPECIES[m.species],box=el('div','ep-identity ep-plate'),copy=el('div','');
-    copy.append(el('strong','',name(m)+'　#'+m.uid),el('div','',RANKS[def.rank]+'ランク　'+SIZES[def.size]+'　Lv.'+m.lv+' ＋'+m.plus),
-      el('div','',[(s.party.includes(m.uid)?'出撃中':'控え'),m.breedProtected?'配合保護中':'',m.favorite?'♥':'',m.hp===0?'戦闘不能':''].filter(Boolean).join('　')));
-    box.append(pic(m,s),copy);return box;
+  // Read-only details and keeper management share one header and tab layout.
+  function memberView(s,m,picker,{portrait=pic(m,s),notice='',...options}={}){
+    const d=Companions.details(m),view=el('div','ep-view rk-details');
+    const card=el('section','ep-plate rk-profile'),copy=el('div','rk-copy');
+    const line=el('div','rk-line'),pinHost=el('div','rk-compare');
+    const flags=[s.party.includes(m.uid)?'出撃中':'控え',d.family+'　'+d.element+'属性',
+      m.hp<=0?'戦闘不能':'',m.favorite?'♥':'',m.breedProtected?'保護中':'',d.awakened?'✦覚醒':''];
+    line.append(el('strong','',d.name));
+    copy.append(line,el('span','rk-tags','Lv.'+d.level+' ＋'+d.plus+'　'+d.rank+'ランク　'+d.size+'・'+d.slots+'枠'),
+      el('span','rk-flags',flags.filter(Boolean).join('　')));
+    if(m.nickname)copy.append(el('span','rk-species',d.speciesName));
+    pinHost.append(el('span','','#'+m.uid));
+    portrait.draggable=false;
+    card.append(portrait,copy,pinHost);
+    if(notice){
+      const note=el('span','rk-note',notice);
+      note.id='ranchActionStatus';note.setAttribute('role','status');card.append(note);
+    }
+    view.append(card,stats(s,m,picker,{...options,detail:d,pinHost}));
+    return view;
   }
   // One table for the profile and the workshop. Only training owns spend controls.
   function milestones(preview,{blocked=()=>false,stored=()=>false,positions=new Map()}={}){
@@ -474,7 +490,7 @@ window.WhistleRoster=(()=>{
       }
     });
   }
-  // Both full profiles show all traits. The smaller workshop preview uses a hint card.
+  // Only the smaller child preview uses a hint card.
   function traitList(d){
     const rows=el('div','rk-traits');
     rows.setAttribute('aria-label','特性と効果');
@@ -501,21 +517,20 @@ window.WhistleRoster=(()=>{
     if(d.xpRemaining)line('次のレベルまで',d.xpRemaining+' EXP');
     return info;
   }
-  function stats(s,m,picker,profile=null){
-    const d=profile?.member||Companions.details(m),root=el('section','ep-stats-view ep-plate');
-    const tabs=el('div','ep-tabs'),state=profile?.state||{positions:new Map()};
+  function stats(s,m,picker,profile){
+    const d=profile.member||profile.detail,root=el('section','ep-stats-view ep-plate');
+    const tabs=el('div','ep-tabs'),state=profile.state||{positions:new Map()};
     const labels=['能力','特性','スキル','特技'];
-    if(profile)labels.push('個体管理');
+    if(profile.management)labels.push('個体管理');
     const controls=labels.map((label,i)=>action(label,'',b=>{
-      if(i===1&&!profile)hint(b,{rows:d.traits.map(t=>({title:t.name,label:t.kind+'　'+d.actionName,text:t.description}))});
-      else if(b.getAttribute('aria-pressed')!=='true'){render(i);focus(b)}
+      if(b.getAttribute('aria-pressed')!=='true'){render(i);focus(b)}
     }));
-    if(profile){
+    if(profile.management){
       controls[0].id=profile.member?'partyOverview':'ranchDetailsOverview';
       controls[4].id=profile.member?'partyManage':'ranchManage';
-      tabs.setAttribute('role','group');
-      tabs.setAttribute('aria-label','仲間の詳細');
-    }else controls[1].setAttribute('aria-haspopup','dialog');
+    }
+    tabs.setAttribute('role','group');
+    tabs.setAttribute('aria-label','仲間の詳細');
     controls[1].disabled=!d.traits.length;
     // Keep the comparison local to this visit. Only retain a UID across saves.
     const pin=action('比較','ep-pin',()=>{
@@ -524,22 +539,19 @@ window.WhistleRoster=(()=>{
     });
     const other=()=>s.roster.find(row=>row.uid===picker.compare);
     tabs.append(...controls);
-    if(!profile||profile.pinHost)(profile?.pinHost||tabs).append(pin);
+    profile.pinHost?.append(pin);
     function render(i){
       const ref=other(),base=ref&&ref!==m?Companions.battleStats(ref):null;
-      pin.textContent=ref?'解除':'比較';
+      pin.textContent=ref?'比較解除':'比較';
       pin.setAttribute('aria-pressed',String(!!ref));
       pin.title=ref?'比較を終了する':'この仲間を比較の基準にする';
-      controls.forEach((b,k)=>{if(profile||k!==1)b.setAttribute('aria-pressed',String(i===k))});
-      if(profile){
-        profile.onTab?.(i);
-        root.dataset.section=['stats','traits','skills','moves','manage'][i];
-        pin.textContent=ref?'比較解除':'比較';
-        pin.setAttribute('aria-label',pin.title);
-      }
+      pin.setAttribute('aria-label',pin.title);
+      controls.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
+      profile.onTab?.(i);
+      root.dataset.section=['stats','traits','skills','moves','manage'][i];
       root.replaceChildren(tabs);
       if(i===0){
-        if(ref)root.append(el('div','ep-status ep-versus',base?name(ref)+' #'+ref.uid+' との差（装備込み）':profile?.member?'比較の基準です。上の顔を選ぶと能力の差が出ます。':'比較の基準にしました。ほかの仲間の詳細を開いてください。'));
+        if(ref)root.append(el('div','ep-status ep-versus',base?name(ref)+' #'+ref.uid+' との差（装備込み）':profile.member?'比較の基準です。上の顔を選ぶと能力の差が出ます。':'比較の基準にしました。ほかの仲間の詳細を開いてください。'));
         const table=el('div','ep-attributes');
         for(const [k,title] of Object.entries(attrs)){
           const item=el('div','ep-stat');
@@ -551,23 +563,19 @@ window.WhistleRoster=(()=>{
           }
           table.append(item);
         }
-        if(profile?.overview)profile.overview(root,table);
-        else if(profile)root.append(table,keeperStats(d));
-        else root.append(table,el('div','ep-status',d.speciesName+'　'+d.family+'　'+d.element+'属性'),
-          el('div','', '装備　'+(d.weapon?.name||'なし')+'　未使用 '+d.sp+' SP'),
-          el('div','',d.awakened?'✦ 星昇覚醒済　上限 Lv.'+d.levelCap:'上限 Lv.'+d.levelCap+(d.xpRemaining?'　次のLvまで '+d.xpRemaining+' EXP':'')));
+        if(profile.overview)profile.overview(root,table);
+        else root.append(table,keeperStats(d));
       }else if(i===1)root.append(traitList(d));
-      else if(i===2)schoolView(root,d,state,profile?.member?s:null,profile?.onSchool);
+      else if(i===2)schoolView(root,d,state,profile.member?s:null,profile.onSchool);
       else if(i===3)moveView(root,d,state);
       else profile.management(root);
     }
-    const tab=profile?.tab??(profile?.manage?4:0);
+    const tab=profile.tab??(profile.manage?4:0);
     render(controls[tab]?.disabled?0:tab);
     return root;
   }
   function details(story,m,back,show,picker){
-    const view=el('div','ep-view');
-    view.append(profile(story,m),stats(story,m,picker));
+    const view=memberView(story,m,picker);
     show('r47-detail','仲間の詳細',view,[{label:'戻る',stay:true,run:back}],back);
   }
   // Keep the workshop in place. A native child dialog blocks taps on the
@@ -1346,5 +1354,5 @@ window.WhistleRoster=(()=>{
     }
     frame=requestAnimationFrame(animate);
   }
-  return Object.freeze({board,details,stats,training,birth,hint,skillBoard,workshopDialog,chooser});
+  return Object.freeze({board,details,memberView,stats,training,birth,hint,skillBoard,workshopDialog,chooser});
 })();

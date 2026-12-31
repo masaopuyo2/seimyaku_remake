@@ -1,8 +1,11 @@
-/* Keep the search at the top, above the mobile keyboard. Results reserve
-   four child rows or two pair rows, including on the last page. */
+/* Pin the search field while typing. Only multi-page results reserve
+   rows, so the pager never moves under the player's finger. */
+#modal[open]:has(#dialogBody>.ep-view.rc-page){
+  margin-block:calc((100dvh - var(--room)) / 2) auto;
+}
 #modal .ep-view.rc-page{
   display:grid;grid-template-columns:minmax(0,1fr);
-  grid-template-rows:40px 44px 34px 40px 20px 21px minmax(0,1fr) 40px;
+  grid-template-rows:40px 44px 34px 40px 20px 21px minmax(0,1fr) var(--rc-pager,40px);
   gap:5px;font-size:14px;
 }
 #modal .rc-page :is(.rc-options,.rc-tools,.rc-pin,.rc-parents,.rc-pages){
@@ -20,6 +23,9 @@
 #modal .rc-page :is(.rc-hint,.rc-notice){font-size:13px;line-height:1.45;color:var(--muted);text-align:center}
 #modal .rc-page .rc-notice{font-weight:bold;color:var(--gold)}
 #modal .rc-page :is(.rc-results,.rc-pairs){display:grid;grid-template-columns:minmax(0,1fr);gap:5px;touch-action:pan-y;user-select:none}
+#modal .rc-page.ep-compact{--rc-pager:0px}
+#modal .rc-page.ep-compact .rc-results{grid-template-rows:none;grid-auto-rows:clamp(47px,9dvh,76px)}
+#modal .rc-page.ep-compact .rc-pairs{grid-template-rows:none;grid-auto-rows:clamp(98px,18dvh,150px)}
 #modal .rc-page .rc-results{grid-template-rows:repeat(4,minmax(0,1fr))}
 #modal .rc-page .rc-pairs{grid-template-rows:repeat(2,minmax(0,1fr))}
 #modal .rc-page :is(.rc-child,.rc-pair){
@@ -64,7 +70,7 @@
 #modal .rc-picker .rc-advice strong{color:var(--gold)}
 #modal .rc-picker .rc-advice span{font-size:13px;color:var(--muted)}
 @media(max-height:690px),(max-width:355px){
-  #modal .ep-view.rc-page{grid-template-rows:36px 38px 30px 36px 17px 18px minmax(0,1fr) 36px;gap:4px}
+  #modal .ep-view.rc-page{grid-template-rows:36px 38px 30px 36px 17px 18px minmax(0,1fr) var(--rc-pager,36px);gap:4px}
   #modal .rc-page :is(.rc-hint,.rc-notice){font-size:12px}
   #modal .rc-page .rc-child{padding:2px 6px;font-size:13px}
   #modal .rc-page .rc-parent{font-size:11px}
@@ -72,10 +78,16 @@
   #modal .rc-page .rc-pin button{font-size:12px}
 }
 @media(max-height:590px),(max-width:335px){
-  #modal .ep-view.rc-page{grid-template-rows:33px 35px 26px 33px 16px 16px minmax(0,1fr) 34px;gap:3px}
+  #modal .ep-view.rc-page{grid-template-rows:33px 35px 26px 33px 16px 16px minmax(0,1fr) var(--rc-pager,34px);gap:3px}
   #modal .rc-page :is(.rc-hint,.rc-notice,.rc-foot,.rc-birth){font-size:11px}
   #modal .rc-page .rc-pair{padding:2px 4px;gap:2px}
   #modal .rc-page .rc-parent{grid-template-columns:22% minmax(0,1fr)}
   #modal .rc-page .rc-options label{font-size:12px}
   #modal .rc-page .rc-pin button{font-size:11px}
+}
+
+/* In landscape, keep the results readable and scroll only the body. */
+@media(max-height:480px){
+  #modal[open]:has(#dialogBody>.ep-view.rc-page) #dialogBody{overflow-y:auto;overscroll-behavior:contain}
+  #modal .rc-page:not(.ep-compact){min-height:424px}
 }

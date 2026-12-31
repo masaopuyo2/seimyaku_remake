@@ -119,22 +119,31 @@
 #modal .wk.ep-view :is(.wk-tabs,.wk-pages,.wk-adjust,.wk-alert){height:var(--wk-button);flex-shrink:0}
 #modal .wk.ep-view .wk-pages{align-items:center;justify-content:space-between;text-align:center;gap:18px}
 #modal .wk.ep-view .wk-pages button{height:100%;min-height:0}
-#modal .wk.ep-view .wk-list{display:flex;flex-direction:column;flex:1;gap:4px}
+#modal .wk.ep-view .wk-list{display:flex;flex-direction:column;gap:4px}
 #modal .wk.ep-view :is(.wk-offer,.wk-adjust){
   display:flex;justify-content:center;align-items:center;min-height:0;padding:2px 9px;white-space:normal;
   gap:6px;line-height:1.3;font-size:14px;text-align:center;
 }
-#modal .wk.ep-view .wk-offer{flex:1;flex-direction:column;gap:3px;max-height:108px}
+#modal .wk.ep-view .wk-offer{flex-direction:column;gap:3px}
 #modal .wk.ep-view .wk-offer:disabled{opacity:1;background:var(--ep-well);color:var(--muted)}
 #modal .wk.ep-view .wk-offer small{font-size:var(--wk-small);line-height:1.3}
 #modal .wk.ep-view .wk-list .wk-adjust{flex:1;max-height:65px}
-#modal .wk.ep-view .wk-skills{flex:1;max-height:340px}
 #modal .wk.ep-view .wk-alert,#modal .wk .wk-warn,#modal .wk .br-alert{
   background:#332f2c;border:1px solid #9f785f;color:#f6d5b6;line-height:1.45;
   border-radius:2px;padding:6px 8px;
 }
 #modal .wk.ep-view .wk-alert{padding-block:2px}
-#modal .wk:is(.wk-tools,.wk-center,.wk-history){justify-content:center}
+#modal .wk:is(.wk-tools,.wk-center,.wk-history){gap:8px}
+#modal .wk.wk-tools .wk-box{color:var(--muted);line-height:1.6}
+#modal .wk.wk-center .wk-warn{text-align:center}
+#modal .wk.wk-orb-view .wk-offer{min-height:clamp(53px,9dvh,76px);padding-block:5px}
+#modal .wk.wk-review .wk-skills{grid-auto-rows:minmax(32px,auto)}
+#modal .wk.wk-review .wk-stats>div{grid-auto-rows:minmax(30px,1fr)}
+#modal .wk.wk-review .wk-stats .wk-trait{min-height:35px}
+#modal[open]:has(#dialogBody>.wk-review){
+  --review-top:max(5px,50dvh - 320px);
+  margin-block:var(--review-top) auto;max-height:min(var(--room),100dvh - var(--review-top) - 5px);
+}
 #modal .wk.wk-center .wk-line{text-align:center;font-size:14px}
 #modal .wk.wk-tools>button{height:clamp(40px,7dvh,58px)}
 #modal .wk .wk-inherit-tools{
@@ -164,12 +173,12 @@
   #modal .wk .wk-heir strong{font-size:12px}
   #modal .wk .wk-inherit-dialog button{min-height:32px}
 }
-#modal .wk .wk-pane{display:flex;flex-direction:column;gap:8px;flex:1}
+#modal .wk .wk-pane{display:flex;flex-direction:column;gap:8px}
 #modal .wk.wk-review .wk-pane .wk-face{background:var(--ep-well);border-radius:2px}
 #modal .wk.wk-review .wk-pane .wk-copy strong{white-space:normal;overflow-wrap:anywhere}
 #modal .wk .wk-pane .r-note,#modal .wk .wk-receipt .r-note{padding:4px 6px;line-height:1.4}
 #modal .wk .wk-invite{color:var(--gold)}
-#modal .wk .orb-loss{margin-block:auto}
+#modal .wk .orb-loss{margin-block:0}
 #modal .wk .orb-frame{padding:6px 8px;line-height:1.4}
 #modal .wk.wk-result .br-result-portrait{min-height:0;flex:1;height:auto;width:100%;margin:0}
 #modal .wk.wk-result .wk-receipt{text-align:center;display:grid;gap:6px;padding:14px}
@@ -205,10 +214,9 @@
   #modal .wk .orb-frame .orb-table td{padding-block:1px}
 }
 #modal .wk .wk-receipt-pages{
-  display:flex;flex-direction:column;gap:6px;min-height:0;flex:1;
+  display:flex;flex-direction:column;gap:6px;min-height:0;
 }
 #modal .wk .orb-loss input[type=checkbox]{width:22px;cursor:pointer;padding:0}
-#modal .wk.wk-review .wk-stats{flex:1}
 #modal .wk :is(.wk-face,.wk-adjust)[aria-pressed=true]{
   border-color:var(--gold);background:var(--ep-selected);color:var(--gold);
 }
@@ -222,6 +230,9 @@
 #modal .wk.wk-review>.wk-pair .wk-copy strong{white-space:normal;overflow-wrap:anywhere}
 #modal .wk .wk-compare .ep-tabs{min-height:0}
 @media(max-height:560px){
+  #modal .wk.wk-orb-view{gap:3px}
+  #modal .wk.wk-orb-view .wk-offer{min-height:49px;padding-block:3px}
+  #modal .wk.wk-orb-view .wk-face{height:63px}
   #modal .wk .wk-parent .wk-copy{line-height:1.06}
   #modal .wk .wk-parent .wk-face{padding-block:0}
   #modal .wk .wk-parent{grid-template-rows:20px minmax(0,1fr) auto}
