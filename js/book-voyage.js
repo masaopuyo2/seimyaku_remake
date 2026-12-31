@@ -180,8 +180,10 @@ window.BookVoyage=(()=>{
     box.append(el('small','仲間の装備画面から装備できます。'));
     return box;
   }
+  function singleSupply(row){return row.kind==='supply'&&row.id!=='seeds';}
   function figure(row){
     const {el}=RUI;
+    if(singleSupply(row))return ItemArt.icon(row.id,el('span',BattleData.ITEMS[row.id]?.icon||'✧','bv-glyph'),'bv-glyph');
     if(row.kind==='book'){
       const icon=el('span',null,'bv-glyph');
       icon.setAttribute('aria-hidden','true');icon.append(el('span',null,'bk-icon'));return icon;
@@ -234,7 +236,6 @@ window.BookVoyage=(()=>{
         const art=modern&&row.kind==='egg'?EggPresentation.icon(row.id):figure(row);
         b.append(art,name,el('b',row.sold?'売約済み':money(row.gold)));
         if(row.sold)b.classList.add('bv-sold');
-        if(modern&&row.kind==='supply')art.textContent=BattleData.ITEMS[row.id].icon;
         goods.append(b);
       });
       show([wallet(),stamp(message||(grand?'「金は持っておるか？　次もここで会えるとは限らんぞ」':'「道中で集めた品だよ。一つずつしかないからね」')),goods],[exit]);
@@ -250,6 +251,7 @@ window.BookVoyage=(()=>{
       panel.append(el('strong',label(row)),el('span','所持 '+held+qty),
         el('span',row.sold?'売約済み':'価格 '+money(row.gold)),
         el('span',row.sold?'':left>=0?'購入後 '+money(left):'不足 '+money(-left)));
+      if(singleSupply(row))panel.firstChild.prepend(ItemArt.inline(row.id));
       if(state().stall.stockRev===2&&row.kind==='egg'){
         panel.firstChild.prepend(EggPresentation.icon(row.id));
       }

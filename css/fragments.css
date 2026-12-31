@@ -18,6 +18,8 @@ dialog[open]:has(.fr-page) {
   background:#193137;
 }
 .fr-page .fr-notice { color:#ffe6b6;border-color:#c9aa73; }
+.fr-notice .fr-received { display:block; margin-top:4px; }
+.fr-notice .fr-gem { width:24px; height:24px; }
 .fr-button {
   min-width:0;
   min-height:44px;

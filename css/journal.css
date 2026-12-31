@@ -254,6 +254,7 @@ dialog:has(.jr-page) #journalBack {
 .jr-seed-estimate strong { color:var(--jr-gold); }
 .jr-seed-warning { color:#ffbea3; }
 .jr-seed-warning:empty { display:none; }
+#modal[data-panel="elixir-check"] #dialogTitle { font-size:clamp(17px,5.4vw,23px);text-wrap:balance; }
 dialog[data-panel="seed-quantity"] #modalBtns button { font-size:clamp(14px,4vw,17px);padding:6px 3px; }
 #modal[data-panel="seed-quantity"].seed-compact {
   top:var(--seed-top);bottom:auto;margin-block:0;max-height:var(--seed-room);padding-block:7px;

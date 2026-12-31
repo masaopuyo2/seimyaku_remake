@@ -108,7 +108,7 @@ window.BattleUI = (() => {
     result.setAttribute('aria-label','戦闘結果');
     result.append(node('h2','',resultNames.win));
     if(prize)result.append(BookVoyage.receipt(prize));
-    const loot=[],messages=[],entries=Object.values(BattleData.ITEMS);
+    const loot=[],messages=[],entries=Object.entries(BattleData.ITEMS);
     const gear=Object.values(BattleData.WEAPONS),eggs=Object.values(window.Eggs?.types||{});
     const digits=value=>value.replace(/\B(?=(\d{3})+(?!\d))/g,',');
     for(const row of receipts.children){
@@ -127,7 +127,8 @@ window.BattleUI = (() => {
       }
       const match=/^(.+?)\s*×([\d,]+)(（.*）)?(?:を手に入れた！)?$/.exec(text);
       const label=match?match[1]:text.replace(/（受取待ち）$/,'');
-      const item=entries.find(t=>t.name===label);
+      const matches=entries.filter(([,def])=>def.name===label);
+      const [itemId,item]=matches.length===1?matches[0]:[];
       const piece=window.Fragments?.TYPES.find(t=>label===Fragments.pieceName(t.id)||label.startsWith(Fragments.pieceName(t.id)+'（'));
       const weapon=gear.find(t=>t.name===label);
       const egg=eggs.find(t=>t.name===label.replace(/^巣窟産・/,''));
@@ -137,9 +138,19 @@ window.BattleUI = (() => {
       const rare=piece?.special||item?.kind==='rare'||item?.desc?.includes('激レア')||weapon?.rewardOnly;
       const line=node('div','bf-loot'+(rare?' bf-special':''));
       const name=node('span','bf-loot-name',label);
+      if(piece){
+        const title=Fragments.pieceName(piece.id);
+        if(label.length>title.length){
+          name.textContent=title;
+          name.append(node('small','bf-piece-quality',label.slice(title.length)));
+        }
+      }
       const gem=row.querySelector('.fr-gem');
       if(gem)line.append(gem.cloneNode());
-      else line.append(node('span','bf-loot-mark',rare?'✦':weapon?'⚔':item?.icon||'◆'));
+      else {
+        const mark=node('span','bf-loot-mark',rare?'✦':weapon?'⚔':item?.icon||'◆');
+        line.append(itemId&&!piece&&!weapon&&!egg?ItemArt.icon(itemId,mark):mark);
+      }
       const note=match?match[3]:text.slice(label.length);
       if(note)name.append(node('small','',note));
       line.append(name,node('b','','×'+(match?.[2]||1)));
@@ -387,11 +398,13 @@ window.BattleUI = (() => {
     const {field,views}=formation;
     const banner=node('div','bf-banner');banner.setAttribute('aria-live','off');banner.hidden=true;
     const panel=node('section','bf-deck');panel.setAttribute('aria-label','戦闘コマンド');
+    // Keep the unit card scrollable, but intercept even taps above disabled commands.
+    const shield=node('div','bf-unit-shield');shield.hidden=true;shield.setAttribute('aria-hidden','true');
     const tray=node('aside','bf-drawer');tray.hidden=true;tray.setAttribute('aria-label','戦闘の詳細');
     const trayHead=node('header','bf-drawer-head'),trayTitle=node('h2'),trayBody=node('div','bf-drawer-body');
     const close=button('close','閉じる','close','bf-top-btn');
     trayHead.append(trayTitle,close);tray.append(trayHead,trayBody);
-    box.prepend(head);box.append(panel,tray);root.append(box);host.replaceChildren(root);document.body.classList.add('bf-active');
+    box.prepend(head);box.append(panel,shield,tray);root.append(box);host.replaceChildren(root);document.body.classList.add('bf-active');
 
     let lastMeat=null;
     let view='home',notice='',drawer='',busy=false,auto=false,dead=false,finished=false;
@@ -557,7 +570,7 @@ window.BattleUI = (() => {
     }
 
     const setTargets=formation.select;
-    function drawerClose(){drawer='';tray.hidden=true;logBtn.setAttribute('aria-expanded','false');if(auto)queueAuto();}
+    function drawerClose(){drawer='';shield.hidden=tray.hidden=true;logBtn.setAttribute('aria-expanded','false');if(auto)queueAuto();}
     function dismissDrawer(){
       drawerClose();
       if(selectionOpen())logBtn.focus({preventScroll:true});
@@ -565,7 +578,7 @@ window.BattleUI = (() => {
     }
     function drawerOpen(mode,u){
       const wasAuto=!!auto;
-      drawer=mode;autoStop();tray.hidden=false;trayBody.replaceChildren();
+      drawer=mode;autoStop();shield.hidden=mode!=='unit';tray.hidden=false;trayBody.replaceChildren();
       if(wasAuto)trayBody.append(node('p','bf-log-line','オート停止中。閉じたあとに再開できます。'));
       logBtn.setAttribute('aria-expanded',String(mode==='log'));
       if(mode==='found-book'){
@@ -621,10 +634,11 @@ window.BattleUI = (() => {
         if(!meat && category==='all' && groups.length>1)list.append(node('h3','bf-item-group',group.label));
         for(const item of group.items){
           const drug=item.kind==='buff' && BattleData.ITEMS[item.id];
-          const label=(drug?drug.icon+' ':'')+item.name+' ×'+item.count;
+          const label=item.name+' ×'+item.count;
           const details=drug?(drug.all?'味方全員':'味方1体')+'・3ターン\n'+buffSummary[drug.effect]:item.description;
           const explanation=meat && item.reason===Recruitment.fullReason ? details : item.reason||details;
           const option=actionButton('bfItem',item.id,label,explanation,item.usable);
+          option.firstChild.prepend(ItemArt.inline(item.id));
           if(drug){
             option.classList.add('bf-buff-item');
             option.title=item.description;
@@ -762,7 +776,7 @@ window.BattleUI = (() => {
     function showItemTargets(){
       const keys=targetKeys();setTargets(keys);
       const heading=choice.name+'の対象';
-      deckHead(heading,choice.kind==='meat'?'勧誘上限 '+Recruitment.formatRate(Recruitment.maxRate(battle,story)):'予約する相手を選ぶ',true);
+      deckHead(heading,choice.kind==='meat'?'勧誘上限 '+Recruitment.formatRate(Recruitment.maxRate(battle,story)):'予約する相手を選ぶ',true).querySelector('h2').prepend(ItemArt.inline(choice.id));
       const list=window.MenuCards.group(heading);
       list.classList.add('bf-options','bf-item-targets');
       list.addEventListener('keydown',window.MenuCards.navigate);
@@ -1475,6 +1489,9 @@ window.BattleUI = (() => {
       lastPress.set(host,{x:e.clientX,y:e.clientY,time:now,origin,button:blocked||b?.disabled?null:b});
     }
     function click(e){
+      if(drawer==='unit'){
+        e.preventDefault();e.stopPropagation();dismissDrawer();return;
+      }
       if(recruitPanel||growthPanel||cue||phaseDialog||finished)return;
       const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;
       if(e.detail>0 && lastPress.get(host)?.button!==b)return;

@@ -642,7 +642,7 @@
     mark.dataset.item=item.id;
     mark.dataset.kind=item.kind;
     const art=itemIcons[item.kind];
-    mark.append(art?icon(art):tag('span','jr-item-glyph',item.icon||'◇'));
+    mark.append(ItemArt.icon(item.id,art?icon(art):tag('span','jr-item-glyph',item.icon||'◇')));
     const copy=tag('span','jr-item-copy'), heading=tag('span','jr-item-head');
     heading.append(tag('strong','',item.name),tag('b','jr-count','× '+item.count));
     copy.append(heading,tag('span','jr-item-effect',item.description));

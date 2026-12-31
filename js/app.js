@@ -1335,13 +1335,30 @@ function libraryMove(key,x=9,y=11,dir='up'){
   function rememberNotice(txt) {
     if(txt){notices.unshift(String(txt));notices.splice(40);}
   }
+  function noticeContents(box,txt){
+    // Keep the log and reward data intact. Show each extra on its own line.
+    if(typeof txt!=='string'||!txt.includes('断片')){box.textContent=txt;return false;}
+    box.replaceChildren();
+    for(const part of txt.split(/　|(?= 追加で )/)){
+      if(!part.trim())continue;
+      const lines=part.startsWith(' 追加で ')?part.split('、'):[part];
+      for(const line of lines){
+        const row=textNode('span',line.trim(),'fragment-notice');
+        FragmentUI.decorate(row,line);
+        box.append(row);
+      }
+    }
+    return true;
+  }
   function showToast(txt) {
     rememberNotice(txt);
     clearTimeout(toastTimer);
     const b=el('floorToast'),discovery=/特殊配合レシピを発見|配合の(?:手引き|手がかり|古文書|秘伝書)/.test(txt);
     b.classList.toggle('has-recipe',discovery);
-    b.textContent=txt;FragmentUI.decorate(b,txt);b.classList.add('show');
-    toastTimer=setTimeout(()=>b.classList.remove('show'),discovery?4500:1350);
+    const fragment=noticeContents(b,txt);
+    b.classList.toggle('has-fragment',fragment);
+    b.classList.add('show');
+    toastTimer=setTimeout(()=>b.classList.remove('show'),discovery?4500:fragment?3000:1350);
   }
   let observationNoticeTimer;
   function announceObservationUnlocks(routes) {
@@ -1763,6 +1780,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       const button=textNode('button','','orb-choice');
       button.type='button';button.dataset.orbPrize=id;button.disabled=full;
       button.append(textNode('strong',item.name+' ×1'),textNode('small',item.desc),textNode('small',full?'持ち物がいっぱいです':'所持 '+n+' → '+(n+1)));
+      button.firstChild.prepend(ItemArt.inline(id));
       button.onclick=async()=>{
         if(!button.isConnected||owner!==story||saveAction)return;
         const saved=await commitTown(owner,d=>StarOrb.receive(d,id,held),true);
@@ -1958,7 +1976,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
           if(withdraw(reason))returnToField(stone?'灯台広場に帰還した':returnPoint+'に戻った');
         }},
         back?backButton(back):{label:'戻る'}],back);
-    if(stone)el('confirmWithdrawal').focus({preventScroll:true});
+    if(stone){
+      el('dialogTitle').prepend(ItemArt.inline('return'));
+      el('confirmWithdrawal').focus({preventScroll:true});
+    }
   }
   function withdraw(reason,firstClear=false) {
     loading=true;
@@ -2962,7 +2983,9 @@ function libraryMove(key,x=9,y=11,dir='up'){
     }
     if(mine?.eldora){const note=textNode('div',Eldora.info(story,mine.eldora),'r-panel');note.style.whiteSpace='pre-line';page.prepend(note)}
     if(town)page.append(RUI.button('お知らせ履歴　'+notices.length,()=>sheet('news','お知らせ履歴','JOURNAL',
-     (notices.length?notices:['冒険中に表示された通知を、ここで読み返せます。']).map(line=>textNode('p',line,'r-panel')),[backButton(menu)],menu),'jr-row-button'));
+     (notices.length?notices:['冒険中に表示された通知を、ここで読み返せます。']).map(line=>{
+       const entry=textNode('p','','r-panel');noticeContents(entry,line);return entry;
+     }),[backButton(menu)],menu),'jr-row-button'));
     if(town&&game.area==='town'){
       if(story.orbState?.choice)page.prepend(RUI.button('星明の洞穴の報酬を受け取る',()=>cavePrize(),'jr-row-button'));
       if(story.orbState?.held)page.prepend(RUI.button('預けた宝珠を受け取る　残り '+story.orbState.held+'個',()=>cavePrize(true),'jr-row-button'));
@@ -3305,6 +3328,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       ],[{id:'useRecipeManual',label:'使う',primary:true,stay:true,run:()=>{
         if(story===owner && modal.dataset.panel==='recipeManual')applyFieldSelection(id,undefined,exit);
       }},backButton(back)],back);
+      el('dialogTitle').prepend(ItemArt.inline(id));
       return;
     }
     if(def.all || !fieldKinds.has(def.kind)){
@@ -3322,14 +3346,16 @@ function libraryMove(key,x=9,y=11,dir='up'){
       function pick(){
         const panel=RUI.grid(owner,owner.roster,state,m=>{
           const count=owner.bag[id],cap=Companions.levelCap(m);
-          const verify=textNode('p',(m.nickname||BattleData.SPECIES[m.species].name)+' #'+m.uid+'　Lv.'+m.lv+' → '+cap+'\n'+def.name+'　'+count+'個 → '+(count-1)+'個','r-note');
+          const verify=textNode('p',(m.nickname||BattleData.SPECIES[m.species].name)+' #'+m.uid+'　Lv.'+m.lv+' → '+cap+'\n','r-note');
+          verify.append(ItemArt.inline(id),def.name+'　'+count+'個 → '+(count-1)+'個');
           let done=false;
           sheet('elixir-check','この仲間に使いますか？','INVENTORY',[verify],[backButton(pick),{label:'1個使う',primary:true,stay:true,run:()=>{
             if(done||!verify.isConnected||story!==owner||!owner.roster.includes(m)||count!==owner.bag[id]||!canCommitJournal('elixir-check')||!itemTargetStatus(id,m).ok)return;
             done=true;applyFieldSelection(id,m.uid,exit);
           }}],pick);
         },'使用前に確認',m=>m.lv>=Companions.levelCap(m)?'レベル上限です。':'');
-        sheet('itemTargets',def.name+' ×'+owner.bag[id],'INVENTORY',[panel],[backButton(back)],back)
+        sheet('itemTargets',def.name+' ×'+owner.bag[id],'INVENTORY',[panel],[backButton(back)],back);
+        el('dialogTitle').prepend(ItemArt.inline(id));
       }
       return pick()
     }
@@ -3412,6 +3438,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     }
     sheet(panel,def.name,'INVENTORY',[form.node],[backButton(back),
       {id:'useSeeds',label:'1個使う',primary:true,stay:true,run:use}],back);
+    el('dialogTitle').prepend(ItemArt.inline(id));
     form.update();fitSeedCount();el('journalBack').focus({preventScroll:true});
   }
 
@@ -4024,7 +4051,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R47-8.sav');
+        exportFile(blob,'Seimyaku2_Save_R47-9.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

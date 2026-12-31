@@ -166,6 +166,7 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-orders[open]{flex:1 1 100%}
 .bf-orders summary{width:fit-content;padding:3px 1px;color:var(--bf-gold);cursor:pointer}
 .bf-orders .bf-order-review{margin:3px 0 5px;max-height:100px}
+.bf-unit-shield{position:absolute;inset:0;z-index:24;touch-action:manipulation}
 .bf-drawer{position:absolute;z-index:25;top:48px;right:12px;width:min(460px,calc(100% - 24px));max-height:calc(100% - 60px);display:flex;flex-direction:column;background:#14262dfb;border:1px solid #a29771;box-shadow:0 9px 32px #02080aad;padding:12px}
 .bf-drawer-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #415450;padding-bottom:8px}
 .bf-drawer-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:5px 0;font-size:13px}
@@ -475,9 +476,10 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 .bf-loot-label{display:flex;justify-content:space-between;color:#e1c995;font-size:12px;margin-bottom:2px}
 .bf-loot{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:6px;min-height:28px}
 .bf-loot+.bf-loot{border-top:1px solid #aecdda1c}
-.bf-loot .fr-gem{width:26px;height:26px;margin:0}
+.bf-loot .fr-gem,.bf-loot .item-pixel{width:26px;height:26px;margin:0}
 .bf-loot-mark{text-align:center;color:#a4d2d2}
 .bf-loot-name small{color:#ffca99}
+.bf-loot-name .bf-piece-quality{display:block;color:var(--bf-muted)}
 .bf-loot b{text-align:right}
 .bf-loot.bf-special,.bf-special .bf-loot-mark{color:#ffda72;font-weight:700}
 .bf-result-notes{color:#ffe3a0;font-size:14px}
@@ -492,7 +494,7 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
  .bf-totals span{padding-inline:6px}
  .bf-loot-label,.bf-result-notes{margin-top:4px;padding-top:3px;font-size:12px}
  .bf-loot{grid-template-columns:22px minmax(0,1fr) auto;min-height:24px}
- .bf-loot .fr-gem{width:22px;height:22px}
+ .bf-loot .fr-gem,.bf-loot .item-pixel{width:22px;height:22px}
 }
 
 

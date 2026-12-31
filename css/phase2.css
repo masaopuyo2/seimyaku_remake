@@ -10,4 +10,10 @@ body.playing{height:100vh;height:100dvh;min-height:0;display:flex;flex-direction
 /* Show the new native-resolution hero art at selection-card scale. */
 .choice .hero-portrait{display:block;width:min(93%,144px);height:auto;max-height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}.save-feedback{padding:8px 11px;margin:0 0 10px;border-left:2px solid #a0c7a5;background:#233d38;color:#d7e9cc;font-size:13px}.choice:active,.mode-row:active,.jr-row-button:active{filter:brightness(1.14)}
 
-#floorToast.has-recipe{box-sizing:border-box;width:max-content;max-width:calc(100% - 12px);white-space:normal;overflow-wrap:anywhere;text-align:center}
+#floorToast.has-fragment,#floorToast.has-recipe{box-sizing:border-box;width:max-content;max-width:calc(100% - 12px);white-space:normal;overflow-wrap:anywhere;text-align:center}
+
+#floorToast.has-fragment{padding:7px 10px;line-break:strict}
+.canvas-box:has(>.mira-box:not([hidden],.low)) #floorToast.has-fragment{top:auto;bottom:8px}
+.fragment-notice{display:block;text-wrap:pretty}
+#floorToast .fragment-notice+.fragment-notice{border-top:1px solid #d7bf8247;margin-top:4px;padding-top:4px;color:#f5d799}
+#floorToast .fragment-notice .fr-gem{width:24px;height:24px;margin-right:4px}

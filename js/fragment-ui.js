@@ -54,7 +54,15 @@ window.FragmentUI = (() => {
 
     function setNotice(body) {
       if(!notice)return;
-      const text=node('p',notice,'fr-notice');
+      const text=node('p',null,'fr-notice');
+      if(Array.isArray(notice)){
+        text.append('受け取った！');
+        for(const line of notice){
+          const row=node('span',line,'fr-received');
+          decorate(row,line);
+          text.append(row);
+        }
+      }else text.textContent=notice;
       text.setAttribute('role','status');
       body.prepend(text);
       notice='';
@@ -194,6 +202,7 @@ window.FragmentUI = (() => {
         button.setAttribute('aria-pressed',String(tuning===(option?.id ?? null)));
         const copy=node('span',null,'fr-route-copy');
         copy.append(node('strong',option?.name ?? '調律なし'),node('small',tuningLabel(option?.id)));
+        if(option&&window.ItemArt)button.append(ItemArt.inline(option.id));
         button.append(copy);
         if(count!==null)button.append(node('span','×'+count,'fr-count'));
         list.append(button);
@@ -223,6 +232,7 @@ window.FragmentUI = (() => {
       const tuneName=node('span',null,'fr-route-copy');
       tuneName.append(node('strong',tuner?.name ?? '調律なし'));
       tuneName.append(node('small',tuningLabel(tuning)+(tuner ? '・所持 '+(story.bag?.[tuning] ?? 0)+'個' : '')));
+      if(tuner&&window.ItemArt)tune.append(ItemArt.inline(tuner.id));
       tune.append(tuneName,node('span','変更 ›','fr-chevron'));
       tune.dataset.fragmentTuner='';
       const selected=picked.map(key=>stock.get(key));
@@ -331,7 +341,7 @@ window.FragmentUI = (() => {
         body.append(action('受取待ちの報酬 '+story.fragments.pending.length+'枠',async()=>{
           if(!mayChange())return;
           let received=[];if(!await commit(d=>!!(received=Fragments.collect(d)).length))received=[];
-          notice=received.length?'受け取った！　'+received.join('、'):'所持枠に空きができたら報酬を受け取れる。';
+          notice=received.length?received:'所持枠に空きができたら報酬を受け取れる。';
           
           home();
         }));

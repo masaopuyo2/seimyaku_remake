@@ -72,11 +72,12 @@ window.TownFacilities = (() => {
       body.prepend(status);
     }
 
-    function confirm(actionTitle,lines,action,render,focusSelector) {
+    function confirm(actionTitle,lines,action,render,focusSelector,itemId) {
       const body=page();
       body.classList.add('jr-confirm');
       let submitted=false;
       for(const line of lines)body.append(element('p',line,'town-confirm-line'));
+      if(itemId)body.firstElementChild.prepend(ItemArt.inline(itemId));
       const cancel=()=>render('',focusSelector);
       show('town-confirm',actionTitle,body,[
         {id:'townConfirm',label:'決定',primary:true,stay:true,run:()=>{
@@ -129,7 +130,9 @@ window.TownFacilities = (() => {
       const unit=group==='weapon'?'本':'個',verb=selling?'売る':'買う';
       const quote={price,stock:row.stock,count:row.count,gold:story.gold};
       const box=element('section',null,'town-order');
-      const heading=element('h3',row.name);
+      const heading=element('h3'),caption=element('span',row.name);
+      if(group==='item')caption.prepend(ItemArt.inline(row.id));
+      heading.append(caption);
       heading.append(element('small','上限 '+format(maximum)+unit));
       const info=element('div',null,'town-order-details');
       const quantity=element('input');
@@ -162,7 +165,7 @@ window.TownFacilities = (() => {
           completed=result.ok;
           if(selling && completed && result.total>0)window.GameSound?.play('gold');
           return result;
-        },(text,focus)=>{state.quantity=completed?1:chosen;store(text,focus)},focusSelector);
+        },(text,focus)=>{state.quantity=completed?1:chosen;store(text,focus)},focusSelector,group==='item'?row.id:null);
       });
       review.id='townReviewTrade';
       const controls=[];
@@ -267,7 +270,7 @@ window.TownFacilities = (() => {
         const glyph=element(product.image?'img':'span',product.image?null:product.icon || (group==='weapon'?'◇':'◆'),'town-product-icon');
         glyph.setAttribute('aria-hidden','true');
         if(product.image){glyph.src=product.image;glyph.alt='';}
-        name.append(glyph,element('strong',product.name));
+        name.append(group==='item'?ItemArt.icon(product.id,glyph,'town-product-icon'):glyph,element('strong',product.name));
         const available=group==='weapon' && product.count!==product.stock ? '（装備中 '+format(product.count-product.stock)+'）' : '';
         const desc=element('div',null,'town-product-copy');
         desc.append(name,element('p','所持 '+format(product.count)+available,'town-muted'));

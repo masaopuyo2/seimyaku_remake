@@ -82,3 +82,7 @@
   .mc-member { gap:8px;padding:7px 8px; }
   .mc-vitals { column-gap:8px; }
 }
+
+.item-pixel{object-fit:contain;image-rendering:pixelated;flex:none}
+.item-inline{vertical-align:middle;margin-inline-end:5px}
+.jr-item-icon .item-pixel{display:block;width:24px;height:24px}
