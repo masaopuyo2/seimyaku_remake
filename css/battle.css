@@ -512,3 +512,57 @@ body.bf-active{overflow:hidden;overscroll-behavior:none}
 @media(max-width:350px){.bf-deck>.bf-playback>.bf-btn:not([data-bf=speed]) .bf-icon{display:none}}
 
 .bf-values .bf-float.bf-third{left:45%;top:52%}
+
+/* 星脈Ⅱ ★演出 — keep real sprites and results above the artwork. */
+.bf-field>.bf-side.bf-nova-front{z-index:5}
+.bf-field>.bf-side .bf-nova-away{opacity:var(--nova-home,0);pointer-events:none}
+.bf-nova-front .bf-figure{filter:drop-shadow(1px 1px 0 #130f25) drop-shadow(-1px 0 0 #120e23) drop-shadow(0 -1px 0 #f6dcaa94)}
+.bf-nova-front .bf-shadow{background:#141022a6;box-shadow:0 1px #d8ad78}
+.bf-nova-front .bf-unit:not(.bf-nova-aim) .bf-figure{filter:drop-shadow(1px 1px 0 #130e22) drop-shadow(0 -1px 0 #cbb4ad82) brightness(.86)}
+.bf-nova-front .bf-nova-aim .bf-figure{transform-origin:50% 91%}
+.bf-nova-numbers{
+  position:absolute;z-index:10;pointer-events:none;transform:translateX(-50%);isolation:isolate;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:visible;
+  font:800 17px/1.14 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em;
+}
+.bf-field>.bf-nova-numbers .bf-nova-number{
+  position:relative;display:flex;justify-content:center;align-items:baseline;gap:.15em;
+  top:auto;left:auto;flex:none;width:max-content;white-space:nowrap;font:inherit;
+  font-size:calc(1em * var(--stack,1));transform-origin:50% 80%;
+  background:#0d1018b8;border-radius:.18em;padding:0 .17em;color:#fff2c3;
+  text-shadow:0 1px 0 #100c17,1px 0 0 #100c17,-1px 0 0 #100c17,0 -1px 0 #100c17,0 2px 0 #231027;
+  animation:bf-nova-result .96s linear both;
+}
+.bf-field>.bf-nova-numbers .bf-nova-number small{font:700 .68em/1.05 var(--sans,sans-serif);letter-spacing:0;color:#ffbd72}
+.bf-field>.bf-nova-numbers .bf-float-extra{color:#ffd0ab}
+.bf-field>.bf-nova-numbers .bf-float-heal{color:#a6f7b6}
+.bf-field>.bf-nova-numbers .bf-float-mp{color:#a2deff}
+.bf-field>.bf-nova-numbers .bf-float-miss{color:#dae5ee}
+.bf-field>.bf-nova-numbers :is(.bf-float-revive,.bf-float-shield){color:#ffe895}
+@keyframes bf-nova-result{
+  0%{opacity:.85;transform:translateY(3px) scaleX(var(--fit,1))}
+  8%,83%{opacity:1;transform:scaleX(var(--fit,1))}
+  100%{opacity:0;transform:translateY(-4px) scaleX(var(--fit,1))}
+}
+@media(prefers-reduced-motion:reduce){.bf-field>.bf-nova-numbers .bf-nova-number{animation:none;transform:scaleX(var(--fit,1))}}
+/* A narrow contact accent, never a second screen over the target. */
+.bf-nova-glint{
+ position:absolute;z-index:2;inset:-8% -9%;pointer-events:none;
+ animation:bf-cut-contact .18s steps(5,end) both;
+ transform:scaleX(var(--slope,1));
+ background:var(--nova);
+ clip-path:polygon(3% 79%,40% 53%,46% 48%,41% 46%,50% 45%,58% 42%,98% 16%,64% 44%,57% 48%,61% 52%,54% 51%,51% 53%,45% 61%,47% 54%);
+}
+.bf-nova-soft{
+ clip-path:polygon(4% 57%,10% 55%,12% 43%,14% 55%,24% 57%,14% 59%,12% 70%,10% 59%,4% 57%,73% 22%,84% 20%,86% 8%,88% 20%,97% 22%,88% 24%,86% 33%,84% 24%,73% 22%);
+}
+@keyframes bf-cut-contact{0%{opacity:.62;translate:-3% 2%}23%{opacity:.83;translate:0 0}100%{opacity:0;translate:4% -3%}}
+.bf-nova-attune .bf-figure{
+ transform-origin:50% 90%;
+ animation:bf-nova-raise .73s cubic-bezier(.24,.1,.28,1) both;
+}
+@keyframes bf-nova-raise{
+ 0%{transform:none}29%{transform:translateY(.8%) scale(1.016,.974)}
+ 88%,100%{transform:translateY(-3.2%) scale(1.024)}
+}
+@media(prefers-reduced-motion:reduce){.bf-nova-attune .bf-figure{animation:none}}

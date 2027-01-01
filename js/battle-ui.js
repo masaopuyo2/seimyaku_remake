@@ -350,6 +350,9 @@ window.BattleUI = (() => {
         }
       }
       positionMeatChance();
+      for(const overlay of field.querySelectorAll('canvas[data-nova],.bf-nova-numbers')){
+        overlay.dispatchEvent(new Event('bf-layout'));
+      }
     }
     let pending=0,dead=false;
     function requestLayout(){if(!dead&&!pending)pending=requestAnimationFrame(()=>{pending=0;if(!dead)layout();});}
@@ -481,11 +484,69 @@ window.BattleUI = (() => {
     function note(text){
       clearTimeout(bannerTimer);banner.textContent=text||'';banner.hidden=!text;
     }
+    // An illustrated attack can span the whole field. Each unit gets its own lane.
+    // Hit rolls (including pursuit, absorbed HP and rebates) are never recomputed.
+    function novaNumber(key,v,n,text,tone){
+      let lane=Array.from(field.querySelectorAll('.bf-nova-numbers')).find(row=>row.dataset.actor===key);
+      if(!lane){
+        lane=node('span','bf-nova-numbers');
+        lane.dataset.actor=key;lane.setAttribute('aria-hidden','true');
+        lane.dataset.side=v.card.dataset.bfSide;
+        lane.addEventListener('bf-layout',()=>{place();fit()});
+        place();
+        field.append(lane);
+      }
+      function place(){
+        const side=lane.dataset.side;
+        // Layout comes from the unit itself. Its child can recoil at this exact frame.
+        const r=field.getBoundingClientRect(),target=v.card.getBoundingClientRect();
+        const group=Array.from(views.values()).filter(o=>o.card.dataset.bfSide===side).map(o=>o.card.getBoundingClientRect()).sort((a,b)=>a.left-b.left);
+        const i=group.findIndex(o=>Math.abs(o.left-target.left)<.02);
+        const center=o=>o.left+o.width*.5-r.left, mid=center(target);
+        const left=i>0?(center(group[i-1])+mid)*.5:2;
+        const right=i>=0&&i+1<group.length?(center(group[i+1])+mid)*.5:r.width-2;
+        const width=Math.min(Math.max(32,2*Math.min(right-mid,mid-left)-3),158);
+        const x=clamp(mid,left+width*.5,right-width*.5);
+        const size=clamp(Math.min(width/4.1,r.width*.052,r.height*.106),13,23);
+        const enemy=side==='enemy';
+        // Reserve the upper half for opposing numbers, the lower half for the party.
+        const base=enemy?clamp(target.top-r.top-4,size*1.35,r.height*.42):
+          clamp(target.bottom-r.top+size*.66,r.height*.64,r.height-4);
+        Object.assign(lane.style,{left:x+'px',width:width+'px',fontSize:size+'px',
+          bottom:r.height-base+'px',maxHeight:Math.max(18,base-(enemy?2:r.height*.48))+'px'});
+      }
+      n.classList.add('bf-signature-float','bf-nova-number');
+      const m=text.match(/^(.*?)[ 　]+([+−]?\d+)$/);
+      if(m){
+        const meta=node('small','',m[1]);n.replaceChildren(meta,document.createTextNode(m[2]));
+      }
+      lane.append(n);
+      // Stack on the field, never in a clipped character card. Fit each individual
+      // value (including 5+ digit criticals) to the available space between bodies.
+      function fit(){
+        const space=parseFloat(lane.style.maxHeight),em=parseFloat(lane.style.fontSize);
+        // Very short landscape fields show a rolling trail. On a phone in
+        // portrait all four blows and any extra hit remain individually visible.
+        const cap=Math.max(1,Math.floor(space/(Math.min(13,em)*1.18)));
+        while(lane.children.length>cap)lane.firstElementChild.remove();
+        const dim=Math.min(1,space/(lane.children.length*em*1.18));
+        lane.style.setProperty('--stack',String(dim));
+        for(const item of lane.children){
+          item.style.setProperty('--fit','1');
+          if(item.offsetWidth>lane.clientWidth)item.style.setProperty('--fit',String(lane.clientWidth/item.offsetWidth));
+        }
+      };
+      fit();
+      const remove=()=>{if(!n.isConnected)return;n.remove();if(!lane.children.length)lane.remove();else fit()};
+      setTimeout(remove,970);
+    }
+
     function floatText(key,text,tone,skill,hitIndex){
       const v=views.get(key);if(!v||!text||roundSkip)return;
       const n=node('b','bf-float bf-float-'+tone,text);
       if(hitIndex)n.dataset.hitIndex=hitIndex;
       if(hitIndex===3&&window.BattleData.ACTIONS[skill]?.thirdHitChance)n.classList.add('bf-third');
+      if(field.querySelector('canvas[data-nova]'))return novaNumber(key,v,n,text,tone);
       const signature=!!field.querySelector('canvas[data-fx06]');
       if(skill==='item'||signature){
         // The illustrated foreground can cover a whole portrait. Keep its one
@@ -525,7 +586,7 @@ window.BattleUI = (() => {
       if(e.type==='damage'&&!e.pursuit)floatText(key,(e.critical?'会心 ':e.affinity==='weak'?'弱点 ':e.affinity==='resist'?'耐性 ':'')+'−'+Math.abs(e.amount??0),'damage',e.skill,e.hitIndex);
       if(e.type==='fruit')floatText(key,'金の実 '+e.amount,'shield',e.skill);
       if(e.type==='absorb')floatText(key,'吸収 '+e.amount,'shield',e.skill);
-      if(e.type==='damage'&&e.pursuit&&window.LiveSkillFX?.has(e.skill))floatText(key,(e.echo||'余震')+' −'+e.amount,'extra',e.skill);
+      if(e.type==='damage'&&e.pursuit&&(window.LiveSkillFX?.has(e.skill)||window.NovaFX?.has(e.skill)))floatText(key,(e.echo||'余震')+' −'+e.amount,'extra',e.skill);
       if(e.type==='heal')floatText(key,(e.revived?'復活　+':'+')+Math.abs(e.amount??0),e.revived?'revive':e.fxType==='extra'?'extra':'heal',e.skill);
       if(e.type==='mp'&&e.amount)floatText(key,'MP '+(e.amount>0?'+':'−')+Math.abs(e.amount),'mp',e.skill);
       if(e.type==='miss')floatText(key,'回避','miss',e.skill,e.hitIndex);
@@ -1303,11 +1364,14 @@ window.BattleUI = (() => {
           continue;
         }
         const enhanced=window.LiveSkillFX?.has(e.skill);
+        const illustrated=window.NovaFX?.has(e.skill) && e.opportunity!=null && e.actionIndex!=null;
         const outcomes=[];
         while(index<events.length&&events[index].type!=='action'){
           const next=events[index];
-          const sameCast=enhanced && next.opportunity===e.opportunity && next.actionIndex===e.actionIndex;
-          if(next.type==='amaterasu-phase'||(!sameCast&&next.actor!==e.actor)||(next.skill!==e.skill&&!(sameCast&&next.skill==='thorn'))||next.blocked)break;
+          // MP rebates and drain may occur between two hits of the same illustrated cast.
+          // Keep the adjacent outcomes with their action without consuming another actor's turn.
+          const sameCast=(illustrated||enhanced) && next.opportunity===e.opportunity && next.actionIndex===e.actionIndex;
+          if(next.type==='amaterasu-phase'||(!sameCast&&next.actor!==e.actor)||(next.skill!==e.skill&&!(sameCast&&(illustrated||next.skill==='thorn')))||next.blocked)break;
           outcomes.push(next);index++;
         }
         const actor=unit(e.actor),action=window.BattleData?.ACTIONS?.[e.skill],namedSkill=action?.name;
