@@ -1271,9 +1271,10 @@
           if(action.wardAll)strengthen(friend,'veil',3);
           const barrier=action.barrier && grant(friend,'shield',3);
           const rally=action.rally && grant(friend,'might',4);
-          if (action.expanded && (barrier || rally)) {
+          // Healing can grant buffs even at full HP, when there is no heal event.
+          if ((healing || action.expanded) && (barrier || rally)) {
             cue('state',friend,{status:barrier?'shield':'might',effects:{...friend.effects}});
-            note(friend.name + (barrier?'を結界で包んだ。':'の攻撃力が上がった。'),'good');
+            if (action.expanded) note(friend.name + (barrier?'を結界で包んだ。':'の攻撃力が上がった。'),'good');
           }
           if (action.guardWhen && conditionMet(action.guardWhen,unit,friend) && grant(friend,'guard',1)) {
             cue('state',friend,{status:'guard'});
@@ -1300,7 +1301,10 @@
         for (const friend of affected) {
           if(!grant(friend,action.kind,action.kind==='shield'?3:4))continue;
           granted=true;
-          cue('state',friend,{status:action.kind});
+          // Legacy dual buffs share one impact. Capture both before the next action.
+          const state={status:action.kind};
+          if (!action.expanded && (action.rally || action.barrier)) state.effects={...friend.effects};
+          cue('state',friend,state);
         }
         if(granted)note(unit.name + 'の' + actionName + '。' + (action.all ? '味方全体' : target.name) + 'を強化。');
         transfer();
