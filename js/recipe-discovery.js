@@ -55,6 +55,8 @@ window.RecipeDiscovery=(()=>{
   // Protect every new campaign write, including manual saves and JSON exports.
   function saveFormat(save){
     if(!save?.story)return 1;
+    // R48-1 would restore the wallet but discard the account on its next save.
+    if(Object.hasOwn(save.story,'bankGold'))return 30;
     // Readers through R47-10 would drop the wild marker or the egg's +.
     // Keep ordinary, untouched saves readable with their prior revision.
     const nursery=save.story.eggs;

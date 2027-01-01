@@ -87,6 +87,7 @@
     rect(r,'j',3,6,12,1); rect(r,'j',5,7,2,4);
     rect(r,'j',8,8,7,1); rect(r,'j',13,8,2,3);
     prop(r,'house',8,4,5,4,'ochre'); prop(r,'house',15,4,5,4,'blue');
+    interact(r,'bank',8,4);
     prop(r,'sign',16,4,1,1,'inn'); interact(r,'inn',15,4);
     prop(r,'boat',2,9,4,2); prop(r,'boat',9,11,4,2,'cargo');
     prop(r,'crates',16,8,2,2); prop(r,'barrel',16,9);

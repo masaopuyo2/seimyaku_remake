@@ -129,6 +129,7 @@
     if(value?.version!==2) return null;
     const data=SaveTransfer.normalizeCampaign(value,report);
     if(!data)return null;
+    if(value.story.bankGold!==data.story.bankGold)return null;
     if((value.story.royalWon && !data.story.royalWon) ||
        (value.story.legacyFinalOpen && !data.story.legacyFinalOpen) ||
        (value.story.dungeonClears?.includes(28) && !data.story.dungeonClears?.includes(28)))return null;
@@ -263,8 +264,9 @@
     story=null;mine=null;battle=null;playMs=head?.playMs??0;playTick=null;
     setScreen('startScreen');el('resume').focus({preventScroll:true});
   }
-  function nonRegressing(value) {
+  function nonRegressing(value,bankTransfer=false) {
     const before=campaign?.story, next=value.story;
+    if(!bankTransfer && before?.bankGold!==next.bankGold)return false;
     if(before?.merchantLantern&&!next.merchantLantern)return false;
     if(before?.skillBooks?.found?.some(id=>!next.skillBooks?.found?.includes(id)))return false;
     if(before?.skillBooks?.acquired?.some(id=>!next.skillBooks?.acquired?.includes(id)))return false;
@@ -939,6 +941,18 @@ function libraryMove(key,x=9,y=11,dir='up'){
       }
       return true;
     }
+    if(g.area==='town' && g.room.key==='harbor' && event.id==='bank'){
+      if(!story.flags.audienceComplete){showToast('ルノ銀行は星灯城で謁見したあとに利用できる');return true;}
+      const owner=story;
+      const here=()=>owner===story && isPlaying() && !mine && !battle && !cinematic && !current() &&
+        game.area==='town' && game.room?.key==='harbor' && game.interaction()?.id==='bank' && owner.flags.audienceComplete;
+      say('talk');
+      HarborBank.open(owner,{
+        show:(body,buttons)=>sheet('bank','ルノ銀行','灯台街ルノ　波止場',[body],buttons),
+        commit:change=>here() && commitTown(owner,draft=>here() && change(draft))
+      });
+      return true;
+    }
     if(g.area==='town' && event.id==='bookshop'){
       if(!story.flags.audienceComplete){showToast('継技の書房は星灯城で謁見したあとに利用できる');return true;}
       say('talk');
@@ -1321,11 +1335,12 @@ function libraryMove(key,x=9,y=11,dir='up'){
       interaction?.id==='trainingHall'?'修練場':
       interaction?.id==='dungeonChest'?'宝箱':interaction?.id==='record'&&observationRewardReady(game,r)?'観測報酬':
       interaction?.kind==='sign'?'読む':
-      interaction?.id==='inn'?'入る':interaction?.id==='tavernOut'?'出る':
+      interaction?.id==='bank'?'銀行':interaction?.id==='inn'?'入る':interaction?.id==='tavernOut'?'出る':
       ['hearth','bayWindow'].includes(interaction?.id)?'調べる':
       interaction?.id==='tavernHost'&&!MoonInn.talk(story,interaction)?'休む':interaction?.role || (r.key==='tavern'&&interaction)?'話す':'調べる';
     Mira.field(story,game,route,interaction,view,cinematic);
     el('action').setAttribute('aria-label',canDescend?'下の階へ降りる':
+      !view && interaction?.id==='bank'?'ルノ銀行を利用する':
       !view && interaction?.id==='dungeonGate'?'通常の星路を開く':
       !view && interaction?.id==='fragmentAltar'?'調律台を調べる':
       !view && interaction?.kind==='sign'?'看板を読む':'調べる・話す・決定');
@@ -1477,11 +1492,14 @@ function libraryMove(key,x=9,y=11,dir='up'){
           !sameData(grown.seedStats,restored.seedStats)||grown.hp!==restored.hp||grown.mp!==restored.mp)
           throw Error(CampaignVault.corrupt);
       }
-      if(!data || !nonRegressing(value)|| !sameData(draft.masterNotes,data.story.masterNotes) ||
+      if(!data || !nonRegressing(value,panel==='bank')|| !sameData(draft.masterNotes,data.story.masterNotes) ||
+          panel==='bank' && (draft.gold!==data.story.gold || draft.bankGold!==data.story.bankGold) ||
           skills && (!sameData(draft.skillBooks,data.story.skillBooks)||!sameData(run,data.mine)||
            !sameData(draft.roster.map(m=>[m.skills,m.reserveSkills]),data.story.roster.map(m=>[m.skills,m.reserveSkills]))))throw Error(CampaignVault.corrupt);
       const entry=await vault.save(raw,data,head,playMs,legacyTime);
-      if(seed){
+      if(panel==='bank'){
+        owner.gold=draft.gold;owner.bankGold=draft.bankGold;
+      }else if(seed){
         owner.bag[seed.id]=draft.bag[seed.id];
         target.seedStats=grown.seedStats;target.hp=grown.hp;target.mp=grown.mp;
       }else if(renameUid!==null){
@@ -2832,6 +2850,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
   const shortcutSites=[
     {id:'lord',name:'星灯城・謁見の間',room:'throne',icon:'pin',at:[9,5]},
     {id:'tavernHost',name:'酒場・三日月亭',room:'tavern',icon:'pin',at:[9,4]},
+    {id:'bank',name:'ルノ銀行',room:'harbor',icon:'pin'},
     {id:'trainingHall',name:'修練場',room:'trainingCourt',icon:'arena',at:[7,8]},
     {id:'record',name:'観測帖・正面広間',room:'hall',icon:'pin',at:[3,11]},
     {id:'arena',name:'格闘場',room:'arenaInterior',icon:'arena'},
@@ -2847,7 +2866,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
   // The remaining map labels have no shortcut in the original facility list.
   // Land inside the room, never on a transition or a story trigger.
   const mapLandings=[
-    {room:'harbor',at:[15,5]}, {room:'gate',at:[9,7]}, {room:'corridor',at:[12,7]},
+    {id:'inn',room:'harbor',name:'三日月亭前',icon:'pin',at:[15,5]}, {room:'gate',at:[9,7]}, {room:'corridor',at:[12,7]},
     {room:'arenaExterior',at:[9,6]}, {room:'arenaFloor',at:[9,9]},
     {room:'library',at:[4,8]}, {room:'vault',at:[9,11]}
   ];
@@ -2902,7 +2921,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       for(const room of game.floor.rooms){
         const choices=sites.filter(site=>site.room===room.key);
         const landing=mapLandings.find(site=>site.room===room.key);
-        if(!choices.length&&landing)choices.push({...landing,name:room.name,reason:shortcutUnavailable(landing)});
+        if(landing&&(!choices.length||room.key==='harbor'))choices.unshift({name:room.name,...landing,reason:shortcutUnavailable(landing)});
         if(!choices.length)continue;
         travel.set(room.key,{sites:choices,select:trigger=>{
           if(!valid()||!trigger.isConnected||modal.querySelector('#mapDestinations'))return;
@@ -4052,7 +4071,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R48-1.sav');
+        exportFile(blob,'Seimyaku2_Save_R48-2.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

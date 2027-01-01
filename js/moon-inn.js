@@ -4337,6 +4337,7 @@ window.MoonInn=(()=>{
    if(RoyalLibrary.inside(r))return RoyalLibrary.paint(c,r);
    renderer().drawRoom(c,r,n);
    if(r.key==='square')BookshopUI.sign(c,owner()?.townArt==='classic');
+   if(r.key==='harbor')HarborBank.sign(c,owner()?.townArt==='classic');
    if(r.key==='hall')RoyalLibrary.arch(c,r);
    const guest=r.key==='tavern'&&visitor(owner());
    if(!guest)return;

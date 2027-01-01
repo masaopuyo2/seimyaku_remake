@@ -608,7 +608,7 @@ window.CampaignStory = (() => {
     townSign: [note('灯台広場の道標', state => state.flags.audienceComplete ?
       '北に星灯城、西に波止場、東に職人通り。星路へ行くには、職人通りに入って北へ。' :
       '北に星灯城、西に波止場、東に職人通り。まずは北の出口から城門へ進み、門衛ミラに話しかけよう。')],
-    harborSign: [note('波止場の立札', '灯台守は桟橋の町側にいる。灯台広場へは東の出口から。')],
+    harborSign: [note('波止場の立札', '金貨の看板はルノ銀行。右隣は三日月亭。灯台守は桟橋の町側にいる。灯台広場へは東の出口から。')],
     castleSign: [note('星灯城の石標', state => state.flags.guardCleared ?
       '北の門から正面広間へ。広間の東出口を抜け、東回廊の北に進むと謁見の間。' :
       'まずは城門前の門衛ミラへ。話を最後まで聞くと、北の門から城に入れる。')],
@@ -871,6 +871,8 @@ window.CampaignStory = (() => {
     if (typeof flags?.guardCleared !== 'boolean' || typeof flags.audienceComplete !== 'boolean') return null;
     if (raw.starterId !== null && !starterFor(raw)) return null;
     if (!Number.isSafeInteger(raw.gold) || raw.gold < 0 || !raw.bag || Array.isArray(raw.bag) || typeof raw.bag !== 'object') return null;
+    // Before the first deposit the field is absent. Never silently discard a damaged balance.
+    if (Object.hasOwn(raw,'bankGold') && (!Number.isSafeInteger(raw.bankGold) || raw.bankGold < 0)) return null;
     const bag = {};
     for (const [id, count] of Object.entries(raw.bag)) {
       if (!Object.hasOwn(window.BattleData?.ITEMS || starterBag, id) || !Number.isSafeInteger(count) || count < 0) return null;
@@ -911,6 +913,7 @@ window.CampaignStory = (() => {
       mineCleared:raw.mineCleared === true, difficultyId: raw.difficultyId,
       flags: { guardCleared: flags.guardCleared, audienceComplete: flags.audienceComplete },
       starterId: raw.starterId, gold: raw.gold, bag,
+      ...(Object.hasOwn(raw,'bankGold') ? {bankGold:raw.bankGold} : {}),
       arenaWins: raw.arenaWins ?? 0, arenaAttempts: [...arenaAttempts],
       ...(dungeonClears?.length ? {dungeonClears:[...dungeonClears]} : {}),
       ...(cap>50 ? {cap} : {}),
