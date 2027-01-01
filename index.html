@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b161c">
 <meta name="author" content="まさお">
-<title>星脈の継ぎ手 Ⅱ R47-12</title>
+<title>星脈の継ぎ手 Ⅱ R47-13</title>
 <script>
 (()=>{
   function warn(){
@@ -273,7 +273,7 @@
 <header class="top"><div class="top-inner"><div class="brand"><svg aria-hidden="true"><use href="#i-crest"/></svg><span>星脈の継ぎ手 <b>Ⅱ</b></span></div><nav aria-label="ゲーム設定"><button id="sound" class="navbtn" aria-pressed="true"><svg class="icon"><use href="#i-sound"/></svg><span>効果音</span></button><button id="help" class="navbtn"><svg class="icon"><use href="#i-help"/></svg><span>操作方法</span></button></nav></div></header>
 <main class="wrap">
 <section id="startScreen" aria-label="タイトル画面">
-<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R47-12</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">二度の口笛　夜明けの街道から、もう一度。</p><div class="title-actions"><button id="resume" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>冒険の書<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="newGame" class="secondary"><svg class="icon"><use href="#i-book"/></svg>新しくつくる</button></div><div class="title-tools"><button type="button" id="titleSaveTransfer">セーブ引き継ぎ</button><button type="button" id="titleSaveRecovery" disabled>セーブ復元</button><button id="titleStarterGuide" type="button" aria-haspopup="dialog" aria-controls="modal"><svg class="sg-icon" aria-hidden="true"><use href="#i-book"/></svg>初心者ガイド</button><button type="button" id="titleSoundSettings">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
+<div class="title-stage corner-frame"><div class="vista-photo"></div><div class="title-shade"></div><span class="art-location"><svg class="icon"><use href="#i-pin"/></svg>灯台街ルノ</span><div class="title-copy"><p class="cover-romaji">SEIMYAKU II · R47-13</p><h1>星脈の継ぎ手 <em>Ⅱ</em></h1><div class="title-rule"><span></span>✧<span></span></div><p class="intro-caption">二度の口笛　夜明けの街道から、もう一度。</p><div class="title-actions"><button id="resume" class="primary"><svg class="mini-crest"><use href="#i-crest"/></svg>冒険の書<svg class="icon trailing"><use href="#i-arrow"/></svg></button><button id="newGame" class="secondary"><svg class="icon"><use href="#i-book"/></svg>新しくつくる</button></div><div class="title-tools"><button type="button" id="titleSaveTransfer">セーブ引き継ぎ</button><button type="button" id="titleSaveRecovery" disabled>セーブ復元</button><button id="titleStarterGuide" type="button" aria-haspopup="dialog" aria-controls="modal"><svg class="sg-icon" aria-hidden="true"><use href="#i-book"/></svg>初心者ガイド</button><button type="button" id="titleSoundSettings">サウンド設定</button></div><div id="saveSummary" class="save-summary" hidden></div></div></div>
 <button id="titleUpdates" type="button" aria-haspopup="dialog" aria-controls="modal">
   <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>
   <strong>更新履歴</strong><span></span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
@@ -356,6 +356,16 @@
 </section>
 <!-- pwa:end -->
 <template id="updateArchive">
+  <article data-version="R47-13">
+    <header>
+      <img src="assets/story/arena.webp" alt="" class="cut-0">
+      <h3>作戦「節約」の見直し</h3>
+    </header>
+    <ul>
+      <li>作戦「節約」の仲間が、同じターンに通常攻撃を繰り返してMPを温存できるようになりました。勝ち抜き戦でも有効です。</li>
+      <li>MPが残っている間は、通常攻撃が２回続くと別の行動を選びます。使える技がないときは防御します。MPが０なら通常攻撃を続けられます。</li>
+    </ul>
+  </article>
   <article data-version="R47-12">
     <header>
       <img src="assets/story/crystals.webp" alt="" class="cut-0">
@@ -642,7 +652,7 @@
 <script src="js/arena.js?v=cf52d2450802fd52" integrity="sha256-z1LSRQgC/VJ30Vmr84WSOOYHZtkogqHECsx4BTx8HqQ= sha256-9YOZ7zV2q7SAb1JbBNXlKCfPbVk6l3YP50ggkd58wTw="></script>
 <script src="js/training-ground.js?v=8b9a92336fb31448" integrity="sha256-i5qSM2+zFEj/eGZXD1VK8qHF8PLj09/DuCWZgPDZdg0= sha256-7LuAKffro7D8Vdi3tza8AdPpTjGL5r30eaVCYl6YfMc="></script>
 <script src="js/battle-rewards.js?v=b80bcddb529a9c67" integrity="sha256-uAvN21KanGdirn2XKzWo++sRq8yO2kq2xWn5Drj6WYs= sha256-mtmW7tT5PFmyMvXZYQ+0G7kG3fsTS4RZUGukbqRe//4="></script>
-<script src="js/battle-core.js?v=18053a772573c9ee" integrity="sha256-GAU6dyVzye5O4T5oDMuaapmth58ah65Jxzat24Pf82M= sha256-lwgrc8/gSQsEWfaWBE309glgx1TY5YnAtZyzhSpTF4A="></script>
+<script src="js/battle-core.js?v=165d1e8006e5d23e" integrity="sha256-Fl0egAbl0j5FirSGihWY6Kd0Llf3BhoBKUXVz4u0ia0= sha256-7egutPQgQyvR4FQJ9f9WChtSOELinS4p8APYPPqAxgM="></script>
 <script src="js/fx-starforge.js?v=da414503f49f9496" integrity="sha256-2kFFA/SflJbPNXPSUTYUqCMsVjmXOzv7eQAKATelQ2Q= sha256-GG2+FrJfEMrJEf4sxlmTgabBadC4NL8spG9ncgzXCmU="></script>
 <script src="js/fx-moonveil.js?v=6307d3adad9eb050" integrity="sha256-YwfTra2esFDs1Qq1+nJ9VGs9fCN24nQ0f1tu9QO9Lnw= sha256-MdiCKLcrErr/XNgizVDvCzN+Zw11Lwcc0IPByz+SZSE="></script>
 <script src="js/fx-signature-audio.js?v=2b61816046ac2f02" integrity="sha256-K2GBYEasLwKdMhzG6XY5iFZNNwUNCl1R3U6gw6i+tjk= sha256-4O+OVPuE5AFn3UiR5toaH+wawHjXObN3z4mVHbk9zNY="></script>
@@ -687,7 +697,7 @@
 <script src="js/save-history.js?v=956fd3e22107535b" integrity="sha256-lW/T4iEHU1u6EaJftPakUAEkkAc/ClxRNaRNCovp368= sha256-/nCGjKzT2VV1E/aCmuv06DmnG6jvb9FfhC6nMia7o9k="></script>
 <script src="js/legacy-audit.js?v=608dabb803a1643e" integrity="sha256-YI2ruAOhZD6+xB2P/oeWoVHxn3Cu2cw5EvrBQ+2lcFc= sha256-SDNow+OuJK5LwJUKI2Rl7UErHF+sS4VeKiBtN+0cuk8="></script>
 <script src="js/save-vault.js?v=979076b84a5a680b" integrity="sha256-l5B2uEpaaAsuCaoUAr/jnaf9VWr6ZSFGY9jFQBjW/UE= sha256-uLFTJJSDzT6vLUyILyhUwPMivzEQfmWIez3140eXmwA="></script>
-<script src="js/runtime-diagnostics.js?v=08118c744245e7de" integrity="sha256-CBGMdEJF5948Oqnx+3jPmXXuzBWU7BMUK5tyZi8sP8c= sha256-p0pQqYt8E0uysufPMocdP+66iNVdN7BUxxwOgl00btc="></script>
+<script src="js/runtime-diagnostics.js?v=b9fe162519931843" integrity="sha256-uf4WJRmTGEPJlAPu4G93FTEfkWc5GY7OGH7pgL2DroA= sha256-0p54lGsXg8UyPzYlcE0RJfxXSAkhwxSOKB7GsoNoGJw="></script>
 <script src="js/streak.js?v=6ed78511daab4259" integrity="sha256-bteFEdqrQlmwS/mtu3Df+JkhPkNpGQkPkiLVqL2ckrM= sha256-ITvR009GqxklxtbrJt8TBp0dig9vkZElt4Gl7EpUdwg="></script>
 <script src="js/streak-rewards.js?v=810dc2dd3b225ae2" integrity="sha256-gQ3C3TsiWuKgEyFzXJnfGO9Co/asOS5uIPXAmHe+eTk= sha256-G27TWHXebYC++qP5yZhnXShrx7b4XYd+RjwTtybE+TE="></script>
 <script src="js/streak-ui.js?v=22f782af8c536e65" integrity="sha256-IveCr4xTbmW/6hqILoPCRLm5Tyx9RFJwjoDp8zcoFvY= sha256-UvT6YPqdbuMfUVFQrHy2ihtZBh4zH7kew1y2NZQkO0Q="></script>
@@ -706,4 +716,4 @@
 <script src="js/r47-equipment.js?v=9d8e9c32090d0255" integrity="sha256-nY6cMgkNAlXYXZPhdyK6vTWGH0B1Kq5daDOo3mlax/M= sha256-Wk+/jNgVUE3/qdEWL0cZqt/z7oCqZJd8axpw++KKCqA="></script>
 <script src="js/r47-player.js?v=fc1534692e580871" integrity="sha256-/BU0aS5YCHE5NDdbxaYS8iciqxD80Pe0os+n9TUq+qU= sha256-h7L/ov7+jCVxnKlF/YCv9ZfhHm2NujPbxu7UjposrN8="></script>
 <script src="js/release-notes.js?v=c3b616f2d879c1ab" integrity="sha256-w7YW8th5watB7hrE7No4m9T77AzV1Z/Hunzud9X2BPU= sha256-nH6YbA35TvFcL4r/va/QoLDL1mbCvVZ50U+Cfb4ZMzU="></script>
-<script src="js/app.js?v=f21b316034d1d90a" integrity="sha256-8hsxYDTR2Qq0U5FvoOgjWYhIBxDKXWqGgS09v1KzISQ= sha256-DAEYeB+k/SigNG2VzTVXvMIhEdT5mL0MBHu0qlTDs5w="></script></body></html>
+<script src="js/app.js?v=0aabbe146ce8d804" integrity="sha256-Cqu+FGzo2AQbAtBoX6F4sLUP15vdhbpMkyWYfzmtOkE= sha256-hCwJhASKvBlWoDewt995ZVIKiteo5Z0HwA8kn3QX+AE="></script></body></html>

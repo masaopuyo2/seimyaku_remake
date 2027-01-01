@@ -620,9 +620,13 @@
     return Math.floor(amount);
   }
 
-  function chooseAction(unit, friends, foes, turn, usedAttacks, difficulty, randomAttack=null, astria=false,bonus=null,extraMoves=null,heated=null) {
+  function chooseAction(unit, friends, foes, turn, history, difficulty, randomAttack=null, astria=false,bonus=null,extraMoves=null,heated=null) {
     const allies = alive(friends);
     const enemies = alive(foes);
+    const {side, usedAttacks, consecutiveHits} = history;
+    const conserve = side === 0 && unit.tactic === 'conserve';
+    // Check the MP available for this action, even after a drain or a refund.
+    const blockHit = conserve && consecutiveHits >= 2 && unit.mp > 0;
     const attacks = [];
     const support = [];
     let shortOnMp = unit.mp === 0;
@@ -631,7 +635,8 @@
     for (const id of options) {
       if (id === 'guard' || (astria && id==='signature782')) continue;
       const action = astria && id==='dawn' ? astriaMoves.dawn : BattleData.moveFor(unit,id);
-      if(action.limit && usedAttacks?.has('major-healing'))continue;
+      if (id === 'hit' && blockHit) continue;
+      if(action.limit && usedAttacks.has('major-healing'))continue;
       // AI conservation only. A manual first action always remains legal.
       if(id==='signature1224' && enemies.length<2)continue;
       if(id==='signature1228' && allies.every(u=>u.effects.haste) &&
@@ -645,7 +650,7 @@
         continue;
       }
       if (canTargetAlly(action)) support.push([id, action]);
-      else if (!usedAttacks?.has(id)) attacks.push([id, action]);
+      else if (!usedAttacks.has(id) || (conserve && id === 'hit')) attacks.push([id, action]);
     }
     // Prefer a single-target thaw when a frozen teammate can still be helped,
     // including at full HP. Keep the normal revival priority.
@@ -684,7 +689,7 @@
     if (tactic === 'holdFire') return {action:'guard',target:unit.key};
     if (!attacks.length) {
       // X can still spend its remaining opportunities on basic attacks after trying its distinct skills.
-      return shortOnMp || isColossal(unit) ? {action:'hit',target:enemies[0].key} : {action:'guard',target:unit.key};
+      return !blockHit && (shortOnMp || isColossal(unit)) ? {action:'hit',target:enemies[0].key} : {action:'guard',target:unit.key};
     }
     let best = { action: 'hit', target: enemies[0].key, score: -Infinity };
     const scoredAttacks = randomAttack ? [] : null;
@@ -1071,7 +1076,10 @@
       }
     }
     const stunned = new Set();
-    const usedAttacks = new Map(teams.flat().map(unit => [unit, new Set()]));
+    // Per combatant, discarded at the end of this round. Skipped turns and
+    // other combatants' actions must not break a run of basic attacks.
+    const histories = new Map(teams.flatMap((team, side) => team.map(unit =>
+      [unit, {side, usedAttacks: new Set(), consecutiveHits: 0}])));
     moves: for (const { unit, request, side, actionIndex, count, colossal, extraMoves } of participants) {
       actorKey = unit.key;
       group={opportunity:battle.turn+':'+unit.key, actionIndex:actionIndex+1, actionCount:count, actor:unit.key};
@@ -1114,15 +1122,16 @@
       const scheduled=directive && actionIndex===0 && battle.turn%directive.cycle===0 &&
         Object.hasOwn(ACTIONS,directive.move) && unit.mp>=ACTIONS[directive.move].mp;
       const foxAttendant=duel && side===1 && unit.species===priestess;
+      const history = histories.get(unit);
       const order = foxAttendant ? supportForFox(unit,fox,battle.turn) :
         scheduled ? {action:directive.move,target:alive(opponents)[0]?.key} :
         knownRequest && (unit.mp >= ACTIONS[request.action].mp || ACTIONS[request.action].kind === 'revive') ?
-        request : chooseAction(unit, friends, opponents, battle.turn, usedAttacks.get(unit), difficulty,
+        request : chooseAction(unit, friends, opponents, battle.turn, history, difficulty,
           side && battle.varyAttackChoices===true ? random : null, astria, a=>powerBonus(unit,a), extraMoves, a=>fireReady(unit,a));
       if(!order)continue;
       const action = (astria && astriaMoves[order.action]) || BattleData.moveFor(unit,order.action);
       skillId = order.action;
-      if(action.limit)usedAttacks.get(unit).add('major-healing');
+      if(action.limit)history.usedAttacks.add('major-healing');
       moveKind = action.kind;
       const actionName = (action.special ? '◆ ' : '') + (scheduled ? directive.name : action.name);
       const allocation = foxAttendant ? [fox] : eligibleTargets(action,unit,friends,opponents,difficulty);
@@ -1136,6 +1145,7 @@
           continue;
         }
         unit.mp -= action.mp;
+        history.consecutiveHits = 0;
         cue('action',ally,{targets:[ally.key],actorMp:unit.mp,text:unit.name+'の'+actionName+'。'});
         ally.effects = {};
         ally.hp = Math.max(1,Math.floor(ally.stats.hp * action.reviveRatio));
@@ -1147,6 +1157,8 @@
       const spread=xSpread(unit,action);
       const affected=directTargets(allocation,target,action,spread);
       unit.mp -= action.mp;
+      // Count the committed action once, before rolling hits, misses or targets.
+      history.consecutiveHits = order.action === 'hit' ? history.consecutiveHits + 1 : 0;
       // One roll per paid cast, before selecting any hit or resolving any target.
       const hitCount=action.thirdHitChance ? (random()<action.thirdHitChance?3:2) : (action.hits??1);
       const countLabel=action.thirdHitChance ? '（'+hitCount+'連撃）' : '';
@@ -1308,7 +1320,7 @@
       let directLoss=0,rebated=false;
       let landed = false;
       let colossalDamage = 0, colossalTargets = 0;
-      usedAttacks.get(unit).add(order.action);
+      history.usedAttacks.add(order.action);
       note(unit.name + 'の' + actionName + countLabel + '。', side ? '' : 'action');
       for (const enemy of affected) {
         if (!unit.hp || !enemy.hp) continue;
