@@ -1252,7 +1252,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
 
   function canClaimObservation(owner, g=game, room=g.room) {
     return owner===story && isPlaying() && !battle && !cinematic &&
-      g.area==='town' && Boolean(room) && room.key!=='trail' && Boolean(owner?.flags.audienceComplete);
+      g.area==='town' && Boolean(room) && Boolean(owner?.flags.audienceComplete);
   }
   function observationRewardReady(g, room) {
     return canClaimObservation(story,g,room) && ObservationRewards.list(story,true).some(row=>row.state==='ready');
@@ -4052,7 +4052,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R47-14.sav');
+        exportFile(blob,'Seimyaku2_Save_R48.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}

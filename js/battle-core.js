@@ -10,7 +10,7 @@
   // Boss-only variants. The base moves and all other users remain intact.
   const astriaMoves = {
     signature782:{...ACTIONS.signature782, keepGuard:true},
-    dawn:{...ACTIONS.dawn, breakGuard:true}
+    dawn:{...ACTIONS.dawn, mp:4, breakGuard:true}
   };
   const purgeExceptGuard=HELPFUL_EFFECTS.filter(key=>key!=='guard');
   function turnWarning(battle,turn=battle.turn) {
