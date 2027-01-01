@@ -559,7 +559,9 @@
           for(const img of body.querySelectorAll('.rk-profile>img,'+face(uid)+'>img'))
             img.replaceWith(ui.image(m.species,uid));
         }});
-        root.append(summary,rename,art,tag('small','jp-help','控えの確認や編成変更は街の預かり所でできます。'));
+        const actions=tag('div','ln-actions');
+        actions.append(rename,Lineage.button(story,m));
+        root.append(summary,actions,art,tag('small','jp-help','控えの確認や編成変更は街の預かり所でできます。'));
       }
       function train(){
         if(!editable())return;

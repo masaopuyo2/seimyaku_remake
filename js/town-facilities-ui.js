@@ -885,13 +885,16 @@ window.TownFacilities = (() => {
           const gear=button('装備　'+(m.weapon?weaponName(m.weapon):'なし'),null,()=>equipment(uid,()=>refresh('#ranchGear')));
           gear.id='ranchGear';gear.disabled=!canEdit();
           actions.append(gear);
+          const identity=element('div',null,'ln-actions');
           if(ui.rename){
             const rename=button(m.nickname?'名前を変える':'名前をつける',null,()=>{
               if(liveRanchPanel(body)&&!busy&&canEdit())ui.rename(m,()=>refresh('#ranchRename'));
             });
             rename.id='ranchRename';rename.disabled=!canEdit();
-            actions.append(rename);
+            identity.append(rename);
           }
+          identity.append(Lineage.button(story,m));
+          actions.append(identity);
           for(const [key,text,id] of [['favorite','♥ お気に入り','ranchFavorite'],['breedProtected','配合保護','ranchProtect']]){
             const on=!!m[key];
             const again=(notice='')=>refresh('#'+id,notice);

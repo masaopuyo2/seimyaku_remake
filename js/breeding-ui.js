@@ -10,6 +10,9 @@ window.BreedingWorkshop = (() => {
   }
   const nameOf = mon => mon.nickname || SPECIES[mon.species].name;
   const routeLabels = {orb:"星昇覚醒",rank1:'位階候補①',rank2:'位階候補②',body:'素体候補',special:'特殊配合'};
+  const recordedIdentity=(story,mon)=>Observation.hasOwned(story,mon.species) && !BreedingGuide.concealed(story,mon.species);
+  const recordedRoute=row=>Object.hasOwn(routeLabels,row?.source)?routeLabels[row.source]:
+    row?.special===true?routeLabels.special:'';
   const hasOrdinaryRoute = card => card?.tags.some(tag=>tag==='orb'||tag==='rank1' || tag==='rank2' || tag==='body');
   const rankAndSize = (def,separator) => RANKS[def.rank]+'ランク'+separator+SIZES[def.size]+'サイズ';
   const parentSide = i => i ? '親B' : '親A';
@@ -828,7 +831,7 @@ window.BreedingWorkshop = (() => {
     function showHistory(offset,returnToGuide=null) {
       const count=2;
       const body=view('wk-history ep-compact'),records=story.breedingHistory,entries=records.slice(Math.max(0,records.length-offset-count),records.length-offset).reverse();
-      const recorded=mon=>Observation.hasOwned(story,mon.species) && !BreedingGuide.concealed(story,mon.species);
+      const recorded=mon=>recordedIdentity(story,mon);
       const recordName=mon=>recorded(mon)?nameOf(mon):'？？？？';
       const list=element('ol','br-history-list');
       for(const row of entries){
@@ -860,5 +863,5 @@ window.BreedingWorkshop = (() => {
     const view=document.querySelector('#modal[open]:not([inert]) .wk-comparing');
     if(view?.flip){e.preventDefault();e.stopPropagation();view.flip(e.key==='ArrowRight'?1:-1)}
   },true);
-  return Object.freeze({open});
+  return Object.freeze({open,recordedIdentity,recordedRoute});
 })();
