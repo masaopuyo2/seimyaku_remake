@@ -550,16 +550,30 @@ window.FieldLoot = (() => {
     state(run).guideFloor=game.floorNumber;
     return true;
   }
+  // Read placed sites only. A room's theme or a floor-wide bonus has no marker.
+  function lanternEvent(room,run,number,hasChest) {
+    if(room.mineMark?.id==='campaignMemory' && !run.campaignMemory?.includes(number))return 'memory';
+    const site=room.event;
+    if(!site)return null;
+    // A travelling merchant is placed after loot on an otherwise uneventful floor.
+    if(site.kind==='merchant')return DungeonEvents.masterActor(room,run,number)?.role ?? null;
+    const record=DungeonEvents.get(run,number);
+    if(record?.kind!==site.kind || record.status!=='ready')return null;
+    if(site.kind==='treasure' && !hasChest)return null;
+    return site.kind;
+  }
   function hints(game,run,story) {
     const lantern=Boolean(story?.bag?.lantern && run && game?.area==='mine');
     const guiding=Boolean(game?.area==='mine' && run?.loot?.guideFloor===game.floorNumber);
-    const chestRooms=new Set();
+    const chestRooms=new Set(),eventRooms=new Map();
     if(lantern)for(const room of game.floor.rooms){
       if(contents(room).chests.some(site=>!hasReceipt(run,site,'opened')))chestRooms.add(room.id);
+      const kind=lanternEvent(room,run,game.floorNumber,chestRooms.has(room.id));
+      if(kind)eventRooms.set(room.id,kind);
     }
     const goalRoom=lantern || guiding ? game.floor.stairRoomId : null;
     const goal=goalRoom===null ? null : game.floor.rooms[goalRoom]?.mineMark?.id==='mineBoss' ? 'boss' : 'stairs';
-    return {lantern,guideRooms:guiding ? guideRooms(game) : new Set(),chestRooms,goalRoom,goal};
+    return {lantern,guideRooms:guiding ? guideRooms(game) : new Set(),chestRooms,eventRooms,goalRoom,goal};
   }
 
   const closed=[

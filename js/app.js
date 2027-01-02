@@ -860,7 +860,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         const memory=CampaignDungeons.memory(mine,g);
         if(memory && !staleDisk(campaignKey)){
           CampaignDungeons.readMemory(mine,g);
-          persist();
+          hud();persist();
           showCampaignScene({title:memory.title,lines:[memory.text]});
         }
         return true;
@@ -1160,7 +1160,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
       }},
       {id:follow?'dungeonEventRetreat':'dungeonEventBack',label:closeLabel,run:follow?()=>{
         if (state===eventState() && state.status==='ready' && !staleDisk(campaignKey)) {
-          state.status='done';persist();showToast('古戦場から退いた。出口から探索へ戻れる。');
+          state.status='done';hud();persist();showToast('古戦場から退いた。出口から探索へ戻れる。');
         }
       }:undefined}
     ]);
@@ -1325,7 +1325,10 @@ function libraryMove(key,x=9,y=11,dir='up'){
       hint.textContent=leadText;
     }
     el('mapName').textContent=town?'周辺地図':`${!route || route.id==='moss-mine'?'B':''}${game.floorNumber}F${mine?.purifySteps ? ' · 浄化 '+mine.purifySteps+'歩' : ''}`;
-    const sig=[game.area,game.seed,game.floorNumber,game.roomId,game.visited.size].join('/');
+    // Some sites change without a step or a room transition.
+    const lamp=!town && story.bag?.lantern ?
+      [eventState()?.status,mine?.loot?.opened?.length,mine?.campaignMemory?.length].join(':') : '';
+    const sig=[game.area,game.seed,game.floorNumber,game.roomId,game.visited.size,lamp].join('/');
     if(sig!==mapSignature){mapSignature=sig;el('miniMap').replaceChildren(Atlas.render(game,false,lootHints()));}
     el('actionLabel').textContent=view?(view.choices?'選ぶ':'決定'):interaction?.id==='mineExit'?'戻る':
       canDescend?'降りる':interaction?.id==='observationDoor'?(route?.modern?'調べる':'扉を選ぶ'):
@@ -3268,7 +3271,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(!fieldKinds.has(item.kind)){
       if(['meat','blast','cure','buff'].includes(item.kind))return fieldFailure('戦闘中の道具から選べます。');
       if(id==='mirror')return fieldFailure('配合の継承画面で使えます。');
-      if(id==='lantern')return fieldFailure('持っている間は坑道の地図に目印が出ます。');
+      if(id==='lantern')return fieldFailure('持っているだけで、未訪問の部屋にも目印が出ます。');
       if(Fragments.TUNING.some(option=>option.id===id))return fieldFailure('星路の入口の調律台で使えます。');
       return fieldFailure('冒険の進行に使う重要品です。');
     }
@@ -4071,7 +4074,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
         if(!samePair(latest.pair,check)){
           present(inspectPair(check),true);note.scrollIntoView({block:'nearest'});return;
         }
-        exportFile(blob,'Seimyaku2_Save_R48-2.sav');
+        exportFile(blob,'Seimyaku2_Save_R48-3.sav');
         status.textContent='保護セーブを作成しました。ダウンロード先を確認してください。';
       }catch(error){status.textContent=SaveArchive.message(error);}
       finally{if(currentPage()){setBusy(false);if(status.textContent)status.scrollIntoView({block:'nearest'});}}
@@ -4345,6 +4348,7 @@ function libraryMove(key,x=9,y=11,dir='up'){
     if(stopped){if(!modal.open)modal.showModal();return;}
     const actAfter=modalConfirm,previous=modal.dataset.panel;if(previous==='sound')SoundSettings.close();modalConfirm=null;modalBack=null;delete modal.dataset.panel;
     if(isPlaying()){syncPause();redraw=true;}
+    if(previous==='voyage' && isPlaying())hud();
     if(previous==='healUse'||previous==='settings')healToast.hidden=true;
     if(previous==='confirmImport'||previous==='reviewImport'){
       el('modalBtns').replaceChildren();el('dialogBody').replaceChildren();

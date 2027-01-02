@@ -3201,7 +3201,7 @@
     "bomb": {"name":"爆弾", "icon":"✷", "kind":"blast", "value":18, "cost":280, "unlock":0, "desc":"戦闘中、敵全体に18ダメージ。"},
     "purifyPowder": {"name":"浄化の粉", "icon":"✧", "kind":"purify", "value":100, "cost":500, "desc":"探索中、階をまたいで100歩の間、野生の魔物が出現しない。"},
     "guideBranch": {"name":"導きの枝", "icon":"♧", "kind":"guide", "cost":230, "unlock":0, "desc":"今いるフロアの階段までの道を地図に示す。"},
-    "lantern": {"name":"灯火のランタン", "icon":"♧", "kind":"key", "desc":"激レア。所持している間、階段・宝箱・泉・商人・巣・守り手がマップに映る。全滅しても失わない。"},
+    "lantern": {"name":"灯火のランタン", "icon":"♧", "kind":"key", "desc":"激レア。持っていると、階段・宝箱・守り手に加え、泉や巣などすべてのイベントの場所が地図に映る。全滅しても失わない。"},
     "revivalStone": {"name":"蘇星石", "icon":"✦", "kind":"revive", "cost":2000, "unlock":2, "townOnly":true, "desc":"戦闘不能の仲間1体をHP1で復活させる。人生縛りでは使用不可。"},
     "grandRevivalStone": {"name":"大蘇星石", "icon":"✦", "kind":"revive", "cost":10000, "afterFinale":true, "reviveRatio":0.5, "townOnly":true, "desc":"戦闘不能の仲間1体を最大HPの50%で復活させる。人生縛りでは使用不可。"},
     "steak": {"name":"熟成肉", "icon":"◆", "kind":"meat", "value":0.33, "cost":300, "unlock":0, "desc":"時間をかけて熟成させた肉。香草肉より魔物に好まれる。"},

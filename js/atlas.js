@@ -21,6 +21,21 @@
     lantern:{label:'灯りの目印',color:'#e3c376',
       path:'M-1 -3H1V-1H2V2H1V3H-1V2H-2V-1H-1Z'}
   };
+  // Keep each silhouette legible beside the room, chest and staircase at once.
+  const eventMarks = {
+    spring:{color:'#65e3fa',path:'M-1 -6H1V-4H2V-2H3V0H4V4H2V5H-2V4H-4V0H-3V-2H-2V-4H-1Z',ink:'M-2 0H-1V2H1V3H-2Z'},
+    nest:{color:'#ffc680',path:'M-2 -5H2V-4H3V-2H4V2H-4V-2H-3V-4H-2ZM-6 1H-4V2H4V1H6V3H4V5H-4V3H-6Z',ink:'M-2 -2H0V0H-2ZM1 0H2V1H1Z'},
+    den:{color:'#ff7e75',path:'M-5 -5L-2 -3H2L5 -5V0H4V2H2V4H-2V2H-4V0H-5ZM-6 2L-3 4H3L6 2V4L3 6H-3L-6 4Z',ink:'M-3 -1L-1 0V1H-3ZM3 -1L1 0V1H3Z'},
+    master:{color:'#a8cffc',path:'M-5 -5H5V1L3 4L0 6L-3 4L-5 1Z',ink:'M-1 -3H1V-1H3V1H1V3H-1V1H-3V-1H-1Z'},
+    elite:{color:'#ffac60',path:'M-6 -4L-3 -1L0 -6L3 -1L6 -4L4 3H-4ZM-4 4H4V5H-4Z',ink:'M0 -2L1.5 0L0 2L-1.5 0Z'},
+    giant:{color:'#f6a2cd',path:'M-6 -3H-4V0H-6ZM-3 -5H-1V-1H-3ZM1 -5H3V-1H1ZM4 -3H6V0H4ZM-2 0H2V1H3V2H4V5H-4V2H-3V1H-2Z'},
+    ancient:{color:'#ff9e89',path:'M-5 -5L-2 -4L5 4L4 5L-4 -2ZM5 -5L4 -2L-4 5L-5 4L2 -4ZM-5 1L-1 5H-3L-6 2ZM5 1L6 2L3 5H1Z'},
+    treasure:{color:'#ffe080',path:'M-5 -3H-3V-5H3V-3H5V5H-5Z',ink:'M-4 -1H4V1H1V3H-1V1H-4Z'},
+    merchant:{color:'#95e6a6',path:'M-4 -5H4L6 -1V1H5V5H-5V1H-6V-1Z',ink:'M-3 1H3V3H-3ZM-2 -4H-1V-1H-2ZM1 -4H2V-1H1Z'},
+    grandMerchant:{label:'星渡りの大商人',color:'#ffe781',path:'M0 -6L6 -1L4 5H-4L-6 -1Z',ink:'M0 -4L1 -1L4 0L1 1L0 4L-1 1L-4 0L-1 -1Z'},
+    memory:{label:'未読の記録',color:'#cfb7ff',path:'M-4 -5H4V3H5V5H-5V3H-4Z',ink:'M-2 -3H2V-2H-2ZM-2 -1H2V0H-2ZM-2 1H1V2H-2Z'}
+  };
+  const eventLabel=kind=>eventMarks[kind]?.label || DungeonEvents.label(kind) || 'イベント';
   let descriptionNumber = 0;
 
   function svg(tag, attrs={}, text) {
@@ -41,6 +56,7 @@
     if(!town && hints){
       for(const id of hints.guideRooms)known.add(id);
       for(const id of hints.chestRooms)known.add(id);
+      if(hints.lantern)for(const id of hints.eventRooms?.keys() ?? [])known.add(id);
       if(hints.goalRoom!==null)known.add(hints.goalRoom);
     }
     let rooms=g.floor.rooms.filter(r=>known.has(r.id));
@@ -79,6 +95,14 @@
     container.append(shape);
     return shape;
   }
+  function eventMarker(container,x,y,kind,scale=1) {
+    const mark=eventMarks[kind] ?? {color:colors.gold,path:'M0 -5L5 0L0 5L-5 0Z'};
+    const icon=svg('g',{transform:`translate(${x} ${y}) scale(${scale})`,'data-map-event':kind});
+    icon.append(svg('title',{},eventLabel(kind)),svg('path',{d:mark.path,fill:mark.color,
+      stroke:'#0a1d23','stroke-width':1.6,'stroke-linejoin':'round','paint-order':'stroke'}));
+    if(mark.ink)icon.append(svg('path',{d:mark.ink,fill:'#153239'}));
+    container.append(icon);
+  }
   function marker(container,x,y,status,radius) {
     const tone = status === 'here' ? colors.gold : status === 'seen' ? colors.seen : colors.unknown;
     if (status === 'here') {
@@ -105,10 +129,12 @@
     const directions = current.key==='vault'?'南口から王立図書館':current.key==='tavern'?'南の扉から波止場':Object.keys(current.exits).map(d=>japaneseDirection[d]).join('・')+(current.key==='harbor'?'・三日月亭の扉':'');
     const isExplored = room => seen.has(room.id) || room.id===g.roomId;
     const goals = new Map(town ? [] : rooms.map(room=>[room.id,visibleGoal(room,isExplored(room),hints)]));
+    const events=!town && hints?.lantern ? hints.eventRooms : null;
+    const eventText=rooms.filter(r=>events?.has(r.id)).map(r=>eventLabel(events.get(r.id))+'は'+roomLabel(r,false)+'。').join('');
     const destination = rooms.find(room=>['stairs','boss'].includes(goals.get(room.id)));
     const destinationLabel=destination ? `${goalMarks[goals.get(destination.id)].label}は${roomLabel(destination,town)}。` : '';
     const root = svg('svg',{
-      xmlns:NS, role:interactive?'group':'img', 'aria-label':`${title}。現在地は${roomLabel(current,town)}。出口は${directions}。${destinationLabel}`,
+      xmlns:NS, role:interactive?'group':'img', 'aria-label':`${title}。現在地は${roomLabel(current,town)}。出口は${directions}。${destinationLabel}${eventText}`,
       'font-family':'system-ui, sans-serif'
     });
     const xs = rooms.map(r=>r.gx), ys=rooms.map(r=>r.gy);
@@ -132,7 +158,7 @@
       const detail = rooms.map(r => {
         const state = r.id === g.roomId ? '現在地' : seen.has(r.id) ? '訪問済み' : '未訪問';
         const goal = goalMarks[goals.get(r.id)]?.label;
-        const revealed=[hints?.chestRooms.has(r.id)?'宝箱':null,goal].filter(Boolean);
+        const revealed=[hints?.chestRooms.has(r.id)?'宝箱':null,goal,events?.has(r.id)?eventLabel(events.get(r.id)):null].filter(Boolean);
         const label=[roomLabel(r,town),state,...revealed].join('、')+'。';
         if (!town && !isExplored(r)) return label;
         const exits = Object.entries(r.exits).map(([dir,id]) => japaneseDirection[dir]+'に'+roomLabel(g.floor.rooms[id],town));
@@ -229,6 +255,8 @@
       if(hints?.chestRooms.has(room.id)){
         node.append(svg('rect',{x:x-11,y:y-9,width:6,height:5,fill:colors.gold,stroke:'#302f25','stroke-width':.7,'data-map-loot':'chest'}));
       }
+      const event=events?.get(room.id);
+      if(event)eventMarker(node,x-(expanded?12:7),y+(expanded?10:4.5),event,expanded?1.2:.66);
       const goal=goals.get(room.id);
       if(goal){
         const shape=goalMarker(node,x+(expanded?11:8),y+(expanded?11:5),goal,expanded?1.3:.85);
@@ -269,6 +297,15 @@
       if(!shown)continue;
       const entry=document.createElement('span');entry.dataset.atlasLegend=kind;
       entry.textContent='◆ '+title;entry.style.color=color;container.append(entry);
+    }
+    if(hints?.lantern)for(const kind of new Set(hints.eventRooms?.values())){
+      const row=document.createElement('span');
+      row.dataset.atlasLegend=kind;
+      row.style.cssText='display:inline-flex;align-items:center;gap:5px';
+      const icon=svg('svg',{viewBox:'0 0 16 16',width:16,height:16,'aria-hidden':'true'});
+      eventMarker(icon,8,8,kind,1.1);
+      row.append(icon,document.createTextNode(eventLabel(kind)));
+      container.append(row);
     }
     return container;
   }
